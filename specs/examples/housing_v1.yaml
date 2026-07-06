@@ -1,0 +1,33 @@
+part:
+  name: housing_v1
+  description: Electronics enclosure base plate with cable gland holes and PCB standoffs.
+  unit: mm
+
+enclosure:
+  outer_width: 120.0
+  outer_height: 80.0
+  outer_depth: 35.0
+  wall_thickness: 3.0
+  corner_radius: 6.0
+
+cable_gland_holes:
+  - id: left_power
+    center: [0.0, 40.0]
+    diameter: 12.0
+    side: left
+  - id: right_signal
+    center: [120.0, 40.0]
+    diameter: 10.0
+    side: right
+
+pcb:
+  size: [96.0, 56.0]
+  origin: [12.0, 12.0]
+  standoffs:
+    diameter: 5.0
+    hole_diameter: 2.6
+    positions:
+      - [20.0, 20.0]
+      - [100.0, 20.0]
+      - [100.0, 60.0]
+      - [20.0, 60.0]

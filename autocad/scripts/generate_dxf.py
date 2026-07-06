@@ -1,0 +1,96 @@
+from pathlib import Path
+import sys
+
+import ezdxf
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from validators.common.spec_loader import load_spec
+
+
+SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
+OUTPUT_PATH = REPO_ROOT / "outputs/housing_v1.dxf"
+
+
+def add_rounded_rectangle(modelspace, width: float, height: float, radius: float, layer: str) -> None:
+    radius = min(radius, width / 2, height / 2)
+    points = [
+        (radius, 0),
+        (width - radius, 0),
+        (width, radius),
+        (width, height - radius),
+        (width - radius, height),
+        (radius, height),
+        (0, height - radius),
+        (0, radius),
+    ]
+    modelspace.add_lwpolyline(points, close=True, dxfattribs={"layer": layer})
+    for center, start, end in [
+        ((radius, radius), 180, 270),
+        ((width - radius, radius), 270, 360),
+        ((width - radius, height - radius), 0, 90),
+        ((radius, height - radius), 90, 180),
+    ]:
+        modelspace.add_arc(center, radius, start, end, dxfattribs={"layer": layer})
+
+
+def generate_dxf(spec_path: Path = SPEC_PATH, output_path: Path = OUTPUT_PATH) -> Path:
+    spec = load_spec(spec_path)
+    enclosure = spec["enclosure"]
+    pcb = spec["pcb"]
+
+    doc = ezdxf.new("R2010")
+    doc.units = ezdxf.units.MM
+
+    for layer in ["OUTLINE", "WALL", "HOLES", "PCB", "STANDOFFS"]:
+        doc.layers.add(layer)
+
+    msp = doc.modelspace()
+    width = float(enclosure["outer_width"])
+    height = float(enclosure["outer_height"])
+    wall = float(enclosure["wall_thickness"])
+    corner_radius = float(enclosure["corner_radius"])
+
+    add_rounded_rectangle(msp, width, height, corner_radius, "OUTLINE")
+    add_rounded_rectangle(msp, width - 2 * wall, height - 2 * wall, max(corner_radius - wall, 0.1), "WALL")
+
+    # Move the inner wall loop inside the outer origin after creating it around (0, 0).
+    for entity in list(msp):
+        if entity.dxf.layer != "WALL":
+            continue
+        entity.translate(wall, wall, 0)
+
+    for hole in spec["cable_gland_holes"]:
+        center = tuple(float(value) for value in hole["center"])
+        radius = float(hole["diameter"]) / 2
+        msp.add_circle(center, radius, dxfattribs={"layer": "HOLES"})
+
+    pcb_origin = tuple(float(value) for value in pcb["origin"])
+    pcb_width, pcb_height = (float(value) for value in pcb["size"])
+    pcb_points = [
+        pcb_origin,
+        (pcb_origin[0] + pcb_width, pcb_origin[1]),
+        (pcb_origin[0] + pcb_width, pcb_origin[1] + pcb_height),
+        (pcb_origin[0], pcb_origin[1] + pcb_height),
+    ]
+    msp.add_lwpolyline(pcb_points, close=True, dxfattribs={"layer": "PCB"})
+
+    standoffs = pcb["standoffs"]
+    standoff_radius = float(standoffs["diameter"]) / 2
+    pilot_radius = float(standoffs["hole_diameter"]) / 2
+    for position in standoffs["positions"]:
+        center = tuple(float(value) for value in position)
+        msp.add_circle(center, standoff_radius, dxfattribs={"layer": "STANDOFFS"})
+        msp.add_circle(center, pilot_radius, dxfattribs={"layer": "HOLES"})
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    doc.saveas(output_path)
+    return output_path
+
+
+if __name__ == "__main__":
+    generated = generate_dxf()
+    print(f"Generated {generated.relative_to(REPO_ROOT)}")
