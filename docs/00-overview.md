@@ -1,18 +1,18 @@
 # Overview
 
-This workbench organizes CAD automation around repeatable engineering loops. Codex should translate requirements into structured specs and executable generators, then use validators to detect errors and guide repairs.
+This workbench organizes CAD automation around a repeatable loop. A YAML spec is the source of truth. Generators write CAD files. Validators check those files and make the next edit specific.
 
-The first practical target is an electronics housing DXF. The same pattern will later support SolidWorks macros, SolidWorks C# API code, CadQuery/build123d STEP generation, and optional MCP-driven tool access.
+The executable Linux path is an electronics enclosure:
 
-## Current Milestone
+spec YAML → DXF (`ezdxf`) and STEP (build123d) → dimension checks → PNG views.
 
-The current milestone is the day-1 minimum loop:
+`python scripts/generate_all.py` runs that path for `housing_v1` and `housing_v2`. The measured results are in the README and in `portfolio/measurements.json`.
 
-spec YAML -> DXF generator -> DXF output -> DXF validator -> repair.
+SolidWorks VBA, SolidWorks C#, AutoCAD COM, and AutoLISP stay Windows-only notes. They are not implemented here.
 
-## Design Boundaries
+## Design boundaries
 
 - Keep generators small and spec-driven.
-- Keep generated files in `outputs/`.
-- Add validators before claiming output quality.
-- Document platform-specific limits, especially SolidWorks automation.
+- Keep generated files in `outputs/`. The README gallery is the committed copy in `portfolio/`.
+- Add validators before describing output quality.
+- Document platform limits, especially SolidWorks and AutoCAD COM.

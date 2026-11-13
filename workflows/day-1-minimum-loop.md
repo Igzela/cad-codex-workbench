@@ -1,6 +1,6 @@
 # Day-1 Minimum Loop
 
-Milestone:
+The full Linux command is `python scripts/generate_all.py`, which writes DXF, STEP, STL, and PNG files. The original DXF loop is still the smallest check:
 
 spec YAML -> DXF generation -> DXF validation -> repair loop.
 

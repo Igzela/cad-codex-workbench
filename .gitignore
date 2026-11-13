@@ -5,4 +5,8 @@ __pycache__/
 outputs/*.dxf
 outputs/*.step
 outputs/*.stp
+outputs/*.stl
+outputs/*.png
+outputs/*.json
+outputs/mcp_*
 !outputs/.gitkeep

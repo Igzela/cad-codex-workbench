@@ -1,3 +1,13 @@
+"""Generate a STEP solid for the enclosure spec.
+
+The historical entry point lived here as a CadQuery box placeholder. The solid
+is now built with build123d so the same kernel can be measured by
+build123d-mcp. The function name, default spec, and default ``outputs/`` path
+are unchanged.
+"""
+
+from __future__ import annotations
+
 from pathlib import Path
 import sys
 
@@ -6,33 +16,37 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from cadquery.scripts.enclosure import build_enclosure
 from validators.common.spec_loader import load_spec
 
 
 SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
 OUTPUT_PATH = REPO_ROOT / "outputs/housing_v1.step"
+# Fixed timestamp so repeated exports of an unchanged solid stay byte-stable.
+STEP_TIMESTAMP = "2026-11-13T00:00:00"
 
 
-def generate_step(spec_path: Path = SPEC_PATH, output_path: Path = OUTPUT_PATH) -> Path:
-    """Skeleton for future CadQuery/build123d STEP generation."""
+def generate_step(
+    spec_path: Path = SPEC_PATH,
+    output_path: Path = OUTPUT_PATH,
+    stl_path: Path | None = None,
+) -> Path:
+    """Build the enclosure and write STEP. Optionally write STL too."""
     spec = load_spec(spec_path)
     try:
-        import cadquery as cq  # type: ignore
+        from build123d import Unit, export_step, export_stl
     except ImportError as exc:
         raise RuntimeError(
-            "CadQuery is not installed. Install cadquery to enable STEP generation; "
-            "the intended flow is spec -> cq.Workplane model -> exporters.export(..., STEP)."
+            "build123d is not installed. Install the requirements.txt dependencies "
+            "to enable STEP generation; the flow is spec -> build123d solid -> STEP."
         ) from exc
 
-    enclosure = spec["enclosure"]
-    width = float(enclosure["outer_width"])
-    height = float(enclosure["outer_height"])
-    depth = float(enclosure["outer_depth"])
-
-    # TODO: Add shelling, corner fillets, cable gland holes, PCB standoffs, and validation.
-    model = cq.Workplane("XY").box(width, height, depth)
+    solid = build_enclosure(spec)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    cq.exporters.export(model, str(output_path))
+    export_step(solid, output_path, unit=Unit.MM, timestamp=STEP_TIMESTAMP)
+    if stl_path is not None:
+        stl_path.parent.mkdir(parents=True, exist_ok=True)
+        export_stl(solid, stl_path, tolerance=0.05, angular_tolerance=0.2)
     return output_path
 
 

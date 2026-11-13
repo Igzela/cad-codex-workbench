@@ -1,0 +1,154 @@
+{
+  "server": {
+    "name": "build123d-mcp",
+    "version": "0.3.91"
+  },
+  "protocol_version": "2024-11-05",
+  "health_check_ok": true,
+  "import_volume_mm3": 65065.2821,
+  "import_bbox_mm": {
+    "xsize": 120.0,
+    "ysize": 80.0,
+    "zsize": 35.0
+  },
+  "measure_volume_mm3": 65065.2821,
+  "measure_bbox_mm": {
+    "xmin": -0.0,
+    "xmax": 120.0,
+    "ymin": 0.0,
+    "ymax": 80.0,
+    "zmin": 0.0,
+    "zmax": 35.0,
+    "xsize": 120.0,
+    "ysize": 80.0,
+    "zsize": 35.0,
+    "center": {
+      "x": 60.0,
+      "y": 40.0,
+      "z": 17.5
+    }
+  },
+  "center_of_mass_mm": {
+    "x": 60.0932,
+    "y": 40.0,
+    "z": 11.2158
+  },
+  "face_inventory": [
+    {
+      "type": "Cylinder",
+      "area": 329.8672,
+      "diameter": 12.0,
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "count": 4
+    },
+    {
+      "type": "Cylinder",
+      "area": 150.7964,
+      "diameter": 6.0,
+      "axis": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "count": 4
+    },
+    {
+      "type": "Cylinder",
+      "area": 125.6637,
+      "diameter": 5.0,
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "count": 4
+    },
+    {
+      "type": "Cylinder",
+      "area": 113.0973,
+      "diameter": 12.0,
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "area": 94.2478,
+      "diameter": 10.0,
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "type": "Cylinder",
+      "area": 77.5973,
+      "diameter": 2.6,
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "count": 4
+    },
+    {
+      "type": "Plane",
+      "area": 9569.0973
+    },
+    {
+      "type": "Plane",
+      "area": 8349.7345
+    },
+    {
+      "type": "Plane",
+      "area": 3780.0,
+      "count": 2
+    },
+    {
+      "type": "Plane",
+      "area": 3456.0,
+      "count": 2
+    },
+    {
+      "type": "Plane",
+      "area": 2301.4602
+    },
+    {
+      "type": "Plane",
+      "area": 2266.9027
+    },
+    {
+      "type": "Plane",
+      "area": 2097.4602
+    },
+    {
+      "type": "Plane",
+      "area": 2062.9027
+    },
+    {
+      "type": "Plane",
+      "area": 1140.823
+    },
+    {
+      "type": "Plane",
+      "area": 14.3257,
+      "count": 4
+    },
+    {
+      "type": "Plane",
+      "area": 5.3093,
+      "count": 4
+    }
+  ],
+  "validate_passes": true,
+  "render_ok": true,
+  "execute_ok": true,
+  "execute_text": "find_holes: 6 hole(s)\nfind_bosses: 4 boss(es)\nholes [HoleFeature(axis=(0.0, 0.0, -1.0), location=(20.0, 20.0, 11.0), diameter=2.6, depth=9.5, bottom='flat', cbore=None, spotface=None), HoleFeature(axis=(0.0, 0.0, -1.0), location=(100.0, 20.0, 11.0), diameter=2.6, depth=9.5, bottom='flat', cbore=None, spotface=None), HoleFeature(axis=(0.0, 0.0, -1.0), location=(20.0, 60.0, 11.0), diameter=2.6, depth=9.5, bottom='flat', cbore=None, spotface=None), HoleFeature(axis=(0.0, 0.0, -1.0), location=(100.0, 60.0, 11.0), diameter=2.6, depth=9.5, bottom='flat', cbore=None, spotface=None), HoleFeature(axis=(-1.0, 0.0, -2.22044604925e-16), location=(3.0, 40.0, 17.5), diameter=12.0, depth=3.0, bottom='through', cbore=None, spotface=None), HoleFeature(axis=(-1.0, 0.0, -2.22044604925e-16), location=(120.0, 40.0, 17.5), diameter=10.0, depth=3.0, bottom='through', cbore=None, spotface=None)]\nbosses [BossFeature(axis=(0.0, 0.0, 1.0), location=(20.0, 20.0, 11.0), diameter=5.0, height=8.0), BossFeature(axis=(0.0, 0.0, 1.0), location=(100.0, 20.0, 11.0), diameter=5.0, height=8.0), BossFeature(axis=(0.0, 0.0, 1.0), location=(20.0, 60.0, 11.0), diameter=5.0, height=8.0), BossFeature(axis=(0.0, 0.0, 1.0), location=(100.0, 60.0, 11.0), diameter=5.0, height=8.0)]\n\nSession objects: housing_v1 (Solid, 37 faces)"
+}

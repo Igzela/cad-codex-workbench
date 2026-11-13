@@ -1,8 +1,10 @@
 part:
   name: housing_v1
-  description: Electronics enclosure base plate with cable gland holes and PCB standoffs.
+  description: Electronics enclosure base with cable gland holes and PCB standoffs.
   unit: mm
 
+# Plan frame matches the DXF: X is outer_width, Y is outer_height, origin at the
+# outer min corner. Z is vertical, zero on the outer bottom face.
 enclosure:
   outer_width: 120.0
   outer_height: 80.0
@@ -11,12 +13,15 @@ enclosure:
   corner_radius: 6.0
 
 cable_gland_holes:
+  # z is the hole axis height from the outer bottom. 17.5 mm is half of outer_depth.
   - id: left_power
     center: [0.0, 40.0]
+    z: 17.5
     diameter: 12.0
     side: left
   - id: right_signal
     center: [120.0, 40.0]
+    z: 17.5
     diameter: 10.0
     side: right
 
@@ -26,6 +31,11 @@ pcb:
   standoffs:
     diameter: 5.0
     hole_diameter: 2.6
+    # height is from the inner floor to the top of the boss.
+    height: 8.0
+    # hole_depth is measured from the top of the boss. 9.5 mm = 8.0 mm through
+    # the boss plus 1.5 mm into the 3.0 mm floor, leaving 1.5 mm of floor.
+    hole_depth: 9.5
     positions:
       - [20.0, 20.0]
       - [100.0, 20.0]
