@@ -1,23 +1,27 @@
-# MCP Roadmap
+# MCP
 
-MCP is a later integration layer. It should not be the first milestone.
+Headless build123d feedback is wired up. Windows CAD servers are still later.
 
-## Candidate Uses
+## In this repository
 
-- Run controlled CAD commands.
-- Inspect open documents and selected entities.
-- Export files through installed CAD applications.
-- Coordinate repair loops between Codex, validators, and CAD tools.
+[build123d-mcp](https://github.com/pzfreo/build123d-mcp) 0.3.91 imports the generated STEP, measures it, validates it, and renders a PNG. The client config is `mcp/client.mcp.json`. The exercise command is `python scripts/exercise_mcp.py`. The numeric record is `portfolio/mcp_summary.json`.
 
-## Preconditions
+The server is an inspection layer. The generators and pytest checks still run without it. CI uses the VTK renderer in `cadquery/scripts/render_png.py` and does not start the MCP process.
 
-- Stable YAML specs.
-- Stable script generators.
-- Validators with useful failure messages.
-- Clear file safety rules.
+## Still later
+
+- AutoCAD MCP, on a machine with AutoCAD.
+- SolidWorks MCP, on a machine with SolidWorks.
+
+## Preconditions that are now in place
+
+- Stable YAML specs for the two example housings.
+- Script generators for DXF and STEP.
+- Validators that name the feature that failed.
+- Generated files written under `outputs/`, with the gallery copied to `portfolio/`.
 
 ## Risks
 
-- Tool state may differ from repository state.
-- CAD application automation can be fragile.
-- MCP output still needs independent validation.
+- Tool state may differ from the files in the repository. The exercise script imports the STEP that the generator just wrote.
+- MCP output still needs the independent pytest checks. A render is not a dimension check.
+- Application automation for AutoCAD and SolidWorks remains tied to Windows installs.

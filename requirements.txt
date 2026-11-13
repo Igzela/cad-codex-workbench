@@ -1,3 +1,6 @@
-ezdxf
-pyyaml
-pytest
+ezdxf==1.4.5
+pyyaml==6.0.3
+pytest==9.2.0
+build123d==0.13.0
+vtk==9.7.2
+pillow==13.0.0

@@ -1,0 +1,287 @@
+{
+  "unit": "mm",
+  "step_timestamp": "2026-11-13T00:00:00",
+  "build123d": "0.13.0",
+  "vtk": "9.7.2",
+  "linear_tolerance_mm": 0.02,
+  "diameter_tolerance_mm": 0.02,
+  "volume_tolerance_mm3": 0.5,
+  "section_y_fraction": 0.65,
+  "parts": {
+    "housing_v1": {
+      "errors": [],
+      "spec_path": "specs/examples/housing_v1.yaml",
+      "step_path": "outputs/housing_v1.step",
+      "solid_count": 1,
+      "is_valid": true,
+      "volume_mm3": 65065.282054,
+      "expected_volume_mm3": 65065.282054,
+      "bounding_box_mm": {
+        "min": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "max": [
+          120.0,
+          80.0,
+          35.0
+        ],
+        "size": [
+          120.0,
+          80.0,
+          35.0
+        ]
+      },
+      "wall_thickness_mm": {
+        "left_mm": 3.0,
+        "right_mm": 3.0,
+        "floor_mm": 3.0
+      },
+      "cable_gland_holes": [
+        {
+          "id": "left_power",
+          "side": "left",
+          "diameter_mm": 12.0,
+          "center_mm": [
+            0.0,
+            40.0,
+            17.5
+          ],
+          "found": true,
+          "measured_diameter_mm": 12.0,
+          "axis_point_mm": [
+            -1.0,
+            40.0,
+            17.5
+          ]
+        },
+        {
+          "id": "right_signal",
+          "side": "right",
+          "diameter_mm": 10.0,
+          "center_mm": [
+            120.0,
+            40.0,
+            17.5
+          ],
+          "found": true,
+          "measured_diameter_mm": 10.0,
+          "axis_point_mm": [
+            116.0,
+            40.0,
+            17.5
+          ]
+        }
+      ],
+      "standoffs": [
+        {
+          "index": 0,
+          "position_mm": [
+            20.0,
+            20.0
+          ],
+          "diameter_mm": 5.0,
+          "hole_diameter_mm": 2.6,
+          "top_z_mm": 11.0,
+          "pilot_bottom_z_mm": 1.5,
+          "boss_found": true,
+          "pilot_found": true
+        },
+        {
+          "index": 1,
+          "position_mm": [
+            100.0,
+            20.0
+          ],
+          "diameter_mm": 5.0,
+          "hole_diameter_mm": 2.6,
+          "top_z_mm": 11.0,
+          "pilot_bottom_z_mm": 1.5,
+          "boss_found": true,
+          "pilot_found": true
+        },
+        {
+          "index": 2,
+          "position_mm": [
+            100.0,
+            60.0
+          ],
+          "diameter_mm": 5.0,
+          "hole_diameter_mm": 2.6,
+          "top_z_mm": 11.0,
+          "pilot_bottom_z_mm": 1.5,
+          "boss_found": true,
+          "pilot_found": true
+        },
+        {
+          "index": 3,
+          "position_mm": [
+            20.0,
+            60.0
+          ],
+          "diameter_mm": 5.0,
+          "hole_diameter_mm": 2.6,
+          "top_z_mm": 11.0,
+          "pilot_bottom_z_mm": 1.5,
+          "boss_found": true,
+          "pilot_found": true
+        }
+      ],
+      "tolerances": {
+        "linear_mm": 0.02,
+        "diameter_mm": 0.02,
+        "volume_mm3": 0.5
+      },
+      "volume_mm3_display": "65065.282",
+      "expected_volume_mm3_display": "65065.282",
+      "bounding_box_size_display": "120.000 x 80.000 x 35.000"
+    },
+    "housing_v2": {
+      "errors": [],
+      "spec_path": "specs/examples/housing_v2.yaml",
+      "step_path": "outputs/housing_v2.step",
+      "solid_count": 1,
+      "is_valid": true,
+      "volume_mm3": 82228.812672,
+      "expected_volume_mm3": 82228.812672,
+      "bounding_box_mm": {
+        "min": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "max": [
+          150.0,
+          100.0,
+          40.0
+        ],
+        "size": [
+          150.0,
+          100.0,
+          40.0
+        ]
+      },
+      "wall_thickness_mm": {
+        "left_mm": 2.5,
+        "right_mm": 2.5,
+        "floor_mm": 2.5
+      },
+      "cable_gland_holes": [
+        {
+          "id": "left_power",
+          "side": "left",
+          "diameter_mm": 16.0,
+          "center_mm": [
+            0.0,
+            50.0,
+            20.0
+          ],
+          "found": true,
+          "measured_diameter_mm": 16.0,
+          "axis_point_mm": [
+            -1.0,
+            50.0,
+            20.0
+          ]
+        },
+        {
+          "id": "right_signal",
+          "side": "right",
+          "diameter_mm": 8.0,
+          "center_mm": [
+            150.0,
+            30.0,
+            18.0
+          ],
+          "found": true,
+          "measured_diameter_mm": 8.0,
+          "axis_point_mm": [
+            146.5,
+            30.0,
+            18.0
+          ]
+        },
+        {
+          "id": "right_aux",
+          "side": "right",
+          "diameter_mm": 8.0,
+          "center_mm": [
+            150.0,
+            70.0,
+            18.0
+          ],
+          "found": true,
+          "measured_diameter_mm": 8.0,
+          "axis_point_mm": [
+            146.5,
+            70.0,
+            18.0
+          ]
+        }
+      ],
+      "standoffs": [
+        {
+          "index": 0,
+          "position_mm": [
+            25.0,
+            25.0
+          ],
+          "diameter_mm": 6.0,
+          "hole_diameter_mm": 3.2,
+          "top_z_mm": 12.5,
+          "pilot_bottom_z_mm": 1.25,
+          "boss_found": true,
+          "pilot_found": true
+        },
+        {
+          "index": 1,
+          "position_mm": [
+            125.0,
+            25.0
+          ],
+          "diameter_mm": 6.0,
+          "hole_diameter_mm": 3.2,
+          "top_z_mm": 12.5,
+          "pilot_bottom_z_mm": 1.25,
+          "boss_found": true,
+          "pilot_found": true
+        },
+        {
+          "index": 2,
+          "position_mm": [
+            125.0,
+            75.0
+          ],
+          "diameter_mm": 6.0,
+          "hole_diameter_mm": 3.2,
+          "top_z_mm": 12.5,
+          "pilot_bottom_z_mm": 1.25,
+          "boss_found": true,
+          "pilot_found": true
+        },
+        {
+          "index": 3,
+          "position_mm": [
+            25.0,
+            75.0
+          ],
+          "diameter_mm": 6.0,
+          "hole_diameter_mm": 3.2,
+          "top_z_mm": 12.5,
+          "pilot_bottom_z_mm": 1.25,
+          "boss_found": true,
+          "pilot_found": true
+        }
+      ],
+      "tolerances": {
+        "linear_mm": 0.02,
+        "diameter_mm": 0.02,
+        "volume_mm3": 0.5
+      },
+      "volume_mm3_display": "82228.813",
+      "expected_volume_mm3_display": "82228.813",
+      "bounding_box_size_display": "150.000 x 100.000 x 40.000"
+    }
+  }
+}

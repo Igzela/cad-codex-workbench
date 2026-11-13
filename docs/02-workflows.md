@@ -16,13 +16,15 @@
 4. Validate exported geometry or drawing outputs.
 5. Repair macro selection, feature, or unit failures.
 
-## CadQuery STEP Generation Workflow
+## STEP Generation Workflow
 
 1. Inspect the YAML spec.
-2. Generate a CadQuery or build123d script.
-3. Export a STEP file into `outputs/`.
-4. Validate parseability, dimensions, topology, body count, and volume where tooling is available.
+2. Build the solid with `cadquery/scripts/enclosure.py` (build123d).
+3. Export STEP and STL into `outputs/` with `python cadquery/scripts/generate_step.py` or `python scripts/generate_all.py`.
+4. Run `python validators/step/check_step.py` or `pytest`.
 5. Repair model construction and boolean failures.
+
+`python scripts/generate_all.py` also writes the DXF, the PNG views, and the v1/v2 comparison.
 
 ## Repair Loop Workflow
 
@@ -32,9 +34,10 @@
 4. Rerun the generator and validator.
 5. Record the result when the output passes.
 
-## Future MCP Workflow
+## MCP Workflow
 
 1. Keep scripts and validators as the base layer.
-2. Add MCP tools only after the manual script loop is stable.
-3. Use MCP for controlled CAD application operations, file inspection, and scripted command execution.
-4. Treat MCP output as another source of validation evidence, not as a replacement for validators.
+2. Generate the STEP with `python scripts/generate_all.py`.
+3. Run `python scripts/exercise_mcp.py` to import that STEP into build123d-mcp and record measure, validate, and render results.
+4. Treat MCP output as another source of evidence. pytest still decides whether the solid matches the spec.
+5. AutoCAD and SolidWorks MCP stay later, on Windows, after those generators exist.

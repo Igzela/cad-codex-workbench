@@ -1,9 +1,10 @@
 # Tests
 
-The initial tests focus on the day-1 loop:
+Tests cover:
 
-- load the YAML spec
-- generate the DXF artifact
-- validate the generated DXF
+- loading the YAML spec, including the 3D fields (`z`, standoff `height`, `hole_depth`)
+- generating and validating the DXF for `housing_v1` and `housing_v2`
+- generating a STEP and checking hole diameters and positions, wall thickness, volume, bounding box, and standoff geometry against the spec
+- the committed `portfolio/` STEP and PNG files, and the measured strings quoted in the README
 
-As geometry complexity grows, add tests that cover specific dimensions and validator failures.
+Run `python -m pytest -q` from the repository root.
