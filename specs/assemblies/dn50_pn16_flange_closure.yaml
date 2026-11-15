@@ -4,15 +4,19 @@ part:
   unit: mm
   description: >
     Flat EN 1092-1 DN 50 PN 16 closure: a Type 05 blank flange, an
-    EN 1514-1 full-face gasket, and a Type 01 plate flange. Each origin
-    is the plate axis at that plate's mid-plane. Hexagon bolting is not
-    a part family and is not in this file.
+    EN 1514-1 full-face gasket, and a Type 01 plate flange. Each pose
+    places the plate axis at that plate's mid-plane, in one assembly
+    frame. The blank flange is the grounded datum. Hexagon bolting is
+    not a part family and is not in this file. The bolt holes follow
+    the flange standard and carry no clearance mark.
 
 assembly:
+  grounded: blank_flange
   parts:
     - name: blank_flange
       family: circular_plate
-      origin: [0.0, 0.0, 9.0]
+      pose:
+        translate: [0.0, 0.0, 9.0]
       circular_plate:
         outside_diameter: 165.0
         thickness: 18.0
@@ -22,7 +26,8 @@ assembly:
           count: 4
     - name: full_face_gasket
       family: circular_plate
-      origin: [0.0, 0.0, 19.0]
+      pose:
+        translate: [0.0, 0.0, 19.0]
       circular_plate:
         outside_diameter: 165.0
         thickness: 2.0
@@ -33,7 +38,8 @@ assembly:
           count: 4
     - name: plate_flange
       family: circular_plate
-      origin: [0.0, 0.0, 29.5]
+      pose:
+        translate: [0.0, 0.0, 29.5]
       circular_plate:
         outside_diameter: 165.0
         thickness: 19.0
@@ -42,3 +48,21 @@ assembly:
           diameter: 125.0
           hole_diameter: 18.0
           count: 4
+  mates:
+    - kind: coincident_axes
+      a: blank_flange.axis
+      b: full_face_gasket.axis
+    - kind: coincident_axes
+      a: full_face_gasket.axis
+      b: plate_flange.axis
+    - kind: face_gap
+      a: blank_flange.positive_face
+      b: full_face_gasket.negative_face
+      gap: 0.0
+    - kind: face_gap
+      a: full_face_gasket.positive_face
+      b: plate_flange.negative_face
+      gap: 0.0
+  contacts:
+    - [blank_flange, full_face_gasket]
+    - [full_face_gasket, plate_flange]
