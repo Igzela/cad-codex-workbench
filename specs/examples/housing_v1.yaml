@@ -2,6 +2,7 @@ part:
   name: housing_v1
   description: Electronics enclosure base with cable gland holes and PCB standoffs.
   unit: mm
+  family: enclosure
 
 # Plan frame matches the DXF: X is outer_width, Y is outer_height, origin at the
 # outer min corner. Z is vertical, zero on the outer bottom face.

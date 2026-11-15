@@ -8,7 +8,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from validators.common.spec_loader import load_spec
+from validators.common.spec_loader import load_spec, part_family
 
 
 SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
@@ -17,9 +17,27 @@ EXPECTED_LAYERS = {"OUTLINE", "WALL", "HOLES", "PCB", "STANDOFFS"}
 
 
 def validate_dxf(spec_path: Path = SPEC_PATH, dxf_path: Path = DXF_PATH) -> list[str]:
-    errors: list[str] = []
     spec = load_spec(spec_path)
+    family = part_family(spec)
+    if family == "circular_plate":
+        from validators.circular_plate import validate_circular_plate_dxf
 
+        return validate_circular_plate_dxf(spec_path, dxf_path)
+    if family == "rectangular_plate":
+        from validators.rectangular_plate import validate_rectangular_plate_dxf
+
+        return validate_rectangular_plate_dxf(spec_path, dxf_path)
+    if family == "inside_corner_bracket":
+        from validators.inside_corner_bracket import validate_bracket_dxf
+
+        return validate_bracket_dxf(spec_path, dxf_path)
+    if family != "enclosure":
+        return [f"part family {family!r} has no DXF output"]
+    return _validate_enclosure_dxf(spec, dxf_path)
+
+
+def _validate_enclosure_dxf(spec: dict, dxf_path: Path) -> list[str]:
+    errors: list[str] = []
     if not dxf_path.exists():
         return [f"DXF file does not exist: {dxf_path}"]
 

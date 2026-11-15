@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from cadquery.scripts.enclosure import expected_volume_mm3
-from validators.common.spec_loader import load_spec
+from validators.common.spec_loader import load_spec, part_family
 
 
 SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
@@ -28,6 +28,24 @@ VOLUME_TOL_MM3 = 0.5
 
 
 def validate_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> list[str]:
+    spec = load_spec(spec_path)
+    family = part_family(spec)
+    if family == "circular_plate":
+        from validators.circular_plate import validate_circular_plate_step
+
+        return validate_circular_plate_step(spec_path, step_path)
+    if family == "rectangular_plate":
+        from validators.rectangular_plate import validate_rectangular_plate_step
+
+        return validate_rectangular_plate_step(spec_path, step_path)
+    if family == "coaxial_shaft":
+        from validators.coaxial_shaft import validate_coaxial_shaft_step
+
+        return validate_coaxial_shaft_step(spec_path, step_path)
+    if family == "inside_corner_bracket":
+        from validators.inside_corner_bracket import validate_bracket_step
+
+        return validate_bracket_step(spec_path, step_path)
     report = measure_step(spec_path, step_path)
     return list(report["errors"])
 
@@ -36,6 +54,12 @@ def measure_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> di
     """Measure a STEP file and compare it with the spec. Always returns a report."""
     spec = load_spec(spec_path)
     errors: list[str] = []
+    family = part_family(spec)
+    if family != "enclosure":
+        return {
+            "errors": [f"measure_step checks an enclosure; spec family is {family!r}"],
+            "spec": spec,
+        }
     if not step_path.exists():
         return {"errors": [f"STEP file does not exist: {step_path}"], "spec": spec}
 

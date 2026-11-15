@@ -1,0 +1,15 @@
+part:
+  name: bc-08
+  description: ISO 7379 shoulder screw external profile, M8 by 20. Plain cylinders, no socket and no thread helix.
+  unit: mm
+  family: coaxial_shaft
+
+# Free end is the thread cylinder at Z = 0. The head is the last segment.
+coaxial_shaft:
+  segments:
+    - diameter: 8.0
+      length: 13.25
+    - diameter: 10.0
+      length: 20.0
+    - diameter: 16.0
+      length: 7.0

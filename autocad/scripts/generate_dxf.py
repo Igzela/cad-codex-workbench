@@ -8,7 +8,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from validators.common.spec_loader import load_spec
+from autocad.scripts.profiles import (
+    write_bracket_leg_dxf,
+    write_circular_plate_dxf,
+    write_rectangular_plate_dxf,
+)
+from validators.common.spec_loader import load_spec, part_family
 
 
 SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
@@ -39,6 +44,19 @@ def add_rounded_rectangle(modelspace, width: float, height: float, radius: float
 
 def generate_dxf(spec_path: Path = SPEC_PATH, output_path: Path = OUTPUT_PATH) -> Path:
     spec = load_spec(spec_path)
+    family = part_family(spec)
+    if family == "circular_plate":
+        return write_circular_plate_dxf(spec, output_path)
+    if family == "rectangular_plate":
+        return write_rectangular_plate_dxf(spec, output_path)
+    if family == "inside_corner_bracket":
+        return write_bracket_leg_dxf(spec, output_path)
+    if family != "enclosure":
+        raise ValueError(f"part family {family!r} has no DXF output")
+    return _write_enclosure_dxf(spec, output_path)
+
+
+def _write_enclosure_dxf(spec: dict, output_path: Path) -> Path:
     enclosure = spec["enclosure"]
     pcb = spec["pcb"]
 

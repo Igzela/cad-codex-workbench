@@ -2,6 +2,7 @@ part:
   name: housing_v2
   description: Larger enclosure variant used for the before/after comparison.
   unit: mm
+  family: enclosure
 
 enclosure:
   outer_width: 150.0
