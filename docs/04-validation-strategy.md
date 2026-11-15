@@ -53,3 +53,7 @@ Each new checker prints the checks that ran, the tolerance, and the spec path. A
 | `inside_corner_bracket` | BC-04 | Sorted bounding box, leg thickness, four hole diameters, pitch and end distance, side offset, analytical volume. DXF is one leg. |
 
 Linear and diameter tolerances on these families are ±0.05 mm. Circular-plate area is ±0.5 mm² and volume is ±0.5 mm³. The rectangular profile area is ±1 mm². Shaft and bracket volume are ±0.5 mm³. The enclosure checker is unchanged: ±0.02 mm and ±0.5 mm³.
+
+## One assembly
+
+`specs/assemblies/dn50_pn16_flange_closure.yaml` places three circular plates: an EN 1092-1 Type 05 blank flange, an EN 1514-1 full-face gasket, and an EN 1092-1 Type 01 plate flange, all DN 50 PN 16. `cadquery/scripts/assembly.py` only translates each family solid. `validators/flange_joint.py` compares the imported STEP with the published envelope, stack, hole alignment, bores, and volumes. Those targets are not in the YAML. Hexagon bolts and nuts are not a family, so they are not in the closure. A pass is a geometry check, not a production release.
