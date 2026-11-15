@@ -1,0 +1,15 @@
+part:
+  name: bc-04
+  description: 80/20 4115 inside corner bracket. Sharp edges, two holes on each leg.
+  unit: mm
+  family: inside_corner_bracket
+
+# Outside corner at the origin. One leg lies along +X, the other along +Z. Width is +Y.
+inside_corner_bracket:
+  leg_length: 50.8
+  thickness: 4.7752
+  width: 22.225
+  hole_diameter: 7.1374
+  end_distance: 12.7
+  pitch: 25.4
+  side_offset: 11.1252

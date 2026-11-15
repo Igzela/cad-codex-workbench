@@ -1,0 +1,11 @@
+part:
+  name: bc-02
+  description: ISO 2338 parallel pin, 6 mm by 30 mm. Plain cylinder, no end chamfer.
+  unit: mm
+  family: coaxial_shaft
+
+# The only segment starts at the free end, Z = 0, and runs along +Z.
+coaxial_shaft:
+  segments:
+    - diameter: 6.0
+      length: 30.0

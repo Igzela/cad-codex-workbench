@@ -16,8 +16,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from cadquery.scripts.circular_plate import build_circular_plate
+from cadquery.scripts.coaxial_shaft import build_coaxial_shaft
 from cadquery.scripts.enclosure import build_enclosure
-from validators.common.spec_loader import load_spec
+from cadquery.scripts.inside_corner_bracket import build_inside_corner_bracket
+from cadquery.scripts.rectangular_plate import build_rectangular_plate, parse_rectangular_plate
+from validators.common.spec_loader import load_spec, part_family
 
 
 SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
@@ -26,13 +30,33 @@ OUTPUT_PATH = REPO_ROOT / "outputs/housing_v1.step"
 STEP_TIMESTAMP = "2026-11-13T00:00:00"
 
 
+def build_solid(spec: dict):
+    """Build the solid for a loaded spec. Field errors happen before the kernel import."""
+    family = part_family(spec)
+    if family == "enclosure":
+        return build_enclosure(spec)
+    if family == "circular_plate":
+        return build_circular_plate(spec)
+    if family == "rectangular_plate":
+        if parse_rectangular_plate(spec)["thickness"] is None:
+            raise ValueError("rectangular_plate has no thickness; write DXF only, not STEP")
+        return build_rectangular_plate(spec)
+    if family == "coaxial_shaft":
+        return build_coaxial_shaft(spec)
+    if family == "inside_corner_bracket":
+        return build_inside_corner_bracket(spec)
+    raise ValueError(f"part family {family!r} has no STEP output")
+
+
 def generate_step(
     spec_path: Path = SPEC_PATH,
     output_path: Path = OUTPUT_PATH,
     stl_path: Path | None = None,
 ) -> Path:
-    """Build the enclosure and write STEP. Optionally write STL too."""
+    """Build the spec's solid and write STEP. Optionally write STL too."""
     spec = load_spec(spec_path)
+    if part_family(spec) == "rectangular_plate" and parse_rectangular_plate(spec)["thickness"] is None:
+        raise ValueError("rectangular_plate has no thickness; write DXF only, not STEP")
     try:
         from build123d import Unit, export_step, export_stl
     except ImportError as exc:
@@ -41,7 +65,7 @@ def generate_step(
             "to enable STEP generation; the flow is spec -> build123d solid -> STEP."
         ) from exc
 
-    solid = build_enclosure(spec)
+    solid = build_solid(spec)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     export_step(solid, output_path, unit=Unit.MM, timestamp=STEP_TIMESTAMP)
     if stl_path is not None:

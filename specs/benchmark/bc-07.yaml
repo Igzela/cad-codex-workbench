@@ -1,0 +1,15 @@
+part:
+  name: bc-07
+  description: EN 1092-1 Type 01 plate flange, DN 50, PN 16. Flat plate with a centre bore and no hub.
+  unit: mm
+  family: circular_plate
+
+# Axis is Z. Mid-plane is Z = 0. The bore is coaxial with the outside diameter.
+circular_plate:
+  outside_diameter: 165.0
+  thickness: 19.0
+  bore: 61.5
+  bolt_circle:
+    diameter: 125.0
+    count: 4
+    hole_diameter: 18.0

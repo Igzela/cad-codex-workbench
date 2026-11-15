@@ -1,0 +1,11 @@
+part:
+  name: bc-01
+  description: ISO 7089 M10 plain washer at the published nominal size.
+  unit: mm
+  family: circular_plate
+
+# Axis is Z. The plate is centred on the origin. Mid-plane is Z = 0.
+circular_plate:
+  outside_diameter: 20.0
+  thickness: 2.0
+  bore: 10.5

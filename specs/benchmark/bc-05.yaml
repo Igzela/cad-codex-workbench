@@ -1,0 +1,16 @@
+part:
+  name: bc-05
+  description: ISO 2341 form B clevis pin, 10 mm by 40 mm. No chamfer and no under-head radius.
+  unit: mm
+  family: coaxial_shaft
+
+# Free end at Z = 0. The shank is the first segment and the head is the second.
+coaxial_shaft:
+  segments:
+    - diameter: 10.0
+      length: 40.0
+    - diameter: 18.0
+      length: 4.0
+  cross_hole:
+    diameter: 3.2
+    distance_from_free_end: 4.5
