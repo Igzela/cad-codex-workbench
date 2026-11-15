@@ -16,7 +16,6 @@ spec YAML -> DXF generation -> DXF validation -> repair loop.
 ## Done Criteria
 
 - The DXF is generated from the YAML spec.
-- The validator can parse the DXF.
-- Expected layers exist.
-- Expected circles exist.
-- The rough bounding box matches the spec.
+- The validator can parse the DXF and reads millimetre units.
+- `OUTLINE` and `WALL` are each one closed polyline with corner bulges.
+- The wall inset, PCB rectangle, and hole and standoff circles match the spec at ±0.05 mm.

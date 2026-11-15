@@ -22,10 +22,16 @@ if str(REPO_ROOT) not in sys.path:
 
 from autocad.scripts.generate_dxf import generate_dxf
 from cadquery.scripts.enclosure import build_enclosure
-from cadquery.scripts.generate_step import STEP_TIMESTAMP, generate_step
+from cadquery.scripts.generate_step import (
+    STEP_TIMESTAMP,
+    STL_ANGULAR_TOLERANCE,
+    STL_LINEAR_TOLERANCE_MM,
+    generate_step,
+)
 from cadquery.scripts.render_png import comparison_caption, render_comparison, render_enclosure_views
 from validators.common.spec_loader import load_spec
 from validators.step.check_step import measure_step
+from validators.step.check_stl import check_stl_vertex_box
 
 
 OUTPUT_DIR = REPO_ROOT / "outputs"
@@ -103,8 +109,22 @@ def generate_all(output_dir: Path = OUTPUT_DIR, portfolio_dir: Path = PORTFOLIO_
 
     v1 = _round_report(measure_step(HOUSING_V1, output_dir / "housing_v1.step"))
     v2 = _round_report(measure_step(HOUSING_V2, output_dir / "housing_v2.step"))
-    if v1["errors"] or v2["errors"]:
-        raise RuntimeError({"housing_v1": v1["errors"], "housing_v2": v2["errors"]})
+    stl_errors = {
+        name: check_stl_vertex_box(
+            output_dir / f"{name}.step",
+            output_dir / f"{name}.stl",
+            STL_LINEAR_TOLERANCE_MM,
+        )
+        for name in ("housing_v1", "housing_v2")
+    }
+    if v1["errors"] or v2["errors"] or any(stl_errors.values()):
+        raise RuntimeError(
+            {
+                "housing_v1": v1["errors"],
+                "housing_v2": v2["errors"],
+                "stl": {name: errors for name, errors in stl_errors.items() if errors},
+            }
+        )
 
     measurements = {
         "unit": "mm",
@@ -114,6 +134,8 @@ def generate_all(output_dir: Path = OUTPUT_DIR, portfolio_dir: Path = PORTFOLIO_
         "linear_tolerance_mm": v1["tolerances"]["linear_mm"],
         "diameter_tolerance_mm": v1["tolerances"]["diameter_mm"],
         "volume_tolerance_mm3": v1["tolerances"]["volume_mm3"],
+        "stl_linear_tolerance_mm": STL_LINEAR_TOLERANCE_MM,
+        "stl_angular_tolerance": STL_ANGULAR_TOLERANCE,
         "section_y_fraction": 0.65,
         "parts": {"housing_v1": v1, "housing_v2": v2},
     }

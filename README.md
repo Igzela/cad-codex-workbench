@@ -119,7 +119,7 @@ Sides may be `left`, `right`, `front`, or `back`. A hole has to sit on that wall
 
 These numbers are from `portfolio/measurements.json`, produced by `validators/step/check_step.py` on the generated STEP. The run used build123d 0.13.0 and VTK 9.7.2.
 
-Tolerances in the tests: 0.02 mm on positions and wall thickness, 0.02 mm on diameters, 0.5 mm³ on volume.
+Tolerances in the tests: 0.02 mm on positions and wall thickness, including the front and back faces, 0.02 mm on diameters, 0.5 mm³ on volume. The STL mesh is written at linear tolerance 0.05 mm and angular tolerance 0.2. A vertex may sit at most 0.2 mm outside the STEP box. Mesh volume is not compared.
 
 ### housing_v1
 
@@ -127,7 +127,7 @@ Tolerances in the tests: 0.02 mm on positions and wall thickness, 0.02 mm on dia
 | --- | --- |
 | Bounding box | 120.000 x 80.000 x 35.000 mm |
 | Volume | 65065.282 mm³, same as the analytical volume from the spec |
-| Left wall, right wall, floor | 3.0 mm, 3.0 mm, 3.0 mm |
+| Left, right, front, back, floor | 3.0 mm each |
 | Left hole | measured diameter 12.0 mm, axis through y = 40.0 mm, z = 17.5 mm |
 | Right hole | measured diameter 10.0 mm, axis through y = 40.0 mm, z = 17.5 mm |
 | Standoff tops | z = 11.0 mm, which is the 3.0 mm floor plus the 8.0 mm height |
@@ -142,11 +142,11 @@ The analytical volume treats the part as a filleted rectangular shell, minus cyl
 | --- | --- |
 | Bounding box | 150.000 x 100.000 x 40.000 mm |
 | Volume | 82228.813 mm³, same as the analytical volume |
-| Left wall, right wall, floor | 2.5 mm each |
+| Left, right, front, back, floor | 2.5 mm each |
 
 ## Validation
 
-`pytest` generates a fresh STEP in a temp directory and checks it, and it also checks the committed `portfolio/` STEP so the gallery cannot drift away from the spec. The DXF tests still check layers, circle count, and the plan extents.
+`pytest` generates a fresh STEP in a temp directory and checks it, and it also checks the committed `portfolio/` STEP so the gallery cannot drift away from the spec. The enclosure DXF tests check millimetre units, one closed bulge polyline each for the outline and the wall, the wall inset, the PCB rectangle, and hole and standoff centres and diameters at ±0.05 mm. A hole moved by 1 mm, or corner arcs drawn as separate `ARC` entities, fails that check.
 
 GitHub Actions (`.github/workflows/cad.yml`) installs the apt libraries and `requirements.txt`, runs `python scripts/generate_all.py`, runs pytest, and uploads the STEP, DXF, and PNG files.
 

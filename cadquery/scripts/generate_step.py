@@ -29,6 +29,9 @@ SPEC_PATH = REPO_ROOT / "specs/examples/housing_v1.yaml"
 OUTPUT_PATH = REPO_ROOT / "outputs/housing_v1.step"
 # Fixed timestamp so repeated exports of an unchanged solid stay byte-stable.
 STEP_TIMESTAMP = "2026-11-13T00:00:00"
+# Chord tolerances for the STL mesher. Linear is millimetres; angular is radians.
+STL_LINEAR_TOLERANCE_MM = 0.05
+STL_ANGULAR_TOLERANCE = 0.2
 
 
 def build_solid(spec: dict):
@@ -73,7 +76,12 @@ def generate_step(
     export_step(solid, output_path, unit=Unit.MM, timestamp=STEP_TIMESTAMP)
     if stl_path is not None:
         stl_path.parent.mkdir(parents=True, exist_ok=True)
-        export_stl(solid, stl_path, tolerance=0.05, angular_tolerance=0.2)
+        export_stl(
+            solid,
+            stl_path,
+            tolerance=STL_LINEAR_TOLERANCE_MM,
+            angular_tolerance=STL_ANGULAR_TOLERANCE,
+        )
     return output_path
 
 

@@ -6,7 +6,7 @@ The initial AutoCAD path uses Python and `ezdxf` for headless DXF generation.
 
 - Read `specs/examples/housing_v1.yaml`.
 - Generate `outputs/housing_v1.dxf`.
-- Validate layers, circles, and rough extents.
+- Validate millimetre units, closed bulge loops, wall inset, PCB size, and hole and standoff circles at ±0.05 mm.
 
 ## AutoLISP Route
 

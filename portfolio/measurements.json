@@ -6,6 +6,8 @@
   "linear_tolerance_mm": 0.02,
   "diameter_tolerance_mm": 0.02,
   "volume_tolerance_mm3": 0.5,
+  "stl_linear_tolerance_mm": 0.05,
+  "stl_angular_tolerance": 0.2,
   "section_y_fraction": 0.65,
   "parts": {
     "housing_v1": {
@@ -36,6 +38,8 @@
       "wall_thickness_mm": {
         "left_mm": 3.0,
         "right_mm": 3.0,
+        "front_mm": 3.0,
+        "back_mm": 3.0,
         "floor_mm": 3.0
       },
       "cable_gland_holes": [
@@ -165,6 +169,8 @@
       "wall_thickness_mm": {
         "left_mm": 2.5,
         "right_mm": 2.5,
+        "front_mm": 2.5,
+        "back_mm": 2.5,
         "floor_mm": 2.5
       },
       "cable_gland_holes": [

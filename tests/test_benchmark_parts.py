@@ -164,6 +164,21 @@ rectangular_plate:
     assert validate_step(spec_path, step_path) == []
     assert profile_volume(load_spec(spec_path)) == pytest.approx(profile_area(load_spec(spec_path)) * 3.0)
 
+    moved_spec = tmp_path / "moved.yaml"
+    moved_spec.write_text(
+        spec_path.read_text(encoding="utf-8").replace("[10.0, 10.0]", "[11.0, 10.0]"),
+        encoding="utf-8",
+    )
+    moved_step = tmp_path / "moved.step"
+    generate_step(moved_spec, moved_step)
+    from build123d import import_step
+
+    moved_solid = list(import_step(moved_step).solids())[0]
+    assert abs(float(moved_solid.volume) - profile_volume(load_spec(spec_path))) <= 0.5
+    moved_errors = validate_step(spec_path, moved_step)
+    assert moved_errors
+    assert any("hole" in error for error in moved_errors)
+
 
 def test_published_volumes_match_the_construction_formulas():
     washer = plate_volume(load_spec(_spec("bc-01")))

@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 import sys
 
 import ezdxf
@@ -21,25 +22,23 @@ OUTPUT_PATH = REPO_ROOT / "outputs/housing_v1.dxf"
 
 
 def add_rounded_rectangle(modelspace, width: float, height: float, radius: float, layer: str) -> None:
+    """One closed LWPOLYLINE. Corner bulges are quarter circles."""
     radius = min(radius, width / 2, height / 2)
-    points = [
-        (radius, 0),
-        (width - radius, 0),
-        (width, radius),
-        (width, height - radius),
-        (width - radius, height),
-        (radius, height),
-        (0, height - radius),
-        (0, radius),
-    ]
-    modelspace.add_lwpolyline(points, close=True, dxfattribs={"layer": layer})
-    for center, start, end in [
-        ((radius, radius), 180, 270),
-        ((width - radius, radius), 270, 360),
-        ((width - radius, height - radius), 0, 90),
-        ((radius, height - radius), 90, 180),
-    ]:
-        modelspace.add_arc(center, radius, start, end, dxfattribs={"layer": layer})
+    if radius <= 0:
+        points = [(0.0, 0.0, 0.0), (width, 0.0, 0.0), (width, height, 0.0), (0.0, height, 0.0)]
+    else:
+        bulge = math.tan(math.pi / 8.0)
+        points = [
+            (radius, 0.0, 0.0),
+            (width - radius, 0.0, bulge),
+            (width, radius, 0.0),
+            (width, height - radius, bulge),
+            (width - radius, height, 0.0),
+            (radius, height, bulge),
+            (0.0, height - radius, 0.0),
+            (0.0, radius, bulge),
+        ]
+    modelspace.add_lwpolyline(points, format="xyb", close=True, dxfattribs={"layer": layer})
 
 
 def generate_dxf(spec_path: Path = SPEC_PATH, output_path: Path = OUTPUT_PATH) -> Path:
@@ -73,7 +72,7 @@ def _write_enclosure_dxf(spec: dict, output_path: Path) -> Path:
     corner_radius = float(enclosure["corner_radius"])
 
     add_rounded_rectangle(msp, width, height, corner_radius, "OUTLINE")
-    add_rounded_rectangle(msp, width - 2 * wall, height - 2 * wall, max(corner_radius - wall, 0.1), "WALL")
+    add_rounded_rectangle(msp, width - 2 * wall, height - 2 * wall, corner_radius - wall, "WALL")
 
     # Move the inner wall loop inside the outer origin after creating it around (0, 0).
     for entity in list(msp):
