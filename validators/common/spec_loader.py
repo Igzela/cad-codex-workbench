@@ -15,6 +15,7 @@ SUPPORTED_FAMILIES = (
     "coaxial_shaft",
     "inside_corner_bracket",
     "assembly",
+    "shaft_in_pillow_blocks",
 )
 
 

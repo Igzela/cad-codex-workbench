@@ -1,0 +1,91 @@
+"""The pillow-block shaft is checked against the published assembly, not the YAML."""
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from autocad.scripts.generate_dxf import generate_dxf
+from autocad.validators.check_dxf import validate_dxf
+from cadquery.scripts.generate_step import generate_step
+from validators.step.check_step import validate_step
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SPEC = REPO_ROOT / "specs" / "assemblies" / "shaft_in_pillow_blocks.yaml"
+CHECKER = REPO_ROOT / "validators" / "shaft_in_pillow_blocks.py"
+ORACLE_KEYS = {
+    "envelope",
+    "part_count",
+    "shaft_axis",
+    "support_spacing",
+    "hole_alignment",
+    "bounding_box",
+    "bbox",
+    "volume",
+    "area",
+}
+
+
+def _walk_keys(value, found: set[str]) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            found.add(str(key))
+            _walk_keys(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _walk_keys(item, found)
+
+
+def test_spec_has_rebuild_dimensions_only():
+    text = SPEC.read_text(encoding="utf-8")
+    loaded = yaml.safe_load(text)
+    keys: set[str] = set()
+    _walk_keys(loaded, keys)
+    assert ORACLE_KEYS.isdisjoint(keys)
+    for token in ("140", "55.0", "91039", "56487"):
+        assert token not in text
+    assert loaded["part"]["unit"] == "mm"
+    assert loaded["part"]["family"] == "shaft_in_pillow_blocks"
+
+
+def test_checker_does_not_read_the_spec_numbers():
+    text = CHECKER.read_text(encoding="utf-8")
+    assert "spec[" not in text
+    assert "parse_shaft_in_pillow_blocks" not in text
+
+
+def test_step_matches_the_published_assembly(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    step_path = tmp_path / "shaft_in_pillow_blocks.step"
+    generate_step(SPEC, step_path)
+
+    errors = validate_step(SPEC, step_path)
+
+    assert errors == []
+    report = capsys.readouterr().out
+    assert f"spec: {SPEC}" in report
+    assert "tolerance:" in report
+    assert "linear ±0.05 mm" in report
+    assert "checks run:" in report
+    assert "part count" in report
+    assert "sorted envelope" in report
+    assert "shaft axis" in report
+    assert "support spacing" in report
+    assert "hole alignment" in report
+    assert "not a production release" in report
+    assert "threads" in report
+    assert "result: pass" in report
+
+
+def test_dxf_matches_the_published_assembly(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    dxf_path = tmp_path / "shaft_in_pillow_blocks.dxf"
+    generate_dxf(SPEC, dxf_path)
+
+    errors = validate_dxf(SPEC, dxf_path)
+
+    assert errors == []
+    report = capsys.readouterr().out
+    assert f"spec: {SPEC}" in report
+    assert "tolerance:" in report
+    assert "checks run:" in report
+    assert "result: pass" in report
