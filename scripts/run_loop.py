@@ -22,6 +22,7 @@ from validators.common.spec_loader import load_spec, part_family
 
 
 OUTPUT_DIR = REPO_ROOT / "outputs"
+_GENERATOR_DIRS = (REPO_ROOT / "autocad/scripts", REPO_ROOT / "cadquery/scripts")
 
 # Families that already have a generator. Rectangular plates are split below:
 # a missing thickness is DXF only.
@@ -64,13 +65,14 @@ def cad_outputs(spec: dict) -> tuple[bool, bool]:
 def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]:
     """Generate, then validate. Returns the failed checks.
 
-    ``load_spec`` runs first, so an unknown family raises ``ValueError`` before
+    After the repair gate, ``load_spec`` rejects an unknown family before
     a generator or a CAD kernel is imported.
     """
     spec_path = Path(spec_path)
-    spec = load_spec(spec_path)
     destination = output_dir or OUTPUT_DIR
     note_path = destination / f"{spec_path.stem}-repair.md"
+    _require_edit(spec_path, note_path)
+    spec = load_spec(spec_path)
     try:
         write_dxf, write_step = cad_outputs(spec)
     except ValueError as exc:
@@ -110,6 +112,24 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
         note_path.unlink()
     print("This is a geometry check, not a shop release.")
     return []
+
+
+def _require_edit(spec_path: Path, note_path: Path) -> None:
+    """Keep a failure until the spec or generator source is strictly newer."""
+    if not note_path.exists():
+        return
+    source = spec_path if spec_path.is_absolute() else REPO_ROOT / spec_path
+    note_time = note_path.stat().st_mtime_ns
+    if source.stat().st_mtime_ns > note_time:
+        return
+    for directory in _GENERATOR_DIRS:
+        if any(path.stat().st_mtime_ns > note_time for path in directory.rglob("*.py")):
+            return
+    raise ValueError(
+        f"rerun refused: repair note {_display(note_path)} has no newer spec or generator. "
+        f"First run python scripts/next_edit.py {_display(note_path)}, "
+        "then edit the spec or the generator before rerunning."
+    )
 
 
 def repair_note(spec_path: str | Path, errors: list[str]) -> str:

@@ -1,5 +1,6 @@
 """One command: spec path, matching generator, then matching validator."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -97,6 +98,8 @@ def test_success_prints_the_geometry_check(tmp_path: Path, capsys: pytest.Captur
 def test_success_clears_a_stale_repair_note(tmp_path: Path):
     note = tmp_path / "bc-03-repair.md"
     note.write_text("old failure\n", encoding="utf-8")
+    old_time = BOARD.stat().st_mtime_ns - 1_000_000_000
+    os.utime(note, ns=(old_time, old_time))
 
     assert run_loop(BOARD, tmp_path) == []
     assert not note.exists()
