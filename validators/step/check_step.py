@@ -46,6 +46,15 @@ def validate_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> l
         from validators.inside_corner_bracket import validate_bracket_step
 
         return validate_bracket_step(spec_path, step_path)
+    if family == "assembly":
+        from validators.assembly_checks import validate_assembly
+
+        errors = list(validate_assembly(spec_path, step_path))
+        if spec.get("part", {}).get("name") == "dn50_pn16_flange_closure":
+            from validators.flange_joint import validate_flange_joint
+
+            errors.extend(validate_flange_joint(spec_path, step_path))
+        return errors
     report = measure_step(spec_path, step_path)
     return list(report["errors"])
 

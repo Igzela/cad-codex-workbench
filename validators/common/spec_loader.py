@@ -14,6 +14,7 @@ SUPPORTED_FAMILIES = (
     "rectangular_plate",
     "coaxial_shaft",
     "inside_corner_bracket",
+    "assembly",
 )
 
 

@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from cadquery.scripts.assembly import build_assembly
 from cadquery.scripts.circular_plate import build_circular_plate
 from cadquery.scripts.coaxial_shaft import build_coaxial_shaft
 from cadquery.scripts.enclosure import build_enclosure
@@ -45,6 +46,8 @@ def build_solid(spec: dict):
         return build_coaxial_shaft(spec)
     if family == "inside_corner_bracket":
         return build_inside_corner_bracket(spec)
+    if family == "assembly":
+        return build_assembly(spec)
     raise ValueError(f"part family {family!r} has no STEP output")
 
 

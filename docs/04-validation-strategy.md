@@ -53,3 +53,18 @@ Each new checker prints the checks that ran, the tolerance, and the spec path. A
 | `inside_corner_bracket` | BC-04 | Sorted bounding box, leg thickness, four hole diameters, pitch and end distance, side offset, analytical volume. DXF is one leg. |
 
 Linear and diameter tolerances on these families are ±0.05 mm. Circular-plate area is ±0.5 mm² and volume is ±0.5 mm³. The rectangular profile area is ±1 mm². Shaft and bracket volume are ±0.5 mm³. The enclosure checker is unchanged: ±0.02 mm and ±0.5 mm³.
+
+## One assembly
+
+`specs/assemblies/dn50_pn16_flange_closure.yaml` places three circular plates in one frame: an EN 1092-1 Type 05 blank flange, an EN 1514-1 full-face gasket, and an EN 1092-1 Type 01 plate flange, all DN 50 PN 16. The blank flange is the grounded datum. Each pose is written out. Mates are measured after that pose is applied. Nothing solves them.
+
+`validators/assembly_checks.py` measures the imported STEP:
+
+- Each instance sits on its pose, within ±0.05 mm. Where the family has a positive face, that face follows the posed +Z within ±0.05°.
+- Named frames: coincident axes, and a face gap equal to the gap the spec states, within ±0.05 mm and ±0.05°.
+- Overlap on pairs whose boxes meet after a 0.01 mm swell. A common volume above 0.5 mm³ fails, and the error names both instances. A pair listed as a contact is left out of that boolean.
+- A required gap is measured when the boxes, swollen by that gap, still meet. A wider box separation already clears it, and the distance call is skipped.
+- The solid count equals the instance count. Product names are not read.
+- A declared fastener stack adds the thicknesses the member specs already store. The bolt has to be a plain cylinder. The length has to cover the grip, the washers, and the nut. ISO 273 is applied only to a hole the spec marks with a nominal and a series: fine, medium, or coarse.
+
+The closure names the two touching face pairs as contacts. It declares no fastener. A hex bolt is not a placeable family, so grip is not compared with a bolt length for this file, and the Ø18 flange holes carry no clearance mark. `validators/flange_joint.py` still compares the imported STEP with the published envelope, stack, holes, bores, and volumes. Those targets are not in the YAML. A pass is a geometry check, not a production release. A constraint solver, motion, and a thread helix stay out of this check.

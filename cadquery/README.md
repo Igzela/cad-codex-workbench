@@ -1,6 +1,6 @@
 # build123d enclosure
 
-`scripts/generate_step.py` is the STEP entry point. It reads a YAML spec, builds the solid with build123d, and writes `outputs/housing_v1.step` by default. `part.family` selects the enclosure or a circular plate, rectangular plate, coaxial shaft, or inside-corner bracket. A rectangular plate with no thickness is DXF only.
+`scripts/generate_step.py` is the STEP entry point. It reads a YAML spec, builds the solid with build123d, and writes `outputs/housing_v1.step` by default. `part.family` selects the enclosure or a circular plate, rectangular plate, coaxial shaft, or inside-corner bracket. A rectangular plate with no thickness is DXF only. `scripts/assembly.py` places those solids with an explicit pose in one frame. It does not add a feature and it does not solve a mate. The DN 50 closure is `python cadquery/scripts/assembly.py`.
 
 The solid is an open-top tub:
 

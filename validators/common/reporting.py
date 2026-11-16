@@ -29,6 +29,7 @@ def print_geometry_report(
     checks: list[str],
     errors: list[str],
     measured: list[str] | None = None,
+    not_run: str | None = None,
 ) -> None:
     """Print the checks that ran, the tolerance, and the spec path."""
     print(f"spec: {spec_path}")
@@ -40,7 +41,7 @@ def print_geometry_report(
         print("measured:")
         for line in measured:
             print(f"  - {line}")
-    print(f"not run: {NOT_RUN}")
+    print(f"not run: {not_run or NOT_RUN}")
     if errors:
         print("result: fail")
         for error in errors:
