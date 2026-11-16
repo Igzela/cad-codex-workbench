@@ -1,12 +1,13 @@
-"""Shaft carried by two pillow blocks.
+"""Shaft carried by two pillow blocks on one machine base.
 
 The long end of the shaft is at X = 0 and the axis runs along +X at the bore
-height. Y crosses the bases. Z is up from the base bottoms. Each block is one
-solid: a base, a web, and a tangent boss, with a through bore and two mounting
-holes. A 1 mm chamfer is cut on each shaft end. The published pillow block has
-no bearing seat, so the bore is a plain diameter larger than the journals.
-Each mounting hole carries one plain cylinder, long enough for the base.
-No thread helix is cut.
+height. Y crosses the bases. Z is up from the pillow-block bottoms. Each block
+is one solid: a base, a web, and a tangent boss, with a through bore and two
+mounting holes. A 1 mm chamfer is cut on each shaft end. The published pillow
+block has no bearing seat, so the bore is a plain diameter larger than the
+journals. One flat plate sits under both blocks. Each mounting hole carries
+one plain cylinder through that plate and the block, and one plain-cylinder
+nut with a plain bore. No thread helix is cut, and no bearing is added.
 """
 
 from __future__ import annotations
@@ -87,7 +88,7 @@ def parse_shaft_in_pillow_blocks(spec: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("mounting hole does not fit in the pillow-block base")
     if parsed["web_width"] / 2.0 + parsed["hole_diameter"] / 2.0 > parsed["hole_offset"]:
         raise ValueError("mounting hole intersects the pillow-block web")
-    parsed["hole_clearance"] = _hole_clearance(support, parsed["hole_diameter"])
+    parsed["hole_clearance"] = _marked_hole(support, parsed["hole_diameter"], "support")
 
     raw_placements = block.get("placements")
     if not isinstance(raw_placements, list) or len(raw_placements) != 2:
@@ -99,18 +100,20 @@ def parse_shaft_in_pillow_blocks(spec: dict[str, Any]) -> dict[str, Any]:
         placements.append(
             require_number(placement, "center_from_long_end", f"support placement {index}")
         )
-    fasteners = _fastener_spec(block.get("fasteners"), parsed)
+    machine_base = _machine_base(block.get("machine_base"), parsed, placements)
+    fasteners = _fastener_spec(block.get("fasteners"), parsed, machine_base)
     return {
         "segments": segments,
         "chamfer": chamfer,
         "support": parsed,
         "placements": placements,
+        "machine_base": machine_base,
         "fasteners": fasteners,
     }
 
 
 def build_shaft_in_pillow_blocks(spec: dict[str, Any]):
-    """Return a compound of two pillow blocks, the shaft, and four plain shanks."""
+    """Return the blocks, the shaft, the machine base, four shanks, and four nuts."""
     model = parse_shaft_in_pillow_blocks(spec)
     from build123d import Box, Compound, Cylinder, Pos, Rot
 
@@ -123,8 +126,13 @@ def build_shaft_in_pillow_blocks(spec: dict[str, Any]):
         for index, center in enumerate(model["placements"], start=1)
     ]
     shaft = _paint(_shaft(model, Cylinder, Pos, Rot), "shaft", "#b08d57")
+    base = _paint(_base_plate(model, Box, Cylinder, Pos), "machine-base", "#2f5d8c")
     fasteners = _shanks(model, Cylinder, Pos)
-    return Compound(children=[*supports, shaft, *fasteners], label="shaft-in-pillow-blocks")
+    nuts = _nuts(model, Cylinder, Pos)
+    return Compound(
+        children=[*supports, shaft, base, *fasteners, *nuts],
+        label="shaft-in-pillow-blocks",
+    )
 
 
 def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) -> Path:
@@ -132,11 +140,29 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
     model = parse_shaft_in_pillow_blocks(spec)
     support = model["support"]
     fasteners = model["fasteners"]
+    machine_base = model["machine_base"]
     doc = ezdxf.new("R2010")
     doc.units = ezdxf.units.MM
     doc.layers.add("OUTLINE")
     doc.layers.add("HOLES")
     modelspace = doc.modelspace()
+    x_center = (min(model["placements"]) + max(model["placements"])) / 2.0
+    _rect(
+        modelspace,
+        x_center - machine_base["length"] / 2.0,
+        -machine_base["width"] / 2.0,
+        machine_base["length"],
+        machine_base["width"],
+        "OUTLINE",
+    )
+    _rect(
+        modelspace,
+        x_center - machine_base["length"] / 2.0,
+        _SIDE_Y - machine_base["thickness"],
+        machine_base["length"],
+        machine_base["thickness"],
+        "OUTLINE",
+    )
 
     for center in model["placements"]:
         _rect(
@@ -156,6 +182,16 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
             modelspace.add_circle(
                 (center, sign * support["hole_offset"]),
                 fasteners["shank_diameter"] / 2.0,
+                dxfattribs={"layer": "HOLES"},
+            )
+            modelspace.add_circle(
+                (center, sign * support["hole_offset"]),
+                fasteners["nut_diameter"] / 2.0,
+                dxfattribs={"layer": "OUTLINE"},
+            )
+            modelspace.add_circle(
+                (center, sign * support["hole_offset"]),
+                fasteners["nut_bore"] / 2.0,
                 dxfattribs={"layer": "HOLES"},
             )
         _rect(
@@ -178,9 +214,17 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
         _rect(
             modelspace,
             center - fasteners["shank_diameter"] / 2.0,
-            _SIDE_Y,
+            _SIDE_Y - machine_base["thickness"],
             fasteners["shank_diameter"],
             fasteners["length"],
+            "OUTLINE",
+        )
+        _rect(
+            modelspace,
+            center - fasteners["nut_diameter"] / 2.0,
+            _SIDE_Y + support["base_thickness"],
+            fasteners["nut_diameter"],
+            fasteners["nut_thickness"],
             "OUTLINE",
         )
 
@@ -203,6 +247,14 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
     )
 
     _rect(modelspace, _END_X, 0.0, support["base_length"], support["base_thickness"], "OUTLINE")
+    _rect(
+        modelspace,
+        _END_X,
+        -machine_base["thickness"],
+        support["base_length"],
+        machine_base["thickness"],
+        "OUTLINE",
+    )
     web_x = _END_X + (support["base_length"] - support["web_width"]) / 2.0
     _rect(modelspace, web_x, 0.0, support["web_width"], support["bore_axis_height"], "OUTLINE")
     boss_center = (_END_X + support["base_length"] / 2.0, support["bore_axis_height"])
@@ -218,19 +270,19 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
     return output_path
 
 
-def _hole_clearance(support: dict[str, Any], hole_diameter: float) -> dict[str, Any] | None:
-    """ISO 273 applies only when the mounting hole is marked. The bore is not."""
-    raw = support.get("hole_clearance")
+def _marked_hole(owner: dict[str, Any], hole_diameter: float, label: str) -> dict[str, Any] | None:
+    """ISO 273 applies only when the hole is marked. The shaft bore is not."""
+    raw = owner.get("hole_clearance")
     if raw is None:
         return None
     if not isinstance(raw, dict):
-        raise ValueError("support.hole_clearance must be a mapping")
+        raise ValueError(f"{label}.hole_clearance must be a mapping")
     nominal = raw.get("nominal")
     series = raw.get("series")
     if not isinstance(nominal, str) or not nominal:
-        raise ValueError("support.hole_clearance.nominal must be a string such as 'M8'")
+        raise ValueError(f"{label}.hole_clearance.nominal must be a string such as 'M8'")
     if not isinstance(series, str) or not series:
-        raise ValueError("support.hole_clearance.series must be fine, medium, or coarse")
+        raise ValueError(f"{label}.hole_clearance.series must be fine, medium, or coarse")
     expected = clearance_diameter_mm(nominal, series)
     if abs(hole_diameter - expected) > 1e-9:
         raise ValueError(
@@ -241,31 +293,95 @@ def _hole_clearance(support: dict[str, Any], hole_diameter: float) -> dict[str, 
     return {"nominal": nominal, "series": series, "diameter": expected}
 
 
-def _fastener_spec(raw: Any, support: dict[str, float]) -> dict[str, float]:
+def _machine_base(raw: Any, support: dict[str, float], placements: list[float]) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("shaft_in_pillow_blocks.machine_base must be a mapping")
+    label = "machine_base"
+    length = require_positive(require_number(raw, "length", label), "machine_base.length")
+    width = require_positive(require_number(raw, "width", label), "machine_base.width")
+    thickness = require_positive(require_number(raw, "thickness", label), "machine_base.thickness")
+    hole_diameter = require_positive(
+        require_number(raw, "hole_diameter", label), "machine_base.hole_diameter"
+    )
+    span = (max(placements) + support["base_width"] / 2.0) - (min(placements) - support["base_width"] / 2.0)
+    if abs(length - span) > 1e-9:
+        raise ValueError(
+            f"machine base length {length:.4f} mm does not span both pillow blocks "
+            f"({span:.4f} mm). The base sets the support spacing."
+        )
+    if abs(width - support["base_length"]) > 1e-9:
+        raise ValueError(
+            f"machine base width {width:.4f} mm does not cover the pillow-block bases "
+            f"({support['base_length']:.4f} mm)"
+        )
+    if abs(hole_diameter - support["hole_diameter"]) > 1e-9:
+        raise ValueError(
+            "machine base holes must match the pillow-block mounting holes so one shank "
+            "passes through both"
+        )
+    hole_reach = support["hole_offset"] + hole_diameter / 2.0
+    if hole_reach >= width / 2.0:
+        raise ValueError("machine-base hole does not fit in the plate")
+    return {
+        "length": length,
+        "width": width,
+        "thickness": thickness,
+        "hole_diameter": hole_diameter,
+        "hole_clearance": _marked_hole(raw, hole_diameter, label),
+    }
+
+
+def _fastener_spec(raw: Any, support: dict[str, float], machine_base: dict[str, Any]) -> dict[str, float]:
     if not isinstance(raw, dict):
         raise ValueError("shaft_in_pillow_blocks.fasteners must be a mapping")
-    if raw.get("helix") or raw.get("thread"):
+    if raw.get("helix") or raw.get("thread") or raw.get("bearing"):
         raise ValueError(
-            "fasteners set a helix or a thread. A fastener solid is a plain cylinder. "
-            "A thread helix is not cut."
+            "fasteners set a helix, a thread, or a bearing. A fastener solid is a plain "
+            "cylinder. A thread helix is not cut, and a bearing is not added."
         )
     kind = raw.get("kind", "through")
     if kind != "through":
         raise ValueError(
             f"fastener kind {kind!r} cannot be built. A thread helix is not cut. "
-            "The shank is one plain cylinder through the base."
+            "The shank is one plain cylinder through the machine base and the pillow block."
         )
     shank = require_positive(require_number(raw, "shank_diameter", "fasteners"), "fasteners.shank_diameter")
     length = require_positive(require_number(raw, "length", "fasteners"), "fasteners.length")
+    nut_diameter = require_positive(require_number(raw, "nut_diameter", "fasteners"), "fasteners.nut_diameter")
+    nut_thickness = require_positive(require_number(raw, "nut_thickness", "fasteners"), "fasteners.nut_thickness")
+    nut_bore = require_positive(require_number(raw, "nut_bore", "fasteners"), "fasteners.nut_bore")
     if shank >= support["hole_diameter"]:
         raise ValueError("fastener shank must be smaller than the mounting hole")
-    grip = support["base_thickness"]
-    if length + 1e-9 < grip:
+    if nut_bore <= shank:
         raise ValueError(
-            f"fastener length {length:.4f} mm is shorter than the grip {grip:.4f} mm. "
-            "The grip is the pillow-block base. No washer and no nut are in this stack."
+            f"nut bore {nut_bore:.4f} mm is not larger than the shank {shank:.4f} mm. "
+            "A thread helix is not cut. The nut is a plain cylinder with a plain bore."
         )
-    return {"shank_diameter": shank, "length": length}
+    if nut_bore >= support["hole_diameter"]:
+        raise ValueError("nut bore must be smaller than the mounting hole so the nut sits on the face")
+    if nut_diameter <= support["hole_diameter"]:
+        raise ValueError("nut must be larger than the mounting hole")
+    edge = support["base_length"] / 2.0 - support["hole_offset"]
+    if nut_diameter / 2.0 > edge + 1e-9:
+        raise ValueError("nut does not fit on the pillow-block base")
+    web_gap = support["hole_offset"] - support["web_width"] / 2.0
+    if nut_diameter / 2.0 > web_gap + 1e-9:
+        raise ValueError("nut intersects the pillow-block web")
+    grip = machine_base["thickness"] + support["base_thickness"]
+    required = grip + nut_thickness
+    if length + 1e-9 < required:
+        raise ValueError(
+            f"fastener length {length:.4f} mm is shorter than the grip {grip:.4f} mm "
+            f"plus the nut {nut_thickness:.4f} mm. "
+            "The grip is the machine base plus one pillow-block base."
+        )
+    return {
+        "shank_diameter": shank,
+        "length": length,
+        "nut_diameter": nut_diameter,
+        "nut_thickness": nut_thickness,
+        "nut_bore": nut_bore,
+    }
 
 
 def _support(support: dict[str, float], center: float, box, cylinder, pos, rot):
@@ -316,17 +432,52 @@ def _shaft(model: dict[str, Any], cylinder, pos, rot):
     return single_solid(chamfer(edges, length=model["chamfer"]), "shaft")
 
 
+def _base_plate(model: dict[str, Any], box, cylinder, pos):
+    support = model["support"]
+    machine_base = model["machine_base"]
+    x_center = (min(model["placements"]) + max(model["placements"])) / 2.0
+    part = pos(x_center, 0, -machine_base["thickness"] / 2.0) * box(
+        machine_base["length"], machine_base["width"], machine_base["thickness"]
+    )
+    cutter = machine_base["thickness"] + 4.0
+    for center in model["placements"]:
+        for sign in (-1.0, 1.0):
+            part = part - pos(
+                center, sign * support["hole_offset"], -machine_base["thickness"] / 2.0
+            ) * cylinder(machine_base["hole_diameter"] / 2.0, cutter)
+    return single_solid(part, "machine base")
+
+
 def _shanks(model: dict[str, Any], cylinder, pos) -> list:
+    support = model["support"]
+    fasteners = model["fasteners"]
+    machine_base = model["machine_base"]
+    solids = []
+    index = 1
+    z_center = -machine_base["thickness"] + fasteners["length"] / 2.0
+    for center in model["placements"]:
+        for sign in (-1.0, 1.0):
+            solid = pos(center, sign * support["hole_offset"], z_center) * cylinder(
+                fasteners["shank_diameter"] / 2.0, fasteners["length"]
+            )
+            solids.append(_paint(single_solid(solid, "fastener"), f"fastener-{index}", "#243140"))
+            index += 1
+    return solids
+
+
+def _nuts(model: dict[str, Any], cylinder, pos) -> list:
     support = model["support"]
     fasteners = model["fasteners"]
     solids = []
     index = 1
+    z_center = support["base_thickness"] + fasteners["nut_thickness"] / 2.0
+    cutter = fasteners["nut_thickness"] + 4.0
     for center in model["placements"]:
         for sign in (-1.0, 1.0):
-            solid = pos(center, sign * support["hole_offset"], fasteners["length"] / 2.0) * cylinder(
-                fasteners["shank_diameter"] / 2.0, fasteners["length"]
-            )
-            solids.append(_paint(single_solid(solid, "fastener"), f"fastener-{index}", "#243140"))
+            place = pos(center, sign * support["hole_offset"], z_center)
+            body = place * cylinder(fasteners["nut_diameter"] / 2.0, fasteners["nut_thickness"])
+            bore = place * cylinder(fasteners["nut_bore"] / 2.0, cutter)
+            solids.append(_paint(single_solid(body - bore, "nut"), f"nut-{index}", "#d08a2a"))
             index += 1
     return solids
 

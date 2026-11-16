@@ -77,6 +77,7 @@ def test_step_matches_the_published_assembly(tmp_path: Path, capsys: pytest.Capt
     assert "bore clearance" in report
     assert "fastener stack" in report
     assert "grip" in report
+    assert "base holds both blocks" in report
     assert "ISO 273: not applied" in report
     assert "not a production release" in report
     assert "threads" in report
@@ -93,7 +94,17 @@ def test_line_fit_short_shank_and_helix_are_rejected():
     assert block["support"]["hole_clearance"]["nominal"] == "M8"
     assert block["support"]["hole_clearance"]["series"] == "medium"
     assert "bore_clearance" not in block["support"]
-    assert block["fasteners"]["length"] >= block["support"]["base_thickness"]
+    machine_base = block["machine_base"]
+    centers = [item["center_from_long_end"] for item in block["placements"]]
+    span = (max(centers) + block["support"]["base_width"] / 2.0) - (
+        min(centers) - block["support"]["base_width"] / 2.0
+    )
+    assert machine_base["length"] == span
+    assert machine_base["width"] == block["support"]["base_length"]
+    assert block["fasteners"]["nut_bore"] > block["fasteners"]["shank_diameter"]
+    assert block["fasteners"]["length"] >= (
+        machine_base["thickness"] + block["support"]["base_thickness"] + block["fasteners"]["nut_thickness"]
+    )
     assert block["fasteners"]["shank_diameter"] < block["support"]["hole_diameter"]
 
     line_fit = deepcopy(loaded)
@@ -102,9 +113,14 @@ def test_line_fit_short_shank_and_helix_are_rejected():
         parse_shaft_in_pillow_blocks(line_fit)
 
     short = deepcopy(loaded)
-    short["shaft_in_pillow_blocks"]["fasteners"]["length"] = 10.0
+    short["shaft_in_pillow_blocks"]["fasteners"]["length"] = 20.0
     with pytest.raises(ValueError, match="grip"):
         parse_shaft_in_pillow_blocks(short)
+
+    short_plate = deepcopy(loaded)
+    short_plate["shaft_in_pillow_blocks"]["machine_base"]["length"] = 80.0
+    with pytest.raises(ValueError, match="span"):
+        parse_shaft_in_pillow_blocks(short_plate)
 
     helix = deepcopy(loaded)
     helix["shaft_in_pillow_blocks"]["fasteners"]["helix"] = True
@@ -117,10 +133,14 @@ def test_line_fit_short_shank_and_helix_are_rejected():
         parse_shaft_in_pillow_blocks(marked)
 
     unmarked = deepcopy(marked)
+    unmarked["shaft_in_pillow_blocks"]["support"]["hole_diameter"] = 8.6
     del unmarked["shaft_in_pillow_blocks"]["support"]["hole_clearance"]
+    unmarked["shaft_in_pillow_blocks"]["machine_base"]["hole_diameter"] = 8.6
+    del unmarked["shaft_in_pillow_blocks"]["machine_base"]["hole_clearance"]
     parsed = parse_shaft_in_pillow_blocks(unmarked)
-    assert parsed["support"]["hole_diameter"] == 8.4
+    assert parsed["support"]["hole_diameter"] == 8.6
     assert parsed["support"]["hole_clearance"] is None
+    assert parsed["machine_base"]["hole_clearance"] is None
 
 
 def test_dxf_matches_the_published_assembly(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
