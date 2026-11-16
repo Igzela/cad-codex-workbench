@@ -52,7 +52,9 @@ python scripts/next_edit.py outputs/<spec>-repair.md
 
 The command prints the spec path, the failed checks, and the allowed next edit. The allowed next edit is the spec or the generator. It refuses to run when the note is missing or does not name a spec. It does not edit the CAD or the spec.
 
-After someone changes the spec or the generator, running `python scripts/run_requirement.py <requirement>` or `python scripts/run_loop.py <spec>` again is how the failure is cleared.
+Both `python scripts/run_requirement.py <requirement>` and `python scripts/run_loop.py <spec>` refuse a retry until the spec or generator source has a modification time strictly newer than the repair note. Equal timestamps still block. The refusal exits nonzero, points to `next_edit.py`, and leaves the note and CAD untouched. Generator sources are the Python modules under `autocad/scripts/` and `cadquery/scripts/`, excluding the PNG renderer.
+
+Compiling an unchanged requirement preserves the compiled spec's modification time, so recompilation alone cannot bypass the gate. A requirement that compiles to different spec content writes an updated spec. After editing the spec or generator, retry the command; a validation pass deletes the repair note, while another failure refreshes it.
 
 ## MCP Workflow
 

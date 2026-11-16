@@ -4,7 +4,8 @@
 
 The loader rejects an unknown family before a generator runs. A passing run
 prints the checks, the tolerance, and the spec path. A failing run writes a
-repair note under ``outputs/`` and does not edit the CAD.
+repair note under ``outputs/`` and does not edit the CAD. A retry requires
+the spec or generator source to be newer than that note.
 """
 
 from __future__ import annotations
@@ -68,9 +69,12 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
     a generator or a CAD kernel is imported.
     """
     spec_path = Path(spec_path)
+    if not spec_path.is_absolute():
+        spec_path = REPO_ROOT / spec_path
     spec = load_spec(spec_path)
     destination = output_dir or OUTPUT_DIR
     note_path = destination / f"{spec_path.stem}-repair.md"
+    _require_edit(spec_path, note_path)
     try:
         write_dxf, write_step = cad_outputs(spec)
     except ValueError as exc:
@@ -110,6 +114,27 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
         note_path.unlink()
     print("This is a geometry check, not a shop release.")
     return []
+
+
+def _require_edit(spec_path: Path, note_path: Path) -> None:
+    """Keep the failure record and CAD untouched until a source was edited."""
+    if not note_path.exists():
+        return
+    note_time = note_path.stat().st_mtime_ns
+    sources = [spec_path]
+    for directory in ("autocad/scripts", "cadquery/scripts"):
+        sources.extend(
+            path
+            for path in (REPO_ROOT / directory).glob("*.py")
+            if path.name != "render_png.py"
+        )
+    if any(path.stat().st_mtime_ns > note_time for path in sources):
+        return
+    raise ValueError(
+        f"retry blocked: the spec and generator have not changed since {_display(note_path)}. "
+        f"First run python scripts/next_edit.py {_display(note_path)}, "
+        "then edit the spec or the generator before retrying."
+    )
 
 
 def repair_note(spec_path: str | Path, errors: list[str]) -> str:
