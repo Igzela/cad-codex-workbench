@@ -6,9 +6,9 @@ The requirement names one existing family and the construction fields that
 family already accepts. The compiler writes ``outputs/<name>.yaml`` and calls
 ``run_loop`` in ``scripts/run_loop.py`` on that spec.
 
-An unknown family or a missing field raises ``ValueError`` before a generator
-runs. A later failure is the loop's repair note. A pass is the loop's geometry
-check, not a shop release.
+An unknown family, a missing field, or an extra field raises ``ValueError``
+before a generator runs. A later failure is the loop's repair note. A pass is
+the loop's geometry check, not a shop release.
 """
 
 from __future__ import annotations

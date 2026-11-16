@@ -1,0 +1,42 @@
+# Requirement for the housing_v2 enclosure.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: enclosure
+name: housing_v2
+unit: mm
+description: Larger enclosure variant used for the before/after comparison.
+construction:
+  outer_width: 150.0
+  outer_height: 100.0
+  outer_depth: 40.0
+  wall_thickness: 2.5
+  corner_radius: 8.0
+  cable_gland_holes:
+    - id: left_power
+      center: [0.0, 50.0]
+      z: 20.0
+      diameter: 16.0
+      side: left
+    - id: right_signal
+      center: [150.0, 30.0]
+      z: 18.0
+      diameter: 8.0
+      side: right
+    - id: right_aux
+      center: [150.0, 70.0]
+      z: 18.0
+      diameter: 8.0
+      side: right
+  pcb:
+    size: [120.0, 70.0]
+    origin: [15.0, 15.0]
+    standoffs:
+      diameter: 6.0
+      hole_diameter: 3.2
+      height: 10.0
+      hole_depth: 11.25
+      positions:
+        - [25.0, 25.0]
+        - [125.0, 25.0]
+        - [125.0, 75.0]
+        - [25.0, 75.0]

@@ -1,0 +1,20 @@
+# Requirement for the bc-03 rectangular plate.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: rectangular_plate
+name: bc-03
+unit: mm
+description: Raspberry Pi 4 Model B board outline. No thickness is specified, so this is a plan profile.
+construction:
+  width: 85.0
+  height: 56.0
+  corner_radius: 3.0
+  holes:
+    - center: [3.5, 3.5]
+      diameter: 2.7
+    - center: [61.5, 3.5]
+      diameter: 2.7
+    - center: [3.5, 52.5]
+      diameter: 2.7
+    - center: [61.5, 52.5]
+      diameter: 2.7

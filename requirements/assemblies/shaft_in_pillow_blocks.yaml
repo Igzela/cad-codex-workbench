@@ -1,0 +1,64 @@
+# Requirement for the shaft_in_pillow_blocks shaft in pillow blocks.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: shaft_in_pillow_blocks
+name: shaft_in_pillow_blocks
+unit: mm
+description: Stepped shaft in two pillow blocks on one base, with plain bolts, nuts, and one pulley.
+construction:
+  shaft:
+    end_chamfer: 1.0
+    segments:
+      - diameter: 20.0
+        length: 60.0
+      - diameter: 30.0
+        length: 40.0
+      - diameter: 20.0
+        length: 30.0
+  support:
+    base_length: 90.0
+    base_width: 40.0
+    base_thickness: 12.0
+    web_width: 40.0
+    bore_axis_height: 35.0
+    boss_radius: 20.0
+    bore_diameter: 20.2
+    hole_diameter: 9.0
+    hole_offset: 35.0
+    hole_clearance:
+      nominal: "M8"
+      series: medium
+  placements:
+    - center_from_long_end: 40.0
+    - center_from_long_end: 120.0
+  machine_base:
+    length: 120.0
+    width: 90.0
+    thickness: 10.0
+    hole_diameter: 9.0
+    hole_clearance:
+      nominal: "M8"
+      series: medium
+  fasteners:
+    shank_diameter: 8.0
+    length: 30.0
+    nut_diameter: 16.0
+    nut_thickness: 8.0
+    nut_bore: 8.4
+  bench:
+    hole_diameter: 9.0
+    hole_clearance:
+      nominal: "M8"
+      series: medium
+    along_from_gap_center: 10.0
+    across_from_center: 30.0
+    shank_diameter: 8.0
+    length: 22.0
+    nut_diameter: 16.0
+    nut_thickness: 8.0
+    nut_bore: 8.4
+  pulley:
+    bore: 20.0
+    hub_diameter: 30.0
+    hub_length: 28.0
+    clear_of_block: 1.0

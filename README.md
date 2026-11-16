@@ -6,7 +6,7 @@ The loop is:
 
 requirement → structured YAML spec → generator → CAD output → validator → repair.
 
-`python scripts/run_requirement.py requirements/examples/housing_v1.yaml` compiles that requirement into the housing spec and runs the loop. A pass is a geometry check, not a shop release.
+`python scripts/run_requirement.py requirements/examples/housing_v1.yaml` compiles that requirement into the housing spec and runs the loop. The same command runs for every requirement file under `requirements/`, including the benchmark parts and the assemblies. Each file compiles to a spec that already exists. GitHub Actions fails the job if any of those commands fails. pytest still runs. A pass is a geometry check, not a shop release.
 
 This repository runs on Linux with free tools (`ezdxf`, build123d, VTK, pytest). It is a portfolio of that loop. The geometry checks passed. A human manufacturing review has not been done, so the enclosure is not a production part.
 

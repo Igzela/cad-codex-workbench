@@ -1,0 +1,11 @@
+# Requirement for the bc-02 coaxial shaft.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: coaxial_shaft
+name: bc-02
+unit: mm
+description: ISO 2338 parallel pin, 6 mm by 30 mm. Plain cylinder, no end chamfer.
+construction:
+  segments:
+    - diameter: 6.0
+      length: 30.0

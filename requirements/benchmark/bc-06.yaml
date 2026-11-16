@@ -1,0 +1,14 @@
+# Requirement for the bc-06 circular plate.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: circular_plate
+name: bc-06
+unit: mm
+description: EN 1092-1 Type 05 blank flange, DN 50, PN 16. Flat plate, no bore and no raised face.
+construction:
+  outside_diameter: 165.0
+  thickness: 18.0
+  bolt_circle:
+    diameter: 125.0
+    count: 4
+    hole_diameter: 18.0

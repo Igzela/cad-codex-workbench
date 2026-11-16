@@ -1,0 +1,15 @@
+# Requirement for the bc-08 coaxial shaft.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: coaxial_shaft
+name: bc-08
+unit: mm
+description: ISO 7379 shoulder screw external profile, M8 by 20. Plain cylinders, no socket and no thread helix.
+construction:
+  segments:
+    - diameter: 8.0
+      length: 13.25
+    - diameter: 10.0
+      length: 20.0
+    - diameter: 16.0
+      length: 7.0

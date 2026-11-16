@@ -1,0 +1,16 @@
+# Requirement for the bc-05 coaxial shaft.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: coaxial_shaft
+name: bc-05
+unit: mm
+description: ISO 2341 form B clevis pin, 10 mm by 40 mm. No chamfer and no under-head radius.
+construction:
+  segments:
+    - diameter: 10.0
+      length: 40.0
+    - diameter: 18.0
+      length: 4.0
+  cross_hole:
+    diameter: 3.2
+    distance_from_free_end: 4.5
