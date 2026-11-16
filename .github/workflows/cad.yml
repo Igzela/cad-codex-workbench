@@ -27,8 +27,21 @@ jobs:
       - name: Generate DXF, STEP, STL, and PNG
         run: python scripts/generate_all.py
 
-      - name: Compile the example requirement, then generate and validate
-        run: python scripts/run_requirement.py requirements/examples/housing_v1.yaml
+      - name: Compile each requirement, then generate and validate
+        run: |
+          set -euo pipefail
+          python scripts/run_requirement.py requirements/examples/housing_v1.yaml
+          python scripts/run_requirement.py requirements/examples/housing_v2.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-01.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-02.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-03.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-04.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-05.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-06.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-07.yaml
+          python scripts/run_requirement.py requirements/benchmark/bc-08.yaml
+          python scripts/run_requirement.py requirements/assemblies/dn50_pn16_flange_closure.yaml
+          python scripts/run_requirement.py requirements/assemblies/shaft_in_pillow_blocks.yaml
 
       - name: Run pytest
         run: python -m pytest -q

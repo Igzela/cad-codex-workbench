@@ -1,0 +1,15 @@
+# Requirement for the bc-04 inside corner bracket.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: inside_corner_bracket
+name: bc-04
+unit: mm
+description: 80/20 4115 inside corner bracket. Sharp edges, two holes on each leg.
+construction:
+  leg_length: 50.8
+  thickness: 4.7752
+  width: 22.225
+  hole_diameter: 7.1374
+  end_distance: 12.7
+  pitch: 25.4
+  side_offset: 11.1252

@@ -4,11 +4,13 @@
 
 `python scripts/run_requirement.py <requirement>` is the front of the process. The file names one existing family and the construction fields that family already accepts. The compiler writes `outputs/<name>.yaml`, then calls `run_loop` in `scripts/run_loop.py` on that spec.
 
-An unknown family or a missing field is rejected before a generator runs. The housing example is:
+An unknown family, a missing field, or an extra field is rejected before a generator runs. The housing example is:
 
 ```bash
 python scripts/run_requirement.py requirements/examples/housing_v1.yaml
 ```
+
+Every spec under `specs/` has a requirement file under `requirements/` that compiles to that spec. That includes the benchmark parts and the assemblies. GitHub Actions runs `python scripts/run_requirement.py` on each of those files. A non-zero exit fails the job. pytest still runs afterwards.
 
 `python scripts/run_loop.py <spec>` is still the loop. The argument is the spec path. The loader rejects an unknown family before the kernel. The command runs the matching generator, then the matching validator.
 

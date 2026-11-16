@@ -6,7 +6,7 @@ requirement -> structured YAML spec -> generator -> CAD output -> validator -> r
 
 ## Requirement
 
-A requirement file names one existing family and the construction fields that family already accepts. `python scripts/run_requirement.py <requirement>` compiles that file into the YAML spec, then calls `run_loop` in `scripts/run_loop.py`. An unknown family or a missing field is rejected before a generator runs. The compiler does not invent dimensions.
+A requirement file names one existing family and the construction fields that family already accepts. `python scripts/run_requirement.py <requirement>` compiles that file into the YAML spec, then calls `run_loop` in `scripts/run_loop.py`. An unknown family, a missing field, or an extra field is rejected before a generator runs. The compiler does not invent dimensions.
 
 ## Structured YAML Spec
 

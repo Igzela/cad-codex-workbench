@@ -26,6 +26,37 @@ def test_housing_requirement_compiles_to_the_example_spec(tmp_path: Path):
     assert load_spec(compiled) == load_spec(HOUSING)
 
 
+def test_committed_requirements_compile_to_existing_specs(tmp_path: Path):
+    spec_paths = sorted((REPO_ROOT / "specs").rglob("*.yaml"))
+    requirement_paths = sorted((REPO_ROOT / "requirements").rglob("*.yaml"))
+    compiled = {}
+    for requirement_path in requirement_paths:
+        spec = load_spec(compile_requirement(requirement_path, tmp_path / requirement_path.stem))
+        name = spec["part"]["name"]
+        assert name not in compiled
+        compiled[name] = spec
+
+    expected = {}
+    for spec_path in spec_paths:
+        raw = load_spec(spec_path)
+        expected[raw["part"]["name"]] = raw
+
+    assert set(compiled) == set(expected)
+    for name, raw in expected.items():
+        assert compiled[name] == raw
+
+
+def test_ci_runs_every_committed_requirement():
+    workflow = (REPO_ROOT / ".github/workflows/cad.yml").read_text(encoding="utf-8")
+    requirement_paths = sorted((REPO_ROOT / "requirements").rglob("*.yaml"))
+    assert requirement_paths
+    for requirement_path in requirement_paths:
+        relative = requirement_path.relative_to(REPO_ROOT).as_posix()
+        command = f"python scripts/run_requirement.py {relative}"
+        assert command in workflow
+    assert "python -m pytest -q" in workflow
+
+
 def test_every_existing_spec_round_trips(tmp_path: Path):
     for spec_path in sorted((REPO_ROOT / "specs").rglob("*.yaml")):
         raw = load_spec(spec_path)

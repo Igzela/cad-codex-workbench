@@ -1,0 +1,11 @@
+# Requirement for the bc-01 circular plate.
+# The compiler writes the spec the generators already read.
+# Dimensions are millimetres.
+family: circular_plate
+name: bc-01
+unit: mm
+description: ISO 7089 M10 plain washer at the published nominal size.
+construction:
+  outside_diameter: 20.0
+  thickness: 2.0
+  bore: 10.5
