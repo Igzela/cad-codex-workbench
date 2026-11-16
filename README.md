@@ -4,7 +4,9 @@ A small, spec-driven CAD automation project: one YAML file describes an electron
 
 The loop is:
 
-natural language requirement → structured YAML spec → generator → CAD output → validator → repair.
+requirement → structured YAML spec → generator → CAD output → validator → repair.
+
+`python scripts/run_requirement.py requirements/examples/housing_v1.yaml` compiles that requirement into the housing spec and runs the loop. A pass is a geometry check, not a shop release.
 
 This repository runs on Linux with free tools (`ezdxf`, build123d, VTK, pytest). It is a portfolio of that loop. The geometry checks passed. A human manufacturing review has not been done, so the enclosure is not a production part.
 
@@ -38,6 +40,7 @@ On a clean Linux machine, with Python 3.12:
 sudo apt-get install -y libgl1 libglib2.0-0 libegl1 libxrender1
 python -m pip install -r requirements.txt
 python scripts/generate_all.py
+python scripts/run_requirement.py requirements/examples/housing_v1.yaml
 python -m pytest -q
 ```
 

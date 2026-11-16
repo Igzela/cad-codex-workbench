@@ -9,5 +9,6 @@ outputs/*.stl
 outputs/*.png
 outputs/*.json
 outputs/*.md
+outputs/*.yaml
 outputs/mcp_*
 !outputs/.gitkeep
