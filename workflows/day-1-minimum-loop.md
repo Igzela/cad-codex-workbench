@@ -1,21 +1,13 @@
 # Day-1 Minimum Loop
 
-The full Linux command is `python scripts/generate_all.py`, which writes DXF, STEP, STL, and PNG files. The original DXF loop is still the smallest check:
+The next change is one command:
 
-spec YAML -> DXF generation -> DXF validation -> repair loop.
+```bash
+python scripts/run_loop.py specs/examples/housing_v1.yaml
+```
 
-## Steps
+The input is the spec path. The loader rejects an unknown family before the kernel. The command runs the matching generator, then the matching validator.
 
-1. Edit `specs/examples/housing_v1.yaml`.
-2. Run `python autocad/scripts/generate_dxf.py`.
-3. Confirm `outputs/housing_v1.dxf` exists.
-4. Run `python autocad/validators/check_dxf.py`.
-5. If validation fails, repair the generator or spec.
-6. Rerun until validation passes.
+A pass prints the checks that ran, the tolerance, and the spec path. It is a geometry check, not a shop release.
 
-## Done Criteria
-
-- The DXF is generated from the YAML spec.
-- The validator can parse the DXF and reads millimetre units.
-- `OUTLINE` and `WALL` are each one closed polyline with corner bulges.
-- The wall inset, PCB rectangle, and hole and standoff circles match the spec at ±0.05 mm.
+A failure writes `outputs/<spec>-repair.md`. The note names the spec and the failed check. The next edit is the spec or the generator. The command does not edit the CAD.

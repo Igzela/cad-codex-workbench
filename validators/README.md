@@ -9,6 +9,6 @@ Current helpers:
 - `step/check_stl.py` rejects an STL vertex that lies outside the re-imported STEP box by more than four times the STL linear tolerance. It does not repair the mesh or compare mesh volume.
 - The enclosure DXF checker and the family checkers print the checks that ran, the tolerance, and the spec path. A pass is a geometry match, not a production release. The enclosure report also lists self-intersection as not run.
 
-Run `python validators/step/check_step.py` after `python cadquery/scripts/generate_step.py`.
+`python scripts/run_loop.py <spec>` runs the matching generator, then the matching validator. `python validators/step/check_step.py` still checks a STEP file that already exists.
 
 Validation levels are documented in `docs/04-validation-strategy.md`.
