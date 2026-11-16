@@ -8,5 +8,6 @@ outputs/*.stp
 outputs/*.stl
 outputs/*.png
 outputs/*.json
+outputs/*.md
 outputs/mcp_*
 !outputs/.gitkeep

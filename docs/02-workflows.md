@@ -1,5 +1,11 @@
 # Workflows
 
+## Next change
+
+`python scripts/run_loop.py <spec>` is the path. The argument is the spec path. The loader rejects an unknown family before the kernel. The command runs the matching generator, then the matching validator.
+
+A pass prints the checks, the tolerance, and the spec path. It is a geometry check, not a shop release. A failure writes `outputs/<spec>-repair.md` and does not edit the CAD. The note names the spec and the failed check. The next edit is the spec or the generator.
+
 ## DXF Generation Workflow
 
 1. Inspect the YAML spec.
@@ -28,11 +34,7 @@
 
 ## Repair Loop Workflow
 
-1. Preserve the failing command output.
-2. Identify whether the failure is in the spec, generator, dependency, or validator.
-3. Make the smallest relevant change.
-4. Rerun the generator and validator.
-5. Record the result when the output passes.
+Run `python scripts/run_loop.py <spec>` again after the spec or the generator changes. The repair note under `outputs/` names the failed check. The command does not edit the CAD.
 
 ## MCP Workflow
 
