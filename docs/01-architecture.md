@@ -2,11 +2,11 @@
 
 The full pipeline is:
 
-natural language requirement -> structured YAML spec -> generator -> CAD output -> validator -> repair loop.
+requirement -> structured YAML spec -> generator -> CAD output -> validator -> repair loop.
 
-## Natural Language Requirement
+## Requirement
 
-The user describes the part, assembly, drawing, or automation task. Codex should convert ambiguous requirements into explicit dimensions, units, features, and validation expectations before generating CAD code.
+A requirement file names one existing family and the construction fields that family already accepts. `python scripts/run_requirement.py <requirement>` compiles that file into the YAML spec, then calls `run_loop` in `scripts/run_loop.py`. An unknown family or a missing field is rejected before a generator runs. The compiler does not invent dimensions.
 
 ## Structured YAML Spec
 

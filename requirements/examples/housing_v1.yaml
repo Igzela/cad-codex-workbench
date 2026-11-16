@@ -1,0 +1,36 @@
+# Requirement for the housing_v1 enclosure. The compiler writes the spec the
+# generators already read. Dimensions are millimetres.
+family: enclosure
+name: housing_v1
+unit: mm
+description: Electronics enclosure base with cable gland holes and PCB standoffs.
+construction:
+  outer_width: 120.0
+  outer_height: 80.0
+  outer_depth: 35.0
+  wall_thickness: 3.0
+  corner_radius: 6.0
+  cable_gland_holes:
+    - id: left_power
+      center: [0.0, 40.0]
+      z: 17.5
+      diameter: 12.0
+      side: left
+    - id: right_signal
+      center: [120.0, 40.0]
+      z: 17.5
+      diameter: 10.0
+      side: right
+  pcb:
+    size: [96.0, 56.0]
+    origin: [12.0, 12.0]
+    standoffs:
+      diameter: 5.0
+      hole_diameter: 2.6
+      height: 8.0
+      hole_depth: 9.5
+      positions:
+        - [20.0, 20.0]
+        - [100.0, 20.0]
+        - [100.0, 60.0]
+        - [20.0, 60.0]

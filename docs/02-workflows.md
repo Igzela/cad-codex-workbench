@@ -1,8 +1,16 @@
 # Workflows
 
-## Next change
+## Requirement, then the loop
 
-`python scripts/run_loop.py <spec>` is the path. The argument is the spec path. The loader rejects an unknown family before the kernel. The command runs the matching generator, then the matching validator.
+`python scripts/run_requirement.py <requirement>` is the front of the process. The file names one existing family and the construction fields that family already accepts. The compiler writes `outputs/<name>.yaml`, then calls `run_loop` in `scripts/run_loop.py` on that spec.
+
+An unknown family or a missing field is rejected before a generator runs. The housing example is:
+
+```bash
+python scripts/run_requirement.py requirements/examples/housing_v1.yaml
+```
+
+`python scripts/run_loop.py <spec>` is still the loop. The argument is the spec path. The loader rejects an unknown family before the kernel. The command runs the matching generator, then the matching validator.
 
 A pass prints the checks, the tolerance, and the spec path. It is a geometry check, not a shop release. A failure writes `outputs/<spec>-repair.md` and does not edit the CAD. The note names the spec and the failed check. The next edit is the spec or the generator.
 
@@ -34,7 +42,7 @@ A pass prints the checks, the tolerance, and the spec path. It is a geometry che
 
 ## Repair Loop Workflow
 
-Run `python scripts/run_loop.py <spec>` again after the spec or the generator changes. The repair note under `outputs/` names the failed check. The command does not edit the CAD.
+Run `python scripts/run_requirement.py <requirement>` again after the requirement changes, or `python scripts/run_loop.py <spec>` after the spec or the generator changes. The repair note under `outputs/` names the failed check. The command does not edit the CAD.
 
 ## MCP Workflow
 
