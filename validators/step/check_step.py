@@ -56,6 +56,10 @@ def validate_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> l
 
             errors.extend(validate_flange_joint(spec_path, step_path))
         return errors
+    if family == "shaft_in_pillow_blocks":
+        from validators.shaft_in_pillow_blocks import validate_shaft_support_step
+
+        return validate_shaft_support_step(spec_path, step_path)
     report = measure_step(spec_path, step_path)
     _print_enclosure_step(spec_path, report)
     return list(report["errors"])

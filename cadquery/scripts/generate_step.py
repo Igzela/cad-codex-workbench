@@ -22,6 +22,7 @@ from cadquery.scripts.coaxial_shaft import build_coaxial_shaft
 from cadquery.scripts.enclosure import build_enclosure
 from cadquery.scripts.inside_corner_bracket import build_inside_corner_bracket
 from cadquery.scripts.rectangular_plate import build_rectangular_plate, parse_rectangular_plate
+from cadquery.scripts.shaft_in_pillow_blocks import build_shaft_in_pillow_blocks
 from validators.common.spec_loader import load_spec, part_family
 
 
@@ -51,6 +52,8 @@ def build_solid(spec: dict):
         return build_inside_corner_bracket(spec)
     if family == "assembly":
         return build_assembly(spec)
+    if family == "shaft_in_pillow_blocks":
+        return build_shaft_in_pillow_blocks(spec)
     raise ValueError(f"part family {family!r} has no STEP output")
 
 

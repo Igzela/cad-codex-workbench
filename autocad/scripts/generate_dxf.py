@@ -50,6 +50,10 @@ def generate_dxf(spec_path: Path = SPEC_PATH, output_path: Path = OUTPUT_PATH) -
         return write_rectangular_plate_dxf(spec, output_path)
     if family == "inside_corner_bracket":
         return write_bracket_leg_dxf(spec, output_path)
+    if family == "shaft_in_pillow_blocks":
+        from cadquery.scripts.shaft_in_pillow_blocks import write_shaft_in_pillow_blocks_dxf
+
+        return write_shaft_in_pillow_blocks_dxf(spec, output_path)
     if family != "enclosure":
         raise ValueError(f"part family {family!r} has no DXF output")
     return _write_enclosure_dxf(spec, output_path)

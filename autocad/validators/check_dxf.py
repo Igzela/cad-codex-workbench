@@ -54,6 +54,10 @@ def validate_dxf(spec_path: Path = SPEC_PATH, dxf_path: Path = DXF_PATH) -> list
         from validators.inside_corner_bracket import validate_bracket_dxf
 
         return validate_bracket_dxf(spec_path, dxf_path)
+    if family == "shaft_in_pillow_blocks":
+        from validators.shaft_in_pillow_blocks import validate_shaft_support_dxf
+
+        return validate_shaft_support_dxf(spec_path, dxf_path)
     if family != "enclosure":
         return [f"part family {family!r} has no DXF output"]
     return _validate_enclosure_dxf(spec, spec_path, dxf_path)
