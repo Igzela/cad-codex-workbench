@@ -78,6 +78,8 @@ def test_step_matches_the_published_assembly(tmp_path: Path, capsys: pytest.Capt
     assert "fastener stack" in report
     assert "grip" in report
     assert "base holds both blocks" in report
+    assert "bench mounting" in report
+    assert "ISO 273 M8 medium" in report
     assert "ISO 273: not applied" in report
     assert "not a production release" in report
     assert "threads" in report
@@ -106,6 +108,11 @@ def test_line_fit_short_shank_and_helix_are_rejected():
         machine_base["thickness"] + block["support"]["base_thickness"] + block["fasteners"]["nut_thickness"]
     )
     assert block["fasteners"]["shank_diameter"] < block["support"]["hole_diameter"]
+    bench = block["bench"]
+    assert bench["hole_clearance"]["nominal"] == "M8"
+    assert bench["hole_clearance"]["series"] == "medium"
+    assert bench["length"] > machine_base["thickness"] + bench["nut_thickness"]
+    assert bench["shank_diameter"] < bench["hole_diameter"]
 
     line_fit = deepcopy(loaded)
     line_fit["shaft_in_pillow_blocks"]["support"]["bore_diameter"] = 20.0
@@ -141,6 +148,33 @@ def test_line_fit_short_shank_and_helix_are_rejected():
     assert parsed["support"]["hole_diameter"] == 8.6
     assert parsed["support"]["hole_clearance"] is None
     assert parsed["machine_base"]["hole_clearance"] is None
+    assert parsed["bench"]["hole_clearance"]["nominal"] == "M8"
+    assert len(parsed["bench"]["positions"]) == 4
+
+    short_bench = deepcopy(loaded)
+    short_bench["shaft_in_pillow_blocks"]["bench"]["length"] = 18.0
+    with pytest.raises(ValueError, match="longer than"):
+        parse_shaft_in_pillow_blocks(short_bench)
+
+    inside = deepcopy(loaded)
+    inside["shaft_in_pillow_blocks"]["bench"]["along_from_gap_center"] = 30.0
+    with pytest.raises(ValueError, match="footprint"):
+        parse_shaft_in_pillow_blocks(inside)
+
+    bare = deepcopy(loaded)
+    del bare["shaft_in_pillow_blocks"]["bench"]["hole_clearance"]
+    with pytest.raises(ValueError, match="marked as clearance"):
+        parse_shaft_in_pillow_blocks(bare)
+
+    wrong = deepcopy(loaded)
+    wrong["shaft_in_pillow_blocks"]["bench"]["hole_diameter"] = 10.0
+    with pytest.raises(ValueError, match="ISO 273"):
+        parse_shaft_in_pillow_blocks(wrong)
+
+    bench_helix = deepcopy(loaded)
+    bench_helix["shaft_in_pillow_blocks"]["bench"]["bearing"] = True
+    with pytest.raises(ValueError, match="bearing"):
+        parse_shaft_in_pillow_blocks(bench_helix)
 
 
 def test_dxf_matches_the_published_assembly(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

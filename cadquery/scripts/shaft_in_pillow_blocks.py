@@ -7,11 +7,14 @@ mounting holes. A 1 mm chamfer is cut on each shaft end. The published pillow
 block has no bearing seat, so the bore is a plain diameter larger than the
 journals. One flat plate sits under both blocks. Each mounting hole carries
 one plain cylinder through that plate and the block, and one plain-cylinder
-nut with a plain bore. No thread helix is cut, and no bearing is added.
+nut with a plain bore. Four clearance holes in the plate, outside both
+pillow-block footprints, each carry a plain-cylinder bolt and nut so the plate
+can be fastened to a bench. No thread helix is cut, and no bearing is added.
 """
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +105,7 @@ def parse_shaft_in_pillow_blocks(spec: dict[str, Any]) -> dict[str, Any]:
         )
     machine_base = _machine_base(block.get("machine_base"), parsed, placements)
     fasteners = _fastener_spec(block.get("fasteners"), parsed, machine_base)
+    bench = _bench_spec(block.get("bench"), parsed, placements, machine_base)
     return {
         "segments": segments,
         "chamfer": chamfer,
@@ -109,11 +113,12 @@ def parse_shaft_in_pillow_blocks(spec: dict[str, Any]) -> dict[str, Any]:
         "placements": placements,
         "machine_base": machine_base,
         "fasteners": fasteners,
+        "bench": bench,
     }
 
 
 def build_shaft_in_pillow_blocks(spec: dict[str, Any]):
-    """Return the blocks, the shaft, the machine base, four shanks, and four nuts."""
+    """Return the blocks, the shaft, the base, and the block and bench fasteners."""
     model = parse_shaft_in_pillow_blocks(spec)
     from build123d import Box, Compound, Cylinder, Pos, Rot
 
@@ -129,8 +134,10 @@ def build_shaft_in_pillow_blocks(spec: dict[str, Any]):
     base = _paint(_base_plate(model, Box, Cylinder, Pos), "machine-base", "#2f5d8c")
     fasteners = _shanks(model, Cylinder, Pos)
     nuts = _nuts(model, Cylinder, Pos)
+    bench_bolts = _bench_shanks(model, Cylinder, Pos)
+    bench_nuts = _bench_nuts(model, Cylinder, Pos)
     return Compound(
-        children=[*supports, shaft, base, *fasteners, *nuts],
+        children=[*supports, shaft, base, *fasteners, *nuts, *bench_bolts, *bench_nuts],
         label="shaft-in-pillow-blocks",
     )
 
@@ -141,6 +148,7 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
     support = model["support"]
     fasteners = model["fasteners"]
     machine_base = model["machine_base"]
+    bench = model["bench"]
     doc = ezdxf.new("R2010")
     doc.units = ezdxf.units.MM
     doc.layers.add("OUTLINE")
@@ -228,6 +236,61 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
             "OUTLINE",
         )
 
+    for x_pos, y_pos in bench["positions"]:
+        modelspace.add_circle(
+            (x_pos, y_pos),
+            bench["hole_diameter"] / 2.0,
+            dxfattribs={"layer": "HOLES"},
+        )
+        modelspace.add_circle(
+            (x_pos, y_pos),
+            bench["shank_diameter"] / 2.0,
+            dxfattribs={"layer": "HOLES"},
+        )
+        modelspace.add_circle(
+            (x_pos, y_pos),
+            bench["nut_diameter"] / 2.0,
+            dxfattribs={"layer": "OUTLINE"},
+        )
+        modelspace.add_circle(
+            (x_pos, y_pos),
+            bench["nut_bore"] / 2.0,
+            dxfattribs={"layer": "HOLES"},
+        )
+        _rect(
+            modelspace,
+            x_pos - bench["shank_diameter"] / 2.0,
+            _SIDE_Y - machine_base["thickness"],
+            bench["shank_diameter"],
+            bench["length"],
+            "OUTLINE",
+        )
+        _rect(
+            modelspace,
+            x_pos - bench["nut_diameter"] / 2.0,
+            _SIDE_Y,
+            bench["nut_diameter"],
+            bench["nut_thickness"],
+            "OUTLINE",
+        )
+        end_x = _END_X + y_pos + support["base_length"] / 2.0
+        _rect(
+            modelspace,
+            end_x - bench["shank_diameter"] / 2.0,
+            -machine_base["thickness"],
+            bench["shank_diameter"],
+            bench["length"],
+            "OUTLINE",
+        )
+        _rect(
+            modelspace,
+            end_x - bench["nut_diameter"] / 2.0,
+            0.0,
+            bench["nut_diameter"],
+            bench["nut_thickness"],
+            "OUTLINE",
+        )
+
     cursor = 0.0
     for segment in model["segments"]:
         _rect(
@@ -286,7 +349,7 @@ def _marked_hole(owner: dict[str, Any], hole_diameter: float, label: str) -> dic
     expected = clearance_diameter_mm(nominal, series)
     if abs(hole_diameter - expected) > 1e-9:
         raise ValueError(
-            f"mounting hole is marked {nominal} {series}. "
+            f"{label} hole is marked {nominal} {series}. "
             f"ISO 273 gives {expected:.4f} mm and the spec diameter is {hole_diameter:.4f} mm. "
             "ISO 273 is not applied to an unmarked hole, and it is not applied to the bore."
         )
@@ -384,6 +447,125 @@ def _fastener_spec(raw: Any, support: dict[str, float], machine_base: dict[str, 
     }
 
 
+def _bench_spec(
+    raw: Any,
+    support: dict[str, float],
+    placements: list[float],
+    machine_base: dict[str, Any],
+) -> dict[str, Any]:
+    """Four clearance holes in the plate, outside both pillow-block footprints."""
+    if not isinstance(raw, dict):
+        raise ValueError("shaft_in_pillow_blocks.bench must be a mapping")
+    if raw.get("helix") or raw.get("thread") or raw.get("bearing"):
+        raise ValueError(
+            "bench fasteners set a helix, a thread, or a bearing. A fastener solid is a plain "
+            "cylinder. A thread helix is not cut, and a bearing is not added."
+        )
+    if "hole_clearance" not in raw:
+        raise ValueError(
+            "bench holes must be marked as clearance. ISO 273 is applied only to a marked hole."
+        )
+    label = "bench"
+    hole_diameter = require_positive(require_number(raw, "hole_diameter", label), "bench.hole_diameter")
+    along = require_positive(
+        require_number(raw, "along_from_gap_center", label), "bench.along_from_gap_center"
+    )
+    across = require_positive(
+        require_number(raw, "across_from_center", label), "bench.across_from_center"
+    )
+    shank = require_positive(require_number(raw, "shank_diameter", label), "bench.shank_diameter")
+    length = require_positive(require_number(raw, "length", label), "bench.length")
+    nut_diameter = require_positive(require_number(raw, "nut_diameter", label), "bench.nut_diameter")
+    nut_thickness = require_positive(require_number(raw, "nut_thickness", label), "bench.nut_thickness")
+    nut_bore = require_positive(require_number(raw, "nut_bore", label), "bench.nut_bore")
+    marked = _marked_hole(raw, hole_diameter, label)
+    if shank >= hole_diameter:
+        raise ValueError("bench shank must be smaller than the clearance hole")
+    if nut_bore <= shank:
+        raise ValueError(
+            f"bench nut bore {nut_bore:.4f} mm is not larger than the shank {shank:.4f} mm. "
+            "A thread helix is not cut. The nut is a plain cylinder with a plain bore."
+        )
+    if nut_bore >= hole_diameter:
+        raise ValueError("bench nut bore must be smaller than the clearance hole so the nut sits on the plate")
+    if nut_diameter <= hole_diameter:
+        raise ValueError("bench nut must be larger than the clearance hole")
+    stack = machine_base["thickness"] + nut_thickness
+    if length <= stack + 1e-9:
+        raise ValueError(
+            f"bench shank length {length:.4f} mm is not longer than the plate "
+            f"{machine_base['thickness']:.4f} mm plus the nut {nut_thickness:.4f} mm. "
+            "The bench bolt passes through the plate only."
+        )
+    x_mid = (min(placements) + max(placements)) / 2.0
+    x_half = machine_base["length"] / 2.0
+    y_half = machine_base["width"] / 2.0
+    positions = [
+        (x_mid + x_sign * along, y_sign * across) for x_sign in (-1.0, 1.0) for y_sign in (-1.0, 1.0)
+    ]
+    hole_radius = hole_diameter / 2.0
+    nut_radius = nut_diameter / 2.0
+    footprints = [
+        (
+            center - support["base_width"] / 2.0,
+            -support["base_length"] / 2.0,
+            center + support["base_width"] / 2.0,
+            support["base_length"] / 2.0,
+        )
+        for center in placements
+    ]
+    mount_holes = [
+        (center, sign * support["hole_offset"]) for center in placements for sign in (-1.0, 1.0)
+    ]
+    plate = (x_mid - x_half, -y_half, x_mid + x_half, y_half)
+    for x_pos, y_pos in positions:
+        if not _disk_inside(x_pos, y_pos, hole_radius, plate):
+            raise ValueError("bench hole does not fit in the machine base")
+        if not _disk_inside(x_pos, y_pos, nut_radius, plate):
+            raise ValueError("bench nut does not fit on the machine base")
+        for footprint in footprints:
+            if not _disk_outside(x_pos, y_pos, hole_radius, footprint):
+                raise ValueError(
+                    f"bench hole at ({x_pos:.4f}, {y_pos:.4f}) is not outside the pillow-block footprints"
+                )
+            if not _disk_outside(x_pos, y_pos, nut_radius, footprint):
+                raise ValueError("bench nut intersects a pillow-block footprint")
+        for mount_x, mount_y in mount_holes:
+            separation = math.hypot(x_pos - mount_x, y_pos - mount_y)
+            if separation <= hole_radius + support["hole_diameter"] / 2.0 + 1e-9:
+                raise ValueError("bench hole intersects a block mounting hole")
+    for index, (x_pos, y_pos) in enumerate(positions):
+        for other_x, other_y in positions[index + 1 :]:
+            if math.hypot(x_pos - other_x, y_pos - other_y) <= hole_diameter + 1e-9:
+                raise ValueError("bench holes intersect each other")
+    return {
+        "hole_diameter": hole_diameter,
+        "hole_clearance": marked,
+        "positions": positions,
+        "shank_diameter": shank,
+        "length": length,
+        "nut_diameter": nut_diameter,
+        "nut_thickness": nut_thickness,
+        "nut_bore": nut_bore,
+    }
+
+
+def _disk_inside(
+    x_pos: float, y_pos: float, radius: float, rect: tuple[float, float, float, float]
+) -> bool:
+    xmin, ymin, xmax, ymax = rect
+    return xmin + radius <= x_pos <= xmax - radius and ymin + radius <= y_pos <= ymax - radius
+
+
+def _disk_outside(
+    x_pos: float, y_pos: float, radius: float, rect: tuple[float, float, float, float]
+) -> bool:
+    xmin, ymin, xmax, ymax = rect
+    nearest_x = min(max(x_pos, xmin), xmax)
+    nearest_y = min(max(y_pos, ymin), ymax)
+    return math.hypot(x_pos - nearest_x, y_pos - nearest_y) > radius + 1e-9
+
+
 def _support(support: dict[str, float], center: float, box, cylinder, pos, rot):
     width = support["base_width"]
     base = pos(center, 0, support["base_thickness"] / 2.0) * box(
@@ -445,6 +627,11 @@ def _base_plate(model: dict[str, Any], box, cylinder, pos):
             part = part - pos(
                 center, sign * support["hole_offset"], -machine_base["thickness"] / 2.0
             ) * cylinder(machine_base["hole_diameter"] / 2.0, cutter)
+    bench = model["bench"]
+    for x_pos, y_pos in bench["positions"]:
+        part = part - pos(x_pos, y_pos, -machine_base["thickness"] / 2.0) * cylinder(
+            bench["hole_diameter"] / 2.0, cutter
+        )
     return single_solid(part, "machine base")
 
 
@@ -479,6 +666,30 @@ def _nuts(model: dict[str, Any], cylinder, pos) -> list:
             bore = place * cylinder(fasteners["nut_bore"] / 2.0, cutter)
             solids.append(_paint(single_solid(body - bore, "nut"), f"nut-{index}", "#d08a2a"))
             index += 1
+    return solids
+
+
+def _bench_shanks(model: dict[str, Any], cylinder, pos) -> list:
+    bench = model["bench"]
+    machine_base = model["machine_base"]
+    solids = []
+    z_center = -machine_base["thickness"] + bench["length"] / 2.0
+    for index, (x_pos, y_pos) in enumerate(bench["positions"], start=1):
+        solid = pos(x_pos, y_pos, z_center) * cylinder(bench["shank_diameter"] / 2.0, bench["length"])
+        solids.append(_paint(single_solid(solid, "bench-fastener"), f"bench-fastener-{index}", "#243140"))
+    return solids
+
+
+def _bench_nuts(model: dict[str, Any], cylinder, pos) -> list:
+    bench = model["bench"]
+    solids = []
+    z_center = bench["nut_thickness"] / 2.0
+    cutter = bench["nut_thickness"] + 4.0
+    for index, (x_pos, y_pos) in enumerate(bench["positions"], start=1):
+        place = pos(x_pos, y_pos, z_center)
+        body = place * cylinder(bench["nut_diameter"] / 2.0, bench["nut_thickness"])
+        bore = place * cylinder(bench["nut_bore"] / 2.0, cutter)
+        solids.append(_paint(single_solid(body - bore, "bench-nut"), f"bench-nut-{index}", "#d08a2a"))
     return solids
 
 
