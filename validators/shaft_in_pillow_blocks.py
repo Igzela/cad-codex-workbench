@@ -1,8 +1,9 @@
-"""Geometry checks for the shaft carried by two pillow blocks.
+"""Geometry checks for the shaft carried by two pillow blocks on one base.
 
-The numbers below are the published assembly, plus the clearance and the plain
-shanks that make it mountable. They are not read from the YAML. The generator
-may use the same source, and a change to the spec does not move these targets.
+The numbers below are the published assembly, plus the clearance, the plain
+shanks, the machine base, and the plain-cylinder nuts. They are not read from
+the YAML. The generator may use the same source, and a change to the spec does
+not move these targets.
 
 Pillow block: https://solidworksclub.com/exercises/intermediate/pillow-block/
 Stepped shaft: https://solidworksclub.com/exercises/basic/stepped-shaft/
@@ -13,7 +14,8 @@ Those chamfers are cut, so the shaft check uses that volume. The published
 pillow block is a plain bore in an R20 boss, with no bearing seat. The bore
 here is 0.2 mm larger on the diameter than the journals. ISO 273 is not
 applied in this geometry check: the mounting holes stay the published diameter,
-and the bore is not a fastener clearance hole.
+and the bore is not a fastener clearance hole. The sorted envelope is the
+blocks and the shaft. The plate, the shanks, and the nuts sit outside that box.
 """
 
 from __future__ import annotations
@@ -44,7 +46,9 @@ TOLERANCES = [
 ]
 
 FASTENER_COUNT = 4
-PART_COUNT = 3 + FASTENER_COUNT
+NUT_COUNT = 4
+# Two blocks, the shaft, one machine base, four shanks, four nuts.
+PART_COUNT = 2 + 1 + 1 + FASTENER_COUNT + NUT_COUNT
 ENVELOPE_SORTED_MM = (55.0, 90.0, 140.0)
 SHAFT_AXIS_HEIGHT_MM = 35.0
 LATERAL_OFFSET_MM = 0.0
@@ -65,7 +69,15 @@ SHORT_INSET_MM = 10.0
 MOUNT_HOLE_DIAMETER_MM = 9.0
 MOUNT_HOLE_OFFSET_MM = 35.0
 SHANK_DIAMETER_MM = 8.0
-SHANK_LENGTH_MM = 20.0
+BLOCK_BASE_THICKNESS_MM = 12.0
+BLOCK_LATERAL_MM = 90.0
+PLATE_THICKNESS_MM = 10.0
+PLATE_LENGTH_MM = BLOCK_ALONG_SHAFT_MM * 2.0 + SUPPORT_SPACING_MM
+PLATE_WIDTH_MM = BLOCK_LATERAL_MM
+NUT_DIAMETER_MM = 16.0
+NUT_THICKNESS_MM = 8.0
+NUT_BORE_MM = 8.4
+SHANK_LENGTH_MM = PLATE_THICKNESS_MM + BLOCK_BASE_THICKNESS_MM + NUT_THICKNESS_MM
 # 90 x 40 base minus two Ø9 holes. This is the published bottom face.
 BASE_BOTTOM_AREA_MM2 = 90.0 * 40.0 - 2.0 * math.pi * (MOUNT_HOLE_DIAMETER_MM / 2.0) ** 2
 # Published line-fit block, 91039.56 mm³. The opened bore removes an annulus
@@ -79,6 +91,11 @@ SHAFT_VOLUME_MM3 = math.pi * (
     + (LAND_DIAMETER_MM / 2.0) ** 2 * LAND_LENGTH_MM
     + (SHORT_JOURNAL_MM[0] / 2.0) ** 2 * SHORT_JOURNAL_MM[1]
 ) - 2.0 * math.pi * CHAMFER_MM**2 * (LONG_JOURNAL_MM[0] / 2.0 - CHAMFER_MM / 3.0)
+PLATE_VOLUME_MM3 = (
+    PLATE_LENGTH_MM * PLATE_WIDTH_MM * PLATE_THICKNESS_MM
+    - FASTENER_COUNT * math.pi * (MOUNT_HOLE_DIAMETER_MM / 2.0) ** 2 * PLATE_THICKNESS_MM
+)
+NUT_VOLUME_MM3 = math.pi * ((NUT_DIAMETER_MM / 2.0) ** 2 - (NUT_BORE_MM / 2.0) ** 2) * NUT_THICKNESS_MM
 
 
 def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
@@ -118,25 +135,30 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
             errors.append(f"solid {index} is not valid")
     measured.append(f"part count {len(solids)}")
 
-    checks.append("sorted envelope")
-    bounds = shape.bounding_box()
-    size = sorted(
-        (
-            bounds.max.X - bounds.min.X,
-            bounds.max.Y - bounds.min.Y,
-            bounds.max.Z - bounds.min.Z,
-        )
-    )
-    for index, (actual, expected) in enumerate(zip(size, ENVELOPE_SORTED_MM, strict=True), start=1):
-        check_close(errors, f"sorted envelope side {index}", actual, expected, LINEAR_TOL_MM, "mm")
-    measured.append("sorted envelope " + " x ".join(f"{value:.4f}" for value in size) + " mm")
-
-    shaft, supports, fasteners = _classify(solids, errors)
+    shaft, supports, fasteners, nuts, base = _classify(solids, errors)
     if len(fasteners) != FASTENER_COUNT:
         errors.append(f"expected {FASTENER_COUNT} plain shanks, found {len(fasteners)}")
-    if shaft is None or len(supports) != 2 or len(fasteners) != FASTENER_COUNT:
+    if len(nuts) != NUT_COUNT:
+        errors.append(f"expected {NUT_COUNT} plain-cylinder nuts, found {len(nuts)}")
+    if base is None:
+        errors.append("expected 1 machine base, found none")
+    if (
+        shaft is None
+        or len(supports) != 2
+        or base is None
+        or len(fasteners) != FASTENER_COUNT
+        or len(nuts) != NUT_COUNT
+    ):
         _report(spec_path, checks, errors, measured)
         return errors
+
+    checks.append("sorted envelope")
+    size = _sorted_size([shaft, *supports])
+    for index, (actual, expected) in enumerate(zip(size, ENVELOPE_SORTED_MM, strict=True), start=1):
+        check_close(errors, f"sorted envelope side {index}", actual, expected, LINEAR_TOL_MM, "mm")
+    measured.append(
+        "sorted envelope of the blocks and shaft " + " x ".join(f"{value:.4f}" for value in size) + " mm"
+    )
 
     checks.append("shaft axis")
     shaft_records = _cylinders(shaft, GeomType)
@@ -305,8 +327,26 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         check_close(errors, f"shaft-to-support {index} overlap", overlap, 0.0, VOLUME_TOL_MM3, "mm^3")
     measured.append("shoulders touch both supports; journals clear the bores; no solid overlap")
 
+    checks.append("base holds both blocks")
+    plate_bottom, plate_top = _check_base_holds(
+        base, supports, bottoms, axis_direction, axis_point, errors, measured, GeomType
+    )
+
     checks.append("fastener stack")
-    _check_fastener_stack(shaft, supports, fasteners, bottoms[0], axis_point, errors, measured, GeomType)
+    _check_fastener_stack(
+        shaft,
+        supports,
+        fasteners,
+        nuts,
+        base,
+        bottoms[0],
+        axis_point,
+        plate_bottom,
+        plate_top,
+        errors,
+        measured,
+        GeomType,
+    )
 
     checks.append("analytical volume")
     check_close(errors, "shaft volume", float(shaft.volume), SHAFT_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
@@ -321,6 +361,11 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
             "mm^3",
         )
         measured.append(f"support {index} volume {float(support.volume):.4f} mm^3")
+    check_close(errors, "machine base volume", float(base.volume), PLATE_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
+    measured.append(f"machine base volume {float(base.volume):.4f} mm^3")
+    for index, nut in enumerate(nuts, start=1):
+        check_close(errors, f"nut {index} volume", float(nut.volume), NUT_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
+    measured.append(f"nut volume {float(nuts[0].volume):.4f} mm^3")
 
     _report(spec_path, checks, errors, measured)
     return errors
@@ -374,6 +419,23 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     check_close(errors, "plan base alignment", lateral_shift, 0.0, LINEAR_TOL_MM, "mm")
     measured.append(f"plan support spacing {gap:.4f} mm")
 
+    checks.append("machine base")
+    plan_plates = _sized(loops, PLATE_LENGTH_MM, PLATE_WIDTH_MM)
+    if len(plan_plates) != 1:
+        errors.append(f"expected 1 plan base plate, found {len(plan_plates)}")
+    else:
+        plate = plan_plates[0]
+        for base_loop in bases:
+            corners = (
+                base_loop["min"],
+                base_loop["max"],
+                (base_loop["min"][0], base_loop["max"][1]),
+                (base_loop["max"][0], base_loop["min"][1]),
+            )
+            if any(not _inside(plate, corner[0], corner[1]) for corner in corners):
+                errors.append("a plan pillow-block base sits outside the machine base")
+        measured.append("plan base plate covers both pillow blocks")
+
     segments = []
     for diameter, length in (LONG_JOURNAL_MM, (LAND_DIAMETER_MM, LAND_LENGTH_MM), SHORT_JOURNAL_MM):
         matches = [
@@ -415,16 +477,26 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     holes = [circle for circle in circles if abs(circle[2] * 2.0 - MOUNT_HOLE_DIAMETER_MM) <= DIAMETER_TOL_MM]
     bores = [circle for circle in circles if abs(circle[2] * 2.0 - BORE_DIAMETER_MM) <= DIAMETER_TOL_MM]
     shanks = [circle for circle in circles if abs(circle[2] * 2.0 - SHANK_DIAMETER_MM) <= DIAMETER_TOL_MM]
+    nut_circles = [circle for circle in circles if abs(circle[2] * 2.0 - NUT_DIAMETER_MM) <= DIAMETER_TOL_MM]
+    nut_bores = [circle for circle in circles if abs(circle[2] * 2.0 - NUT_BORE_MM) <= DIAMETER_TOL_MM]
     if len(holes) != 4:
         errors.append(f"expected 4 mounting holes, found {len(holes)}")
     if len(bores) != 1:
         errors.append(f"expected 1 bore circle, found {len(bores)}")
     if len(shanks) != FASTENER_COUNT:
         errors.append(f"expected {FASTENER_COUNT} shank circles, found {len(shanks)}")
+    if len(nut_circles) != NUT_COUNT:
+        errors.append(f"expected {NUT_COUNT} nut circles, found {len(nut_circles)}")
+    if len(nut_bores) != NUT_COUNT:
+        errors.append(f"expected {NUT_COUNT} nut bores, found {len(nut_bores)}")
     other = [
         circle
         for circle in circles
-        if circle not in holes and circle not in bores and circle not in shanks
+        if circle not in holes
+        and circle not in bores
+        and circle not in shanks
+        and circle not in nut_circles
+        and circle not in nut_bores
     ]
     if other:
         errors.append(f"found {len(other)} unexpected circles")
@@ -433,6 +505,11 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
             break
         nearest = min(math.dist((shank[0], shank[1]), (hole[0], hole[1])) for hole in holes)
         check_close(errors, "shank centred in a mounting hole", nearest, 0.0, LINEAR_TOL_MM, "mm")
+    for nut in [*nut_circles, *nut_bores]:
+        if not holes:
+            break
+        nearest = min(math.dist((nut[0], nut[1]), (hole[0], hole[1])) for hole in holes)
+        check_close(errors, "nut centred on a mounting hole", nearest, 0.0, LINEAR_TOL_MM, "mm")
     for base in bases:
         inside = [hole for hole in holes if _inside(base, hole[0], hole[1])]
         if len(inside) != 2:
@@ -454,7 +531,8 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         check_close(errors, "hole stations are shared", stations[2], stations[3], LINEAR_TOL_MM, "mm")
         measured.append("mounting holes share two stations across both supports")
 
-    end_views = _sized(loops, 90.0, 12.0)
+    end_views = _sized(loops, BLOCK_LATERAL_MM, BLOCK_BASE_THICKNESS_MM)
+    end_plates = _sized(loops, PLATE_WIDTH_MM, PLATE_THICKNESS_MM)
     if len(end_views) != 1:
         errors.append(f"expected 1 end view of the base, found {len(end_views)}")
     elif len(bores) == 1:
@@ -469,6 +547,10 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         check_close(errors, "end-view bore centre", bore_along, mid, LINEAR_TOL_MM, "mm")
         check_close(errors, "end-view bore height", bore_bottom, SHAFT_AXIS_HEIGHT_MM, LINEAR_TOL_MM, "mm")
         measured.append(f"end-view bore {bore_bottom:.4f} mm above the base")
+    if len(end_plates) != 1:
+        errors.append(f"expected 1 end view of the machine base, found {len(end_plates)}")
+    elif len(end_views) == 1:
+        _check_plate_under_rect(end_plates[0], end_views[0], errors, "end view")
     if len(arcs) != 1:
         errors.append(f"expected 1 boss arc, found {len(arcs)}")
     elif len(bores) == 1:
@@ -477,7 +559,8 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         check_close(errors, "boss arc centre y", arcs[0][1], bores[0][1], LINEAR_TOL_MM, "mm")
 
     profiles = _sized(loops, LONG_JOURNAL_MM[1] + LAND_LENGTH_MM + SHORT_JOURNAL_MM[1], LAND_DIAMETER_MM)
-    side_bases = _sized(loops, BLOCK_ALONG_SHAFT_MM, 12.0)
+    side_bases = _sized(loops, BLOCK_ALONG_SHAFT_MM, BLOCK_BASE_THICKNESS_MM)
+    side_plates = _sized(loops, PLATE_LENGTH_MM, PLATE_THICKNESS_MM)
     if len(profiles) != 1:
         errors.append(f"expected 1 side shaft profile, found {len(profiles)}")
     elif len(side_bases) != 2:
@@ -500,6 +583,12 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         measured.append(
             f"side view stick-out {outer_lo - shaft_lo:.4f} mm, inset {outer_hi - shaft_hi:.4f} mm"
         )
+    if len(side_plates) != 1:
+        errors.append(f"expected 1 side view of the machine base, found {len(side_plates)}")
+    elif len(side_bases) == 2:
+        for base_loop in side_bases:
+            _check_plate_under_rect(side_plates[0], base_loop, errors, "side view")
+        measured.append("side base plate holds both pillow blocks")
 
     _report(spec_path, checks, errors, measured)
     return errors
@@ -515,21 +604,47 @@ def _classify(solids: list, errors: list[str]):
     shaft = None
     supports = []
     fasteners = []
+    nuts = []
+    base = None
     for solid in solids:
         if _plain_shank(solid, GeomType):
             fasteners.append(solid)
             continue
-        radii = {round(record["radius"], 4) for record in _cylinders(solid, GeomType)}
-        has_land = any(abs(radius * 2.0 - LAND_DIAMETER_MM) <= DIAMETER_TOL_MM for radius in radii)
-        if has_land:
+        records = _cylinders(solid, GeomType)
+        radii = [record["radius"] for record in records]
+        if any(_diameter_is(radius, LAND_DIAMETER_MM) for radius in radii):
             if shaft is not None:
                 errors.append("more than one solid carries the shaft land")
             shaft = solid
-        else:
+            continue
+        if any(_diameter_is(radius, BORE_DIAMETER_MM) for radius in radii):
             supports.append(solid)
+            continue
+        if _is_nut(radii):
+            nuts.append(solid)
+            continue
+        if base is not None:
+            errors.append("more than one solid is a machine base")
+        base = solid
     if shaft is None:
         errors.append("no solid carries the shaft land")
-    return shaft, supports, fasteners
+    return shaft, supports, fasteners, nuts, base
+
+
+def _is_nut(radii: list[float]) -> bool:
+    has_outside = any(_diameter_is(radius, NUT_DIAMETER_MM) for radius in radii)
+    has_bore = any(_diameter_is(radius, NUT_BORE_MM) for radius in radii)
+    return has_outside and has_bore
+
+
+def _sorted_size(solids: list) -> tuple[float, float, float]:
+    boxes = [solid.bounding_box() for solid in solids]
+    size = (
+        max(box.max.X for box in boxes) - min(box.min.X for box in boxes),
+        max(box.max.Y for box in boxes) - min(box.min.Y for box in boxes),
+        max(box.max.Z for box in boxes) - min(box.min.Z for box in boxes),
+    )
+    return tuple(sorted(size))
 
 
 def _plain_shank(solid, geom_type) -> bool:
@@ -583,8 +698,62 @@ def _cones(solid, axis_direction, geom_type) -> list[dict]:
     return records
 
 
-def _check_fastener_stack(shaft, supports, fasteners, bottom, axis_point, errors, measured, geom_type) -> None:
-    """Plain shanks through the bases. Length is compared with one base, not a nut."""
+def _check_base_holds(base, supports, bottoms, axis_direction, axis_point, errors, measured, geom_type):
+    """One plate under both blocks. Returns the plate's bottom and top stations."""
+    up = _up_normal(axis_point, bottoms[0])
+    faces = _horizontal_faces(base, up, geom_type)
+    if len(faces) < 2:
+        errors.append(f"machine base has {len(faces)} horizontal faces, expected a top and a bottom")
+        return None, None
+    plate_bottom = min(face["station"] for face in faces)
+    plate_top = max(face["station"] for face in faces)
+    thickness = plate_top - plate_bottom
+    check_close(errors, "machine base thickness", thickness, PLATE_THICKNESS_MM, LINEAR_TOL_MM, "mm")
+    lateral = unit(cross(unit(axis_direction), up))
+    for index, support in enumerate(supports, start=1):
+        bottom_station = dot(bottoms[index - 1]["center"], up)
+        check_close(
+            errors,
+            f"support {index} sits on the machine base",
+            bottom_station,
+            plate_top,
+            LINEAR_TOL_MM,
+            "mm",
+        )
+        gap = float(support.distance(base))
+        overlap = _common_volume(support, base)
+        check_close(errors, f"support {index} to machine base gap", gap, 0.0, LINEAR_TOL_MM, "mm")
+        check_close(errors, f"support {index} overlap with the machine base", overlap, 0.0, VOLUME_TOL_MM3, "mm^3")
+        _check_covers(base, support, axis_direction, errors, f"support {index} along the shaft")
+        _check_covers(base, support, lateral, errors, f"support {index} across the shaft")
+    measured.append(
+        f"machine base thickness {thickness:.4f} mm, both blocks sit on one plate"
+    )
+    return plate_bottom, plate_top
+
+
+def _check_covers(outer, inner, direction, errors, label: str) -> None:
+    outer_lo, outer_hi = _solid_span(outer, direction)
+    inner_lo, inner_hi = _solid_span(inner, direction)
+    if outer_lo > inner_lo + LINEAR_TOL_MM or outer_hi + LINEAR_TOL_MM < inner_hi:
+        errors.append(f"machine base does not cover {label}")
+
+
+def _check_fastener_stack(
+    shaft,
+    supports,
+    fasteners,
+    nuts,
+    base,
+    bottom,
+    axis_point,
+    plate_bottom,
+    plate_top,
+    errors,
+    measured,
+    geom_type,
+) -> None:
+    """Plain shanks through the plate and the blocks, with one plain nut each."""
     up = _up_normal(axis_point, bottom)
     grips = []
     holes = []
@@ -599,14 +768,42 @@ def _check_fastener_stack(shaft, supports, fasteners, bottom, axis_point, errors
                 continue
             if _angle_deg(record["direction"], up) > ANGLE_TOL_DEG:
                 continue
-            holes.append(record)
-    if len(grips) != 2:
+            holes.append((record, index - 1))
+    plate_holes = []
+    for record in _cylinders(base, geom_type):
+        if not _diameter_is(record["radius"], MOUNT_HOLE_DIAMETER_MM):
+            continue
+        if _angle_deg(record["direction"], up) > ANGLE_TOL_DEG:
+            continue
+        plate_holes.append(record)
+    if len(grips) != 2 or plate_bottom is None or plate_top is None:
         return
-    grip = grips[0]
-    check_close(errors, "second base thickness", grips[1], grip, LINEAR_TOL_MM, "mm")
+    block_thickness = grips[0]
+    check_close(errors, "pillow-block base thickness", block_thickness, BLOCK_BASE_THICKNESS_MM, LINEAR_TOL_MM, "mm")
+    check_close(errors, "second base thickness", grips[1], block_thickness, LINEAR_TOL_MM, "mm")
+    plate_thickness = plate_top - plate_bottom
+    grip = plate_thickness + block_thickness
     if len(holes) != FASTENER_COUNT:
         errors.append(f"expected {FASTENER_COUNT} mounting holes for the shanks, found {len(holes)}")
-    used: set[int] = set()
+    if len(plate_holes) != FASTENER_COUNT:
+        errors.append(f"expected {FASTENER_COUNT} machine-base holes, found {len(plate_holes)}")
+    nut_records = []
+    for index, nut in enumerate(nuts, start=1):
+        records = _cylinders(nut, geom_type)
+        bore = _one_radius(records, NUT_BORE_MM, direction=up)
+        outside = _one_radius(records, NUT_DIAMETER_MM, direction=up)
+        if bore is None or outside is None or bore["span"] is None:
+            errors.append(f"nut {index} is not a plain cylinder with a plain bore")
+            continue
+        nut_thickness = bore["span"][1] - bore["span"][0]
+        check_close(errors, f"nut {index} thickness", nut_thickness, NUT_THICKNESS_MM, LINEAR_TOL_MM, "mm")
+        check_close(errors, f"nut {index} diameter", outside["radius"] * 2.0, NUT_DIAMETER_MM, DIAMETER_TOL_MM, "mm")
+        check_close(errors, f"nut {index} bore", bore["radius"] * 2.0, NUT_BORE_MM, DIAMETER_TOL_MM, "mm")
+        nut_records.append({"solid": nut, "bore": bore, "thickness": nut_thickness})
+    required = grip + (nut_records[0]["thickness"] if nut_records else NUT_THICKNESS_MM)
+    used_holes: set[int] = set()
+    used_plate_holes: set[int] = set()
+    used_nuts: set[int] = set()
     lengths = []
     for index, fastener in enumerate(fasteners, start=1):
         records = _cylinders(fastener, geom_type)
@@ -618,29 +815,74 @@ def _check_fastener_stack(shaft, supports, fasteners, bottom, axis_point, errors
         lengths.append(length)
         check_close(errors, f"shank {index} length", length, SHANK_LENGTH_MM, LINEAR_TOL_MM, "mm")
         check_close(errors, f"shank {index} diameter", record["radius"] * 2.0, SHANK_DIAMETER_MM, DIAMETER_TOL_MM, "mm")
-        if length + LINEAR_TOL_MM < grip:
+        if length + LINEAR_TOL_MM < required:
             errors.append(
-                f"shank {index} length {length:.4f} mm is shorter than the grip {grip:.4f} mm. "
-                "The grip is one pillow-block base. No washer and no nut are in this stack."
+                f"shank {index} length {length:.4f} mm is shorter than the grip {grip:.4f} mm "
+                f"plus the nut {required - grip:.4f} mm = {required:.4f} mm. "
+                "The grip is the machine base plus one pillow-block base."
             )
         low, high = _solid_span(fastener, up)
-        bottom_station = dot(bottom["center"], up)
-        if low > bottom_station + LINEAR_TOL_MM or high + LINEAR_TOL_MM < bottom_station + grip:
-            errors.append(f"shank {index} does not pass through the base")
-        best = None
-        best_distance = None
-        for hole_index, hole in enumerate(holes):
-            if hole_index in used:
-                continue
-            distance = line_distance(record["position"], record["direction"], hole["position"], hole["direction"])
-            if best_distance is None or distance < best_distance:
-                best = hole_index
-                best_distance = distance
-        if best is None or best_distance is None or best_distance > LINEAR_TOL_MM:
+        nut_top = plate_bottom + grip + (required - grip)
+        if low > plate_bottom + LINEAR_TOL_MM or high + LINEAR_TOL_MM < nut_top:
+            errors.append(f"shank {index} does not pass through the machine base, the block, and the nut")
+        hole_index = _nearest_axis(record, [item[0] for item in holes], used_holes)
+        if hole_index is None:
             errors.append(f"shank {index} is not centred in a mounting hole")
         else:
-            used.add(best)
-            check_close(errors, f"shank {index} in its hole", best_distance, 0.0, LINEAR_TOL_MM, "mm")
+            used_holes.add(hole_index)
+            distance = line_distance(
+                record["position"],
+                record["direction"],
+                holes[hole_index][0]["position"],
+                holes[hole_index][0]["direction"],
+            )
+            check_close(errors, f"shank {index} in its hole", distance, 0.0, LINEAR_TOL_MM, "mm")
+        plate_index = _nearest_axis(record, plate_holes, used_plate_holes)
+        if plate_index is None:
+            errors.append(f"shank {index} is not centred in a machine-base hole")
+        else:
+            used_plate_holes.add(plate_index)
+            distance = line_distance(
+                record["position"],
+                record["direction"],
+                plate_holes[plate_index]["position"],
+                plate_holes[plate_index]["direction"],
+            )
+            check_close(errors, f"shank {index} in the machine base", distance, 0.0, LINEAR_TOL_MM, "mm")
+        nut_index = _nearest_axis(record, [item["bore"] for item in nut_records], used_nuts)
+        if nut_index is None:
+            errors.append(f"shank {index} has no plain-cylinder nut")
+        else:
+            used_nuts.add(nut_index)
+            nut = nut_records[nut_index]
+            distance = line_distance(
+                record["position"], record["direction"], nut["bore"]["position"], nut["bore"]["direction"]
+            )
+            check_close(errors, f"nut on shank {index}", distance, 0.0, LINEAR_TOL_MM, "mm")
+            nut_low, _nut_high = _solid_span(nut["solid"], up)
+            block_top = plate_top + block_thickness
+            check_close(errors, f"nut {nut_index + 1} sits on the block", nut_low, block_top, LINEAR_TOL_MM, "mm")
+            seated = float(nut["solid"].distance(supports[holes[hole_index][1]])) if hole_index is not None else None
+            if hole_index is None:
+                errors.append(f"nut on shank {index} has no block to sit on")
+            else:
+                check_close(errors, f"nut on shank {index} gap", seated, 0.0, LINEAR_TOL_MM, "mm")
+                check_close(
+                    errors,
+                    f"nut on shank {index} overlap with its block",
+                    _common_volume(nut["solid"], supports[holes[hole_index][1]]),
+                    0.0,
+                    VOLUME_TOL_MM3,
+                    "mm^3",
+                )
+            check_close(
+                errors,
+                f"nut on shank {index} overlap with the shank",
+                _common_volume(nut["solid"], fastener),
+                0.0,
+                VOLUME_TOL_MM3,
+                "mm^3",
+            )
         for support_index, support in enumerate(supports, start=1):
             overlap = _common_volume(fastener, support)
             check_close(
@@ -653,6 +895,14 @@ def _check_fastener_stack(shaft, supports, fasteners, bottom, axis_point, errors
             )
         check_close(
             errors,
+            f"shank {index} overlap with the machine base",
+            _common_volume(fastener, base),
+            0.0,
+            VOLUME_TOL_MM3,
+            "mm^3",
+        )
+        check_close(
+            errors,
             f"shank {index} overlap with the shaft",
             _common_volume(fastener, shaft),
             0.0,
@@ -661,13 +911,64 @@ def _check_fastener_stack(shaft, supports, fasteners, bottom, axis_point, errors
         )
     if lengths:
         measured.append(
-            f"fastener stack: grip {grip:.4f} mm, shank length {lengths[0]:.4f} mm, "
-            f"required {grip:.4f} mm, no washer, no nut"
+            f"fastener stack: grip {grip:.4f} mm, plate {plate_thickness:.4f} mm, "
+            f"block {block_thickness:.4f} mm, nut {required - grip:.4f} mm, "
+            f"shank length {lengths[0]:.4f} mm, required {required:.4f} mm, no washer, no thread"
         )
     measured.append(
         "ISO 273: not applied. The bore is not a clearance hole, "
         "and this check measures the published mounting-hole diameter."
     )
+
+
+def _nearest_axis(record: dict, candidates: list[dict], used: set[int]) -> int | None:
+    best = None
+    best_distance = None
+    for index, candidate in enumerate(candidates):
+        if index in used:
+            continue
+        distance = line_distance(
+            record["position"], record["direction"], candidate["position"], candidate["direction"]
+        )
+        if best_distance is None or distance < best_distance:
+            best = index
+            best_distance = distance
+    if best is None or best_distance is None or best_distance > LINEAR_TOL_MM:
+        return None
+    return best
+
+
+def _horizontal_faces(solid, up: Vec3, geom_type) -> list[dict]:
+    faces = []
+    for face in solid.faces().filter_by(geom_type.PLANE):
+        normal = face.normal_at()
+        direction = (float(normal.X), float(normal.Y), float(normal.Z))
+        if _angle_deg(direction, up) > ANGLE_TOL_DEG:
+            continue
+        center = face.center()
+        point = (float(center.X), float(center.Y), float(center.Z))
+        faces.append({"station": dot(point, unit(up))})
+    return faces
+
+
+def _check_plate_under_rect(plate: dict, block: dict, errors: list[str], label: str) -> None:
+    """The block rectangle sits on the plate rectangle and stays inside its span."""
+    up = _short_axis(plate)
+    plate_lo, plate_hi = _interval(plate, up, (0.0, 0.0))
+    block_lo, block_hi = _interval(block, up, (0.0, 0.0))
+    # The plate is the thinner solid, so its far edge toward the block is the contact.
+    if abs(block_lo - plate_hi) <= abs(block_hi - plate_lo):
+        contact = plate_hi
+        block_contact = block_lo
+    else:
+        contact = plate_lo
+        block_contact = block_hi
+    check_close(errors, f"{label} block sits on the machine base", block_contact, contact, LINEAR_TOL_MM, "mm")
+    along = _long_axis(plate)
+    plate_span = _interval(plate, along, (0.0, 0.0))
+    block_span = _interval(block, along, (0.0, 0.0))
+    if plate_span[0] > block_span[0] + LINEAR_TOL_MM or plate_span[1] + LINEAR_TOL_MM < block_span[1]:
+        errors.append(f"{label} machine base does not cover a pillow block")
 
 
 def _up_normal(axis_point: Vec3, bottom: dict) -> Vec3:
