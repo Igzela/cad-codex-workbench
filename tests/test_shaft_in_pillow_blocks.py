@@ -79,6 +79,10 @@ def test_step_matches_the_published_assembly(tmp_path: Path, capsys: pytest.Capt
     assert "grip" in report
     assert "base holds both blocks" in report
     assert "bench mounting" in report
+    assert "pulley on the long end" in report
+    assert "pulley coaxial distance" in report
+    assert "versus shaft" in report
+    assert "overlap with the blocks" in report
     assert "ISO 273 M8 medium" in report
     assert "ISO 273: not applied" in report
     assert "not a production release" in report
@@ -108,6 +112,12 @@ def test_line_fit_short_shank_and_helix_are_rejected():
         machine_base["thickness"] + block["support"]["base_thickness"] + block["fasteners"]["nut_thickness"]
     )
     assert block["fasteners"]["shank_diameter"] < block["support"]["hole_diameter"]
+    pulley = block["pulley"]
+    assert pulley["bore"] >= block["shaft"]["segments"][0]["diameter"]
+    assert pulley["hub_diameter"] > pulley["bore"]
+    assert pulley["clear_of_block"] >= 0.0
+    assert "helix" not in pulley
+    assert "bearing" not in pulley
     bench = block["bench"]
     assert bench["hole_clearance"]["nominal"] == "M8"
     assert bench["hole_clearance"]["series"] == "medium"
@@ -175,6 +185,26 @@ def test_line_fit_short_shank_and_helix_are_rejected():
     bench_helix["shaft_in_pillow_blocks"]["bench"]["bearing"] = True
     with pytest.raises(ValueError, match="bearing"):
         parse_shaft_in_pillow_blocks(bench_helix)
+
+    tight = deepcopy(loaded)
+    tight["shaft_in_pillow_blocks"]["pulley"]["bore"] = 19.0
+    with pytest.raises(ValueError, match="does not fit"):
+        parse_shaft_in_pillow_blocks(tight)
+
+    pulley_bearing = deepcopy(loaded)
+    pulley_bearing["shaft_in_pillow_blocks"]["pulley"]["bearing"] = True
+    with pytest.raises(ValueError, match="bearing"):
+        parse_shaft_in_pillow_blocks(pulley_bearing)
+
+    pulley_helix = deepcopy(loaded)
+    pulley_helix["shaft_in_pillow_blocks"]["pulley"]["helix"] = True
+    with pytest.raises(ValueError, match="helix"):
+        parse_shaft_in_pillow_blocks(pulley_helix)
+
+    into_block = deepcopy(loaded)
+    into_block["shaft_in_pillow_blocks"]["pulley"]["clear_of_block"] = -1.0
+    with pytest.raises(ValueError, match="pillow block"):
+        parse_shaft_in_pillow_blocks(into_block)
 
 
 def test_dxf_matches_the_published_assembly(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

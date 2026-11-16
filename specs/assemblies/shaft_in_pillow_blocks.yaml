@@ -1,6 +1,7 @@
 # Rebuild dimensions for one mechanism. The checker does not read an envelope,
 # a part count, a shaft-axis target, a support spacing, a hole-alignment
-# target, a plate size, a nut size, or a bench-hole position from this file.
+# target, a plate size, a nut size, a bench-hole position, or a pulley size
+# from this file.
 #
 # Function: two pillow blocks carry a stepped shaft. Each inner face sits
 # against a shoulder, so the bores hold the shaft and the shoulders locate it.
@@ -13,7 +14,13 @@
 # sits on each shank. Four more clearance holes are cut in the plate, outside
 # both pillow-block footprints, so the plate can be bolted to a bench. Each
 # of those holes carries a plain-cylinder bolt and a plain-cylinder nut. No
-# washer, no thread helix, and no bearing.
+# washer, no thread helix, and no bearing. One pulley sits on the long end
+# that sticks out of a block. It is the HTD 5M hub, catalogue 26-5M-15,
+# bored to the published maximum of 20 mm so the bore fits that journal.
+# The hub is a plain cylinder. The HTD groove, the flanges, and a keyway
+# are not cut.
+#
+# https://bepltd.com/cdn/shop/files/HTD5M-PB.pdf
 #
 # https://solidworksclub.com/exercises/intermediate/shaft-in-pillow-blocks/
 # https://solidworksclub.com/exercises/intermediate/pillow-block/
@@ -27,7 +34,7 @@
 
 part:
   name: shaft_in_pillow_blocks
-  description: Stepped shaft in two pillow blocks on one base, with plain bolts and nuts.
+  description: Stepped shaft in two pillow blocks on one base, with plain bolts, nuts, and one pulley.
   unit: mm
   family: shaft_in_pillow_blocks
 
@@ -83,3 +90,8 @@ shaft_in_pillow_blocks:
     nut_diameter: 16.0
     nut_thickness: 8.0
     nut_bore: 8.4
+  pulley:
+    bore: 20.0
+    hub_diameter: 30.0
+    hub_length: 28.0
+    clear_of_block: 1.0
