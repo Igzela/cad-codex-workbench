@@ -9,7 +9,9 @@ journals. One flat plate sits under both blocks. Each mounting hole carries
 one plain cylinder through that plate and the block, and one plain-cylinder
 nut with a plain bore. Four clearance holes in the plate, outside both
 pillow-block footprints, each carry a plain-cylinder bolt and nut so the plate
-can be fastened to a bench. No thread helix is cut, and no bearing is added.
+can be fastened to a bench. One plain-cylinder hub sits on the long end
+that sticks out of a block. The published HTD groove, the flanges, and a
+keyway are not cut. No thread helix is cut, and no bearing is added.
 """
 
 from __future__ import annotations
@@ -106,6 +108,7 @@ def parse_shaft_in_pillow_blocks(spec: dict[str, Any]) -> dict[str, Any]:
     machine_base = _machine_base(block.get("machine_base"), parsed, placements)
     fasteners = _fastener_spec(block.get("fasteners"), parsed, machine_base)
     bench = _bench_spec(block.get("bench"), parsed, placements, machine_base)
+    pulley = _pulley_spec(block.get("pulley"), segments, parsed, placements, chamfer)
     return {
         "segments": segments,
         "chamfer": chamfer,
@@ -114,11 +117,12 @@ def parse_shaft_in_pillow_blocks(spec: dict[str, Any]) -> dict[str, Any]:
         "machine_base": machine_base,
         "fasteners": fasteners,
         "bench": bench,
+        "pulley": pulley,
     }
 
 
 def build_shaft_in_pillow_blocks(spec: dict[str, Any]):
-    """Return the blocks, the shaft, the base, and the block and bench fasteners."""
+    """Return the blocks, the shaft, the pulley, the base, and the fasteners."""
     model = parse_shaft_in_pillow_blocks(spec)
     from build123d import Box, Compound, Cylinder, Pos, Rot
 
@@ -131,13 +135,14 @@ def build_shaft_in_pillow_blocks(spec: dict[str, Any]):
         for index, center in enumerate(model["placements"], start=1)
     ]
     shaft = _paint(_shaft(model, Cylinder, Pos, Rot), "shaft", "#b08d57")
+    pulley = _paint(_pulley(model, Cylinder, Pos, Rot), "pulley", "#3f6f8f")
     base = _paint(_base_plate(model, Box, Cylinder, Pos), "machine-base", "#2f5d8c")
     fasteners = _shanks(model, Cylinder, Pos)
     nuts = _nuts(model, Cylinder, Pos)
     bench_bolts = _bench_shanks(model, Cylinder, Pos)
     bench_nuts = _bench_nuts(model, Cylinder, Pos)
     return Compound(
-        children=[*supports, shaft, base, *fasteners, *nuts, *bench_bolts, *bench_nuts],
+        children=[*supports, shaft, pulley, base, *fasteners, *nuts, *bench_bolts, *bench_nuts],
         label="shaft-in-pillow-blocks",
     )
 
@@ -303,6 +308,25 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
         )
         cursor += segment["length"]
 
+    pulley = model["pulley"]
+    hub_x = pulley["inboard"] - pulley["hub_length"]
+    _rect(
+        modelspace,
+        hub_x,
+        -pulley["hub_diameter"] / 2.0,
+        pulley["hub_length"],
+        pulley["hub_diameter"],
+        "OUTLINE",
+    )
+    _rect(
+        modelspace,
+        hub_x,
+        _SIDE_Y + support["bore_axis_height"] - pulley["hub_diameter"] / 2.0,
+        pulley["hub_length"],
+        pulley["hub_diameter"],
+        "OUTLINE",
+    )
+
     modelspace.add_lwpolyline(
         _shaft_profile(model["segments"], support["bore_axis_height"], _SIDE_Y, model["chamfer"]),
         close=True,
@@ -325,6 +349,16 @@ def write_shaft_in_pillow_blocks_dxf(spec: dict[str, Any], output_path: Path) ->
     modelspace.add_circle(
         boss_center,
         support["bore_diameter"] / 2.0,
+        dxfattribs={"layer": "HOLES"},
+    )
+    modelspace.add_circle(
+        boss_center,
+        model["pulley"]["hub_diameter"] / 2.0,
+        dxfattribs={"layer": "OUTLINE"},
+    )
+    modelspace.add_circle(
+        boss_center,
+        model["pulley"]["bore"] / 2.0,
         dxfattribs={"layer": "HOLES"},
     )
 
@@ -550,6 +584,49 @@ def _bench_spec(
     }
 
 
+def _pulley_spec(
+    raw: Any,
+    segments: list[dict[str, float]],
+    support: dict[str, float],
+    placements: list[float],
+    chamfer: float,
+) -> dict[str, float]:
+    """Plain hub on the long end. The groove, the flanges, and a keyway are not cut."""
+    if not isinstance(raw, dict):
+        raise ValueError("shaft_in_pillow_blocks.pulley must be a mapping")
+    if raw.get("helix") or raw.get("thread") or raw.get("bearing") or raw.get("keyway"):
+        raise ValueError(
+            "pulley sets a helix, a thread, a bearing, or a keyway. The hub is a plain "
+            "cylinder. A thread helix is not cut, and a bearing is not added."
+        )
+    label = "pulley"
+    bore = require_positive(require_number(raw, "bore", label), "pulley.bore")
+    hub_diameter = require_positive(require_number(raw, "hub_diameter", label), "pulley.hub_diameter")
+    hub_length = require_positive(require_number(raw, "hub_length", label), "pulley.hub_length")
+    clear = require_number(raw, "clear_of_block", label)
+    journal = segments[0]["diameter"]
+    if bore + 1e-9 < journal:
+        raise ValueError(
+            f"pulley bore {bore:.4f} mm is smaller than the shaft end {journal:.4f} mm. "
+            "The bore does not fit the protruding shaft."
+        )
+    if hub_diameter <= bore:
+        raise ValueError("pulley hub must be larger than the bore")
+    if clear < 0.0:
+        raise ValueError("pulley enters the pillow block")
+    outer = min(placements) - support["base_width"] / 2.0
+    inboard = outer - clear
+    if inboard <= chamfer:
+        raise ValueError("pulley does not sit on the protruding shaft end")
+    return {
+        "bore": bore,
+        "hub_diameter": hub_diameter,
+        "hub_length": hub_length,
+        "clear_of_block": clear,
+        "inboard": inboard,
+    }
+
+
 def _disk_inside(
     x_pos: float, y_pos: float, radius: float, rect: tuple[float, float, float, float]
 ) -> bool:
@@ -691,6 +768,17 @@ def _bench_nuts(model: dict[str, Any], cylinder, pos) -> list:
         bore = place * cylinder(bench["nut_bore"] / 2.0, cutter)
         solids.append(_paint(single_solid(body - bore, "bench-nut"), f"bench-nut-{index}", "#d08a2a"))
     return solids
+
+
+def _pulley(model: dict[str, Any], cylinder, pos, rot):
+    pulley = model["pulley"]
+    height = model["support"]["bore_axis_height"]
+    length = pulley["hub_length"]
+    center_x = pulley["inboard"] - length / 2.0
+    place = pos(center_x, 0, height) * rot(0, 90, 0)
+    body = place * cylinder(pulley["hub_diameter"] / 2.0, length)
+    bore = place * cylinder(pulley["bore"] / 2.0, length + 4.0)
+    return single_solid(body - bore, "pulley")
 
 
 def _end_circles(part, ends: tuple[tuple[float, float], tuple[float, float]]):

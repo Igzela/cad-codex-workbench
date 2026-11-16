@@ -15,8 +15,13 @@ pillow block is a plain bore in an R20 boss, with no bearing seat. The bore
 here is 0.2 mm larger on the diameter than the journals. ISO 273 is not
 applied to the bore or to the published block mounting holes: those stay the
 published diameter. It is applied to the four bench holes in the plate. The
-sorted envelope is the blocks and the shaft. The plate and the fasteners are
-separate solids and are left out of that box.
+sorted envelope is the blocks and the shaft. The plate, the fasteners, and
+the pulley are separate solids and are left out of that box.
+
+One pulley is the HTD 5M hub, catalogue 26-5M-15, bored to the published
+maximum of 20 mm. That bore fits the Ø20 journal. The HTD groove, the flanges,
+and a keyway are not cut, so the solid is the plain hub.
+https://bepltd.com/cdn/shop/files/HTD5M-PB.pdf
 """
 
 from __future__ import annotations
@@ -50,9 +55,16 @@ TOLERANCES = [
 FASTENER_COUNT = 4
 NUT_COUNT = 4
 BENCH_FASTENER_COUNT = 4
-# Two blocks, the shaft, one machine base, four block shanks, four block nuts,
-# four bench shanks, and four bench nuts.
-PART_COUNT = 2 + 1 + 1 + FASTENER_COUNT + NUT_COUNT + BENCH_FASTENER_COUNT + BENCH_FASTENER_COUNT
+# Catalogue 26-5M-15 hub. The bore is the published maximum, not a clearance.
+PULLEY_BORE_MM = 20.0
+PULLEY_HUB_DIAMETER_MM = 30.0
+PULLEY_HUB_LENGTH_MM = 28.0
+PULLEY_COUNT = 1
+# Two blocks, the shaft, one pulley, one machine base, four block shanks,
+# four block nuts, four bench shanks, and four bench nuts.
+PART_COUNT = (
+    2 + 1 + PULLEY_COUNT + 1 + FASTENER_COUNT + NUT_COUNT + BENCH_FASTENER_COUNT + BENCH_FASTENER_COUNT
+)
 ENVELOPE_SORTED_MM = (55.0, 90.0, 140.0)
 SHAFT_AXIS_HEIGHT_MM = 35.0
 LATERAL_OFFSET_MM = 0.0
@@ -106,6 +118,9 @@ PLATE_VOLUME_MM3 = (
     - BENCH_FASTENER_COUNT * math.pi * (BENCH_HOLE_DIAMETER_MM / 2.0) ** 2 * PLATE_THICKNESS_MM
 )
 NUT_VOLUME_MM3 = math.pi * ((NUT_DIAMETER_MM / 2.0) ** 2 - (NUT_BORE_MM / 2.0) ** 2) * NUT_THICKNESS_MM
+PULLEY_VOLUME_MM3 = math.pi * (
+    (PULLEY_HUB_DIAMETER_MM / 2.0) ** 2 - (PULLEY_BORE_MM / 2.0) ** 2
+) * PULLEY_HUB_LENGTH_MM
 
 
 def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
@@ -147,17 +162,20 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
 
     shank_count = FASTENER_COUNT + BENCH_FASTENER_COUNT
     nut_count = NUT_COUNT + BENCH_FASTENER_COUNT
-    shaft, supports, fasteners, nuts, base = _classify(solids, errors)
+    shaft, supports, fasteners, nuts, base, pulley = _classify(solids, errors)
     if len(fasteners) != shank_count:
         errors.append(f"expected {shank_count} plain shanks, found {len(fasteners)}")
     if len(nuts) != nut_count:
         errors.append(f"expected {nut_count} plain-cylinder nuts, found {len(nuts)}")
     if base is None:
         errors.append("expected 1 machine base, found none")
+    if pulley is None:
+        errors.append("expected 1 pulley, found none")
     if (
         shaft is None
         or len(supports) != 2
         or base is None
+        or pulley is None
         or len(fasteners) != shank_count
         or len(nuts) != nut_count
     ):
@@ -382,6 +400,9 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         GeomType,
     )
 
+    checks.append("pulley on the long end")
+    _check_pulley(pulley, shaft, supports, axis_point, axis_direction, errors, measured, GeomType)
+
     checks.append("analytical volume")
     check_close(errors, "shaft volume", float(shaft.volume), SHAFT_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
     measured.append(f"shaft volume {float(shaft.volume):.4f} mm^3")
@@ -400,6 +421,8 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
     for index, nut in enumerate(nuts, start=1):
         check_close(errors, f"nut {index} volume", float(nut.volume), NUT_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
     measured.append(f"nut volume {float(nuts[0].volume):.4f} mm^3")
+    check_close(errors, "pulley volume", float(pulley.volume), PULLEY_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
+    measured.append(f"pulley volume {float(pulley.volume):.4f} mm^3")
 
     _report(spec_path, checks, errors, measured)
     return errors
@@ -539,6 +562,12 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         errors.append(f"expected {NUT_COUNT} nut bores, found {len(mount_nut_bores)}")
     if len(bench_nut_bores) != BENCH_FASTENER_COUNT:
         errors.append(f"expected {BENCH_FASTENER_COUNT} bench nut bores, found {len(bench_nut_bores)}")
+    pulley_hub_circles = [
+        circle for circle in circles if abs(circle[2] * 2.0 - PULLEY_HUB_DIAMETER_MM) <= DIAMETER_TOL_MM
+    ]
+    pulley_bore_circles = [
+        circle for circle in circles if abs(circle[2] * 2.0 - PULLEY_BORE_MM) <= DIAMETER_TOL_MM
+    ]
     other = [
         circle
         for circle in circles
@@ -547,6 +576,8 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         and circle not in shanks
         and circle not in nut_circles
         and circle not in nut_bores
+        and circle not in pulley_hub_circles
+        and circle not in pulley_bore_circles
     ]
     if other:
         errors.append(f"found {len(other)} unexpected circles")
@@ -673,12 +704,65 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
             _check_plate_under_rect(side_plates[0], base_loop, errors, "side view")
         measured.append("side base plate holds both pillow blocks")
 
+    checks.append("pulley on the long end")
+    _check_drawn_pulley(loops, bases, bores, pulley_hub_circles, pulley_bore_circles, errors, measured)
+
     _report(spec_path, checks, errors, measured)
     return errors
 
 
 def _report(spec_path: Path, checks: list[str], errors: list[str], measured: list[str]) -> None:
     print_geometry_report(spec_path, TOLERANCES, checks, errors, measured)
+
+
+def _check_drawn_pulley(loops, bases, bores, hub_circles, bore_circles, errors, measured) -> None:
+    """Plan and side hub outlines, and end-view circles on the shaft axis."""
+    hubs = _sized(loops, PULLEY_HUB_LENGTH_MM, PULLEY_HUB_DIAMETER_MM)
+    if len(hubs) != 2:
+        errors.append(f"expected 2 pulley hub outlines, found {len(hubs)}")
+    else:
+        plan_hub = min(hubs, key=lambda loop: _center(loop)[1])
+        axis, origin = _separation_axis(bases[0], bases[1])
+        cross = (-axis[1], axis[0])
+        shift = abs(_coord(_center(plan_hub), cross, origin) - _coord(_center(bases[0]), cross, origin))
+        check_close(errors, "plan pulley centred on the shaft", shift, 0.0, LINEAR_TOL_MM, "mm")
+        hub_lo, hub_hi = _interval(plan_hub, axis, origin)
+        base_lo, base_hi = _outer_interval(bases, axis, origin)
+        long_rects = [
+            loop
+            for loop in _sized(loops, LONG_JOURNAL_MM[1], LONG_JOURNAL_MM[0])
+            if abs(_coord(_center(loop), cross, origin)) <= LINEAR_TOL_MM
+        ]
+        if len(long_rects) != 1:
+            errors.append("plan pulley was not checked because the long journal was not drawn")
+        else:
+            journal_lo, journal_hi = _interval(long_rects[0], axis, origin)
+            if journal_lo < base_lo - LINEAR_TOL_MM:
+                outside = hub_hi <= base_lo + LINEAR_TOL_MM
+                on_stick = min(hub_hi, base_lo) - max(hub_lo, journal_lo)
+            elif journal_hi > base_hi + LINEAR_TOL_MM:
+                outside = hub_lo >= base_hi - LINEAR_TOL_MM
+                on_stick = min(hub_hi, journal_hi) - max(hub_lo, base_hi)
+            else:
+                outside = False
+                on_stick = 0.0
+                errors.append("long journal does not protrude in the plan")
+            if not outside:
+                errors.append("plan pulley is not clear of the pillow blocks")
+            if on_stick <= LINEAR_TOL_MM:
+                errors.append("plan pulley is not on the protruding shaft end")
+            else:
+                measured.append(f"plan pulley sits {on_stick:.4f} mm on the protruding end")
+    if len(hub_circles) != 1:
+        errors.append(f"expected 1 pulley hub circle, found {len(hub_circles)}")
+    if len(bore_circles) != 1:
+        errors.append(f"expected 1 pulley bore circle, found {len(bore_circles)}")
+    if len(bores) == 1 and len(hub_circles) == 1 and len(bore_circles) == 1:
+        block = bores[0]
+        for label, circle in (("pulley hub", hub_circles[0]), ("pulley bore", bore_circles[0])):
+            check_close(errors, f"{label} centre x", circle[0], block[0], LINEAR_TOL_MM, "mm")
+            check_close(errors, f"{label} centre y", circle[1], block[1], LINEAR_TOL_MM, "mm")
+        measured.append("end-view pulley circles are on the shaft axis")
 
 
 def _classify(solids: list, errors: list[str]):
@@ -689,13 +773,15 @@ def _classify(solids: list, errors: list[str]):
     fasteners = []
     nuts = []
     base = None
+    pulley = None
     for solid in solids:
         if _plain_shank(solid, GeomType):
             fasteners.append(solid)
             continue
         records = _cylinders(solid, GeomType)
         radii = [record["radius"] for record in records]
-        if any(_diameter_is(radius, LAND_DIAMETER_MM) for radius in radii):
+        land_faces = [record for record in records if _diameter_is(record["radius"], LAND_DIAMETER_MM)]
+        if _span_of_length(land_faces, LAND_LENGTH_MM) is not None:
             if shaft is not None:
                 errors.append("more than one solid carries the shaft land")
             shaft = solid
@@ -706,12 +792,103 @@ def _classify(solids: list, errors: list[str]):
         if _is_nut(radii):
             nuts.append(solid)
             continue
+        if _is_pulley(records):
+            if pulley is not None:
+                errors.append("more than one pulley")
+            pulley = solid
+            continue
         if base is not None:
             errors.append("more than one solid is a machine base")
         base = solid
     if shaft is None:
         errors.append("no solid carries the shaft land")
-    return shaft, supports, fasteners, nuts, base
+    return shaft, supports, fasteners, nuts, base, pulley
+
+
+def _is_pulley(records: list[dict]) -> bool:
+    """Plain hub: the catalogue bore and hub diameter, both the catalogue length."""
+    bore = [record for record in records if _diameter_is(record["radius"], PULLEY_BORE_MM)]
+    hub = [record for record in records if _diameter_is(record["radius"], PULLEY_HUB_DIAMETER_MM)]
+    return (
+        _span_of_length(bore, PULLEY_HUB_LENGTH_MM) is not None
+        and _span_of_length(hub, PULLEY_HUB_LENGTH_MM) is not None
+    )
+
+
+def _check_pulley(pulley, shaft, supports, axis_point, axis_direction, errors, measured, geom_type) -> None:
+    """The hub is coaxial with the shaft, the bore fits, and the hub misses both blocks."""
+    records = _cylinders(pulley, geom_type)
+    bore = _one_radius(records, PULLEY_BORE_MM, direction=axis_direction)
+    hub = _one_radius(records, PULLEY_HUB_DIAMETER_MM, direction=axis_direction)
+    if bore is None or hub is None:
+        errors.append("pulley is not a plain hub on the shaft axis")
+        return
+    distance = line_distance(axis_point, axis_direction, bore["position"], bore["direction"])
+    angle = _angle_deg(axis_direction, bore["direction"])
+    check_close(errors, "pulley coaxial with the shaft", distance, 0.0, LINEAR_TOL_MM, "mm")
+    check_close(errors, "pulley axis angle", angle, 0.0, ANGLE_TOL_DEG, "deg")
+    bore_diameter = bore["radius"] * 2.0
+    journal = LONG_JOURNAL_MM[0]
+    check_close(errors, "pulley bore", bore_diameter, PULLEY_BORE_MM, DIAMETER_TOL_MM, "mm")
+    check_close(errors, "pulley hub diameter", hub["radius"] * 2.0, PULLEY_HUB_DIAMETER_MM, DIAMETER_TOL_MM, "mm")
+    if bore["span"] is None:
+        errors.append("pulley bore length could not be measured")
+    else:
+        check_close(
+            errors,
+            "pulley hub length",
+            bore["span"][1] - bore["span"][0],
+            PULLEY_HUB_LENGTH_MM,
+            LINEAR_TOL_MM,
+            "mm",
+        )
+    fit = bore_diameter - journal
+    if bore_diameter + DIAMETER_TOL_MM < journal:
+        errors.append(
+            f"pulley bore {bore_diameter:.4f} mm is smaller than the shaft {journal:.4f} mm"
+        )
+    check_close(errors, "pulley bore versus shaft diameter", fit, PULLEY_BORE_MM - journal, DIAMETER_TOL_MM, "mm")
+
+    shaft_records = _cylinders(shaft, geom_type)
+    journals = [record for record in shaft_records if _diameter_is(record["radius"], journal)]
+    long_journal = _span_of_length(journals, LONG_JOURNAL_MM[1] - CHAMFER_MM)
+    short_journal = _span_of_length(journals, SHORT_JOURNAL_MM[1] - CHAMFER_MM)
+    face_stations = []
+    for support in supports:
+        face_stations.extend(_end_stations(support, axis_direction, geom_type))
+    if long_journal is None or short_journal is None or len(face_stations) != 4:
+        errors.append("pulley position was not checked because the shaft ends were not measured")
+        return
+    ordered = sorted(face_stations)
+    pulley_lo, pulley_hi = _solid_span(pulley, axis_direction)
+    shaft_lo, shaft_hi = _solid_span(shaft, axis_direction)
+    if long_journal[0] < short_journal[0]:
+        outer = ordered[0]
+        stick_lo, stick_hi = shaft_lo, outer
+        crosses = pulley_hi > outer + LINEAR_TOL_MM
+    else:
+        outer = ordered[3]
+        stick_lo, stick_hi = outer, shaft_hi
+        crosses = pulley_lo < outer - LINEAR_TOL_MM
+    if crosses:
+        errors.append("pulley crosses into a pillow block")
+    on_stick = min(pulley_hi, stick_hi) - max(pulley_lo, stick_lo)
+    if on_stick <= LINEAR_TOL_MM:
+        errors.append("pulley is not on the protruding shaft end")
+    worst = 0.0
+    nearest = None
+    for index, support in enumerate(supports, start=1):
+        overlap = _common_volume(pulley, support)
+        worst = max(worst, overlap)
+        gap = float(pulley.distance(support))
+        nearest = gap if nearest is None else min(nearest, gap)
+        check_close(errors, f"pulley overlap with support {index}", overlap, 0.0, VOLUME_TOL_MM3, "mm^3")
+    measured.append(
+        f"pulley coaxial distance {distance:.4f} mm, angle {angle:.4f} deg, "
+        f"bore {bore_diameter:.4f} mm versus shaft {journal:.4f} mm, "
+        f"nearest block {0.0 if nearest is None else nearest:.4f} mm, "
+        f"overlap with the blocks {worst:.4f} mm^3"
+    )
 
 
 def _is_nut(radii: list[float]) -> bool:
