@@ -16,6 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from cadquery.scripts.enclosure import expected_volume_mm3
+from validators.common.reporting import ENCLOSURE_NOT_RUN, print_geometry_report
 from validators.common.spec_loader import load_spec, part_family
 
 
@@ -56,6 +57,7 @@ def validate_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> l
             errors.extend(validate_flange_joint(spec_path, step_path))
         return errors
     report = measure_step(spec_path, step_path)
+    _print_enclosure_step(spec_path, report)
     return list(report["errors"])
 
 
@@ -151,7 +153,7 @@ def measure_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> di
 
     _match_fillets(errors, cylinders, used, corner_radius, "outer corner fillet")
     _match_fillets(errors, cylinders, used, corner_radius - wall, "inner corner fillet")
-    walls = _wall_thickness(errors, solid, wall, depth)
+    walls = _wall_thickness(errors, solid, wall, depth, height)
 
     return {
         "errors": errors,
@@ -369,10 +371,11 @@ def _planar_z_near(solid, x: float, y: float, z: float, positive: bool) -> float
     return best
 
 
-def _wall_thickness(errors: list[str], solid, wall: float, depth: float) -> dict:
+def _wall_thickness(errors: list[str], solid, wall: float, depth: float, height: float) -> dict:
     from build123d import GeomType
 
     x_planes = []
+    y_planes = []
     z_planes = []
     for face in solid.faces().filter_by(GeomType.PLANE):
         if face.area < 50.0:
@@ -381,6 +384,8 @@ def _wall_thickness(errors: list[str], solid, wall: float, depth: float) -> dict
         center = face.center()
         if abs(abs(normal.X) - 1.0) < 1e-3:
             x_planes.append(float(center.X))
+        elif abs(abs(normal.Y) - 1.0) < 1e-3:
+            y_planes.append(float(center.Y))
         elif abs(abs(normal.Z) - 1.0) < 1e-3:
             z_planes.append(float(center.Z))
 
@@ -423,7 +428,82 @@ def _wall_thickness(errors: list[str], solid, wall: float, depth: float) -> dict
     else:
         errors.append("No planar faces found for floor thickness")
 
-    return {"left_mm": left, "right_mm": right, "floor_mm": floor}
+    front_outer = _nearest_face(errors, y_planes, 0.0, "front outer y")
+    front_inner = _nearest_face(errors, y_planes, wall, "front inner y")
+    back_inner = _nearest_face(errors, y_planes, height - wall, "back inner y")
+    back_outer = _nearest_face(errors, y_planes, height, "back outer y")
+    front = None
+    if front_outer is not None and front_inner is not None:
+        front = front_inner - front_outer
+        _expect_close(errors, "front wall thickness", front, wall, LINEAR_TOL_MM)
+    back = None
+    if back_outer is not None and back_inner is not None:
+        back = back_outer - back_inner
+        _expect_close(errors, "back wall thickness", back, wall, LINEAR_TOL_MM)
+
+    return {
+        "left_mm": left,
+        "right_mm": right,
+        "front_mm": front,
+        "back_mm": back,
+        "floor_mm": floor,
+    }
+
+
+def _nearest_face(errors: list[str], values: list[float], target: float, label: str) -> float | None:
+    if not values:
+        errors.append(f"No planar faces found for {label}")
+        return None
+    measured = min(values, key=lambda value: abs(value - target))
+    _expect_close(errors, label, measured, target, LINEAR_TOL_MM)
+    return measured
+
+
+def _print_enclosure_step(spec_path: Path, report: dict) -> None:
+    tolerances = [
+        f"linear ±{LINEAR_TOL_MM:g} mm",
+        f"diameter ±{DIAMETER_TOL_MM:g} mm",
+        f"volume ±{VOLUME_TOL_MM3:g} mm^3",
+    ]
+    checks = ["STEP file exists"]
+    if "volume_mm3" in report or report.get("solid_count") == 1:
+        checks.extend(
+            [
+                "one valid solid",
+                "bounding box at the origin",
+                "analytical volume",
+                "cable-hole cylinders",
+                "standoff bosses and pilots",
+                "outer and inner corner fillets",
+                "left, right, and floor thickness",
+                "front and back faces",
+            ]
+        )
+    measured: list[str] = []
+    if "volume_mm3" in report:
+        measured.append(f"volume {report['volume_mm3']:.4f} mm^3")
+    bbox = report.get("bounding_box_mm")
+    if bbox and "size" in bbox:
+        measured.append("bounding box " + " x ".join(f"{float(value):.4f}" for value in bbox["size"]) + " mm")
+    walls = report.get("wall_thickness_mm") or {}
+    for key, label in (
+        ("left_mm", "left"),
+        ("right_mm", "right"),
+        ("front_mm", "front"),
+        ("back_mm", "back"),
+        ("floor_mm", "floor"),
+    ):
+        value = walls.get(key)
+        if isinstance(value, (int, float)):
+            measured.append(f"{label} wall {value:.4f} mm")
+    print_geometry_report(
+        spec_path,
+        tolerances,
+        checks,
+        [str(error) for error in report.get("errors", [])],
+        measured,
+        not_run=ENCLOSURE_NOT_RUN,
+    )
 
 
 def _expect_close(errors: list[str], label: str, actual: float, expected: float, tolerance: float) -> None:
@@ -435,9 +515,5 @@ def _expect_close(errors: list[str], label: str, actual: float, expected: float,
 
 
 if __name__ == "__main__":
-    failures = validate_step()
-    if failures:
-        for failure in failures:
-            print(f"ERROR: {failure}")
+    if validate_step():
         raise SystemExit(1)
-    print(f"Validated {STEP_PATH.relative_to(REPO_ROOT)}")

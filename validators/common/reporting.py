@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 NOT_RUN = "threads, product-limit bands, kerf, manufacturing review"
+ENCLOSURE_NOT_RUN = "threads, product-limit bands, kerf, self-intersection, manufacturing review"
 
 
 def check_close(

@@ -22,7 +22,7 @@ Validation should scale with risk and output type.
 - Hole positions are correct.
 - Wall thickness and offsets match the spec.
 
-`validators/step/check_step.py` runs these checks on the enclosure STEP. Positions and wall thickness use 0.02 mm. Diameters use 0.02 mm. The expected volume is the analytical shell from the spec, and the imported solid must match it within 0.5 mm³.
+`validators/step/check_step.py` runs these checks on the enclosure STEP. Positions and wall thickness use 0.02 mm, including the front and back faces. Diameters use 0.02 mm. The expected volume is the analytical shell from the spec, and the imported solid must match it within 0.5 mm³. The enclosure DXF checker uses ±0.05 mm. STL linear tolerance 0.05 mm and angular tolerance 0.2 are recorded beside the volume tolerance. The STL check only rejects a vertex more than four times that linear tolerance outside the re-imported STEP box.
 
 ## L3: Solid Validity
 
@@ -48,11 +48,11 @@ Each new checker prints the checks that ran, the tolerance, and the spec path. A
 | Family | Cases | Checks that run |
 | --- | --- | --- |
 | `circular_plate` | BC-01, BC-06, BC-07 | Sorted bounding box, thickness, outside diameter, hole count and diameters, radius from the axis, adjacent-hole angle when there are two or more holes, bore only when the spec has one, analytical area and volume. DXF is an outside circle on `OUTLINE` and holes on `HOLES`, in millimetres, with no `WALL`, `PCB`, or `STANDOFFS`. |
-| `rectangular_plate` | BC-03 | Bounding box, corner radius from the outline bulges, hole centres and diameters to ±0.05 mm, net area from the rounded-rectangle formula. The outline is one closed `LWPOLYLINE`. No thickness means DXF only. |
+| `rectangular_plate` | BC-03 | Bounding box, corner radius from the outline bulges, hole centres and diameters to ±0.05 mm, net area from the rounded-rectangle formula. The outline is one closed `LWPOLYLINE`. No thickness means DXF only. When thickness is present, the STEP check keeps the sorted bounding box and analytical volume, and requires a Z-axis cylinder at each hole and four vertical fillet cylinders at `corner_radius`, at ±0.05 mm in the lower-left plan frame. |
 | `coaxial_shaft` | BC-02, BC-05, BC-08 | Sorted bounding box, each diameter and length from the free end, cross-hole axis when the spec has one, no conical face, analytical volume. |
 | `inside_corner_bracket` | BC-04 | Sorted bounding box, leg thickness, four hole diameters, pitch and end distance, side offset, analytical volume. DXF is one leg. |
 
-Linear and diameter tolerances on these families are ±0.05 mm. Circular-plate area is ±0.5 mm² and volume is ±0.5 mm³. The rectangular profile area is ±1 mm². Shaft and bracket volume are ±0.5 mm³. The enclosure checker is unchanged: ±0.02 mm and ±0.5 mm³.
+Linear and diameter tolerances on these families are ±0.05 mm. Circular-plate area is ±0.5 mm² and volume is ±0.5 mm³. The rectangular profile area is ±1 mm². Shaft and bracket volume are ±0.5 mm³. The enclosure STEP checker uses ±0.02 mm and ±0.5 mm³, and pins the front and back faces to the wall thickness. The enclosure DXF checker uses ±0.05 mm on the closed outline and wall polylines, the wall inset, the PCB rectangle, and the hole and standoff circles. Self-intersection is not run.
 
 ## One assembly
 

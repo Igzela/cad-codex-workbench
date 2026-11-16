@@ -22,7 +22,7 @@ PORTFOLIO_V2 = REPO_ROOT / "portfolio/housing_v2.step"
 
 
 @pytest.mark.parametrize("spec_path", [HOUSING_V1, HOUSING_V2])
-def test_generated_step_matches_spec(tmp_path: Path, spec_path: Path):
+def test_generated_step_matches_spec(tmp_path: Path, spec_path: Path, capsys: pytest.CaptureFixture[str]):
     step_path = tmp_path / f"{spec_path.stem}.step"
     generate_step(spec_path, step_path)
 
@@ -34,6 +34,10 @@ def test_generated_step_matches_spec(tmp_path: Path, spec_path: Path):
     assert report["is_valid"] is True
     assert abs(report["volume_mm3"] - expected_volume_mm3(load_spec(spec_path))) <= VOLUME_TOL_MM3
     assert abs(report["volume_mm3"] - report["expected_volume_mm3"]) <= VOLUME_TOL_MM3
+    printed = capsys.readouterr().out
+    assert "front and back faces" in printed
+    assert "self-intersection" in printed
+    assert "not a production release" in printed
 
 
 def test_housing_v1_reported_dimensions():
@@ -53,6 +57,8 @@ def test_housing_v1_reported_dimensions():
     walls = report["wall_thickness_mm"]
     assert walls["left_mm"] == pytest.approx(spec["enclosure"]["wall_thickness"], abs=LINEAR_TOL_MM)
     assert walls["right_mm"] == pytest.approx(spec["enclosure"]["wall_thickness"], abs=LINEAR_TOL_MM)
+    assert walls["front_mm"] == pytest.approx(spec["enclosure"]["wall_thickness"], abs=LINEAR_TOL_MM)
+    assert walls["back_mm"] == pytest.approx(spec["enclosure"]["wall_thickness"], abs=LINEAR_TOL_MM)
     assert walls["floor_mm"] == pytest.approx(spec["enclosure"]["wall_thickness"], abs=LINEAR_TOL_MM)
 
     holes = {hole["id"]: hole for hole in report["cable_gland_holes"]}
@@ -87,6 +93,70 @@ def test_portfolio_step_matches_fresh_build(tmp_path: Path):
     assert rebuilt["errors"] == []
     assert committed["volume_mm3"] == pytest.approx(rebuilt["volume_mm3"], abs=VOLUME_TOL_MM3)
     assert measure_step(HOUSING_V2, PORTFOLIO_V2)["errors"] == []
+
+
+def test_cavity_shifted_in_y_fails_when_volume_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import cadquery.scripts.enclosure as enclosure
+
+    original = enclosure._placed_profile
+    outer_width = load_spec(HOUSING_V1)["enclosure"]["outer_width"]
+
+    def shift_inner(width, height, radius, center_x, center_y):
+        if width < outer_width:
+            center_y += 1.0
+        return original(width, height, radius, center_x, center_y)
+
+    monkeypatch.setattr(enclosure, "_placed_profile", shift_inner)
+    step_path = tmp_path / "shifted.step"
+    generate_step(HOUSING_V1, step_path)
+    report = measure_step(HOUSING_V1, step_path)
+
+    assert abs(report["volume_mm3"] - report["expected_volume_mm3"]) <= VOLUME_TOL_MM3
+    assert report["errors"]
+    assert any("front" in error or "back" in error for error in report["errors"])
+
+
+def test_stl_vertex_outside_the_step_box_fails(tmp_path: Path):
+    from cadquery.scripts.generate_step import STL_LINEAR_TOLERANCE_MM
+    from validators.step.check_stl import check_stl_vertex_box
+
+    step_path = tmp_path / "housing_v1.step"
+    stl_path = tmp_path / "housing_v1.stl"
+    generate_step(HOUSING_V1, step_path, stl_path)
+
+    assert check_stl_vertex_box(step_path, stl_path, STL_LINEAR_TOLERANCE_MM) == []
+
+    stl_path.write_text(
+        "solid outside\n"
+        "facet normal 0 0 1\n"
+        " outer loop\n"
+        "  vertex 1000 0 0\n"
+        "  vertex 1001 0 0\n"
+        "  vertex 1000 1 0\n"
+        " endloop\n"
+        "endfacet\n"
+        "endsolid outside\n",
+        encoding="utf-8",
+    )
+    errors = check_stl_vertex_box(step_path, stl_path, STL_LINEAR_TOLERANCE_MM)
+    assert errors
+    assert any("outside" in error for error in errors)
+    assert not any("volume" in error for error in errors)
+
+
+def test_measurements_record_stl_chord_tolerances():
+    import json
+
+    measurements = json.loads((REPO_ROOT / "portfolio/measurements.json").read_text(encoding="utf-8"))
+    keys = list(measurements)
+    volume_at = keys.index("volume_tolerance_mm3")
+    assert keys[volume_at + 1] == "stl_linear_tolerance_mm"
+    assert keys[volume_at + 2] == "stl_angular_tolerance"
+    assert measurements["stl_linear_tolerance_mm"] == 0.05
+    assert measurements["stl_angular_tolerance"] == 0.2
+    walls = measurements["parts"]["housing_v1"]["wall_thickness_mm"]
+    assert walls["front_mm"] == pytest.approx(3.0)
+    assert walls["back_mm"] == pytest.approx(3.0)
 
 
 def test_front_cable_hole_uses_y_axis():
