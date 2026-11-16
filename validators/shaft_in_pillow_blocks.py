@@ -1,15 +1,19 @@
 """Geometry checks for the shaft carried by two pillow blocks.
 
-The numbers below are the published assembly. They are not read from the YAML.
-The generator may use the same source, and a change to the spec does not move
-these targets.
+The numbers below are the published assembly, plus the clearance and the plain
+shanks that make it mountable. They are not read from the YAML. The generator
+may use the same source, and a change to the spec does not move these targets.
 
 Pillow block: https://solidworksclub.com/exercises/intermediate/pillow-block/
 Stepped shaft: https://solidworksclub.com/exercises/basic/stepped-shaft/
 Assembly: https://solidworksclub.com/exercises/intermediate/shaft-in-pillow-blocks/
 
 The published shaft volume of 56487.93 mm³ includes a 1 mm chamfer on each end.
-Those chamfers are not cut, so the shaft check uses the plain cylinders.
+Those chamfers are cut, so the shaft check uses that volume. The published
+pillow block is a plain bore in an R20 boss, with no bearing seat. The bore
+here is 0.2 mm larger on the diameter than the journals. ISO 273 is not
+applied in this geometry check: the mounting holes stay the published diameter,
+and the bore is not a fastener clearance hole.
 """
 
 from __future__ import annotations
@@ -39,32 +43,42 @@ TOLERANCES = [
     f"volume ±{VOLUME_TOL_MM3:g} mm^3",
 ]
 
-PART_COUNT = 3
+FASTENER_COUNT = 4
+PART_COUNT = 3 + FASTENER_COUNT
 ENVELOPE_SORTED_MM = (55.0, 90.0, 140.0)
 SHAFT_AXIS_HEIGHT_MM = 35.0
 LATERAL_OFFSET_MM = 0.0
 SUPPORT_SPACING_MM = 40.0
 BLOCK_ALONG_SHAFT_MM = 40.0
 HOLE_ALIGNMENT_MM = 0.0
-BORE_DIAMETER_MM = 20.0
+# Published basic bore is Ø20. Opened 0.2 mm on the diameter: no bearing seat.
+BORE_DIAMETER_MM = 20.2
+DIAMETRAL_CLEARANCE_MM = 0.2
 BOSS_DIAMETER_MM = 40.0
 LAND_DIAMETER_MM = 30.0
 LAND_LENGTH_MM = 40.0
 LONG_JOURNAL_MM = (20.0, 60.0)
 SHORT_JOURNAL_MM = (20.0, 30.0)
+CHAMFER_MM = 1.0
 LONG_STICK_OUT_MM = 20.0
 SHORT_INSET_MM = 10.0
 MOUNT_HOLE_DIAMETER_MM = 9.0
 MOUNT_HOLE_OFFSET_MM = 35.0
+SHANK_DIAMETER_MM = 8.0
+SHANK_LENGTH_MM = 20.0
 # 90 x 40 base minus two Ø9 holes. This is the published bottom face.
 BASE_BOTTOM_AREA_MM2 = 90.0 * 40.0 - 2.0 * math.pi * (MOUNT_HOLE_DIAMETER_MM / 2.0) ** 2
-# Published check volume for one grey-cast-iron pillow block, 91039.56 mm³.
-SUPPORT_VOLUME_MM3 = 91039.56
+# Published line-fit block, 91039.56 mm³. The opened bore removes an annulus
+# that sits inside the boss for the full block thickness.
+_LINE_FIT_SUPPORT_VOLUME_MM3 = 91039.56
+SUPPORT_VOLUME_MM3 = _LINE_FIT_SUPPORT_VOLUME_MM3 - math.pi * (
+    (BORE_DIAMETER_MM / 2.0) ** 2 - (LONG_JOURNAL_MM[0] / 2.0) ** 2
+) * BLOCK_ALONG_SHAFT_MM
 SHAFT_VOLUME_MM3 = math.pi * (
     (LONG_JOURNAL_MM[0] / 2.0) ** 2 * LONG_JOURNAL_MM[1]
     + (LAND_DIAMETER_MM / 2.0) ** 2 * LAND_LENGTH_MM
     + (SHORT_JOURNAL_MM[0] / 2.0) ** 2 * SHORT_JOURNAL_MM[1]
-)
+) - 2.0 * math.pi * CHAMFER_MM**2 * (LONG_JOURNAL_MM[0] / 2.0 - CHAMFER_MM / 3.0)
 
 
 def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
@@ -117,8 +131,10 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         check_close(errors, f"sorted envelope side {index}", actual, expected, LINEAR_TOL_MM, "mm")
     measured.append("sorted envelope " + " x ".join(f"{value:.4f}" for value in size) + " mm")
 
-    shaft, supports = _classify(solids, errors)
-    if shaft is None or len(supports) != 2:
+    shaft, supports, fasteners = _classify(solids, errors)
+    if len(fasteners) != FASTENER_COUNT:
+        errors.append(f"expected {FASTENER_COUNT} plain shanks, found {len(fasteners)}")
+    if shaft is None or len(supports) != 2 or len(fasteners) != FASTENER_COUNT:
         _report(spec_path, checks, errors, measured)
         return errors
 
@@ -180,25 +196,41 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         check_close(errors, "land ends at the second inner face", land_span[1], ordered[2], LINEAR_TOL_MM, "mm")
 
     journals = [record for record in shaft_records if _diameter_is(record["radius"], LONG_JOURNAL_MM[0])]
-    long_journal = _span_of_length(journals, LONG_JOURNAL_MM[1])
-    short_journal = _span_of_length(journals, SHORT_JOURNAL_MM[1])
+    long_cylinder = LONG_JOURNAL_MM[1] - CHAMFER_MM
+    short_cylinder = SHORT_JOURNAL_MM[1] - CHAMFER_MM
+    long_journal = _span_of_length(journals, long_cylinder)
+    short_journal = _span_of_length(journals, short_cylinder)
     if long_journal is None or short_journal is None:
-        errors.append("shaft journals are not the published 60 mm and 30 mm lengths")
+        errors.append(
+            "shaft journals are not the published lengths with a 1 mm end chamfer "
+            f"({long_cylinder:.0f} mm and {short_cylinder:.0f} mm of cylinder)"
+        )
     else:
         shaft_lo, shaft_hi = _solid_span(shaft, axis_direction)
         long_at_low = long_journal[0] < short_journal[0]
         if long_at_low:
             stick = ordered[0] - shaft_lo
             inset = ordered[3] - shaft_hi
+            long_setback = long_journal[0] - shaft_lo
+            short_setback = shaft_hi - short_journal[1]
         else:
             stick = shaft_hi - ordered[3]
             inset = shaft_lo - ordered[0]
+            long_setback = shaft_hi - long_journal[1]
+            short_setback = short_journal[0] - shaft_lo
         check_close(errors, "long end stick-out", stick, LONG_STICK_OUT_MM, LINEAR_TOL_MM, "mm")
         check_close(errors, "short end inset", inset, SHORT_INSET_MM, LINEAR_TOL_MM, "mm")
+        check_close(errors, "long-end chamfer setback", long_setback, CHAMFER_MM, LINEAR_TOL_MM, "mm")
+        check_close(errors, "short-end chamfer setback", short_setback, CHAMFER_MM, LINEAR_TOL_MM, "mm")
         measured.append(f"long end sticks out {stick:.4f} mm, short end inset {inset:.4f} mm")
 
+    checks.append("end chamfers")
+    _check_end_chamfers(shaft, axis_direction, errors, measured, GeomType)
+
     checks.append("hole alignment")
+    checks.append("bore clearance")
     offsets = []
+    clearances = []
     for index, support in enumerate(supports, start=1):
         records = _cylinders(support, GeomType)
         bore = _one_radius(records, BORE_DIAMETER_MM, direction=axis_direction)
@@ -208,6 +240,16 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         offset = line_distance(axis_point, axis_direction, bore["position"], bore["direction"])
         offsets.append(offset)
         check_close(errors, f"support {index} bore alignment", offset, HOLE_ALIGNMENT_MM, LINEAR_TOL_MM, "mm")
+        clearance = bore["radius"] * 2.0 - LONG_JOURNAL_MM[0]
+        clearances.append(clearance)
+        check_close(
+            errors,
+            f"support {index} diametral clearance",
+            clearance,
+            DIAMETRAL_CLEARANCE_MM,
+            DIAMETER_TOL_MM,
+            "mm",
+        )
         boss = _one_radius(records, BOSS_DIAMETER_MM, direction=axis_direction)
         if boss is None:
             errors.append(f"support {index} has no Ø{BOSS_DIAMETER_MM:.0f} boss")
@@ -248,6 +290,12 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         measured.append(f"hole alignment worst offset {worst:.4f} mm")
     else:
         errors.append("no bores to align with the shaft")
+    if clearances:
+        measured.append(
+            "bore clearance "
+            + ", ".join(f"{value:.4f}" for value in clearances)
+            + " mm on the diameter"
+        )
 
     checks.append("shaft seated in both supports")
     for index, support in enumerate(supports, start=1):
@@ -255,7 +303,10 @@ def validate_shaft_support_step(spec_path: Path, step_path: Path) -> list[str]:
         overlap = _common_volume(shaft, support)
         check_close(errors, f"shaft-to-support {index} gap", gap, 0.0, LINEAR_TOL_MM, "mm")
         check_close(errors, f"shaft-to-support {index} overlap", overlap, 0.0, VOLUME_TOL_MM3, "mm^3")
-    measured.append("shaft touches both bores with no solid overlap")
+    measured.append("shoulders touch both supports; journals clear the bores; no solid overlap")
+
+    checks.append("fastener stack")
+    _check_fastener_stack(shaft, supports, fasteners, bottoms[0], axis_point, errors, measured, GeomType)
 
     checks.append("analytical volume")
     check_close(errors, "shaft volume", float(shaft.volume), SHAFT_VOLUME_MM3, VOLUME_TOL_MM3, "mm^3")
@@ -363,13 +414,25 @@ def validate_shaft_support_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     checks.append("hole alignment")
     holes = [circle for circle in circles if abs(circle[2] * 2.0 - MOUNT_HOLE_DIAMETER_MM) <= DIAMETER_TOL_MM]
     bores = [circle for circle in circles if abs(circle[2] * 2.0 - BORE_DIAMETER_MM) <= DIAMETER_TOL_MM]
+    shanks = [circle for circle in circles if abs(circle[2] * 2.0 - SHANK_DIAMETER_MM) <= DIAMETER_TOL_MM]
     if len(holes) != 4:
         errors.append(f"expected 4 mounting holes, found {len(holes)}")
     if len(bores) != 1:
         errors.append(f"expected 1 bore circle, found {len(bores)}")
-    other = [circle for circle in circles if circle not in holes and circle not in bores]
+    if len(shanks) != FASTENER_COUNT:
+        errors.append(f"expected {FASTENER_COUNT} shank circles, found {len(shanks)}")
+    other = [
+        circle
+        for circle in circles
+        if circle not in holes and circle not in bores and circle not in shanks
+    ]
     if other:
         errors.append(f"found {len(other)} unexpected circles")
+    for shank in shanks:
+        if not holes:
+            break
+        nearest = min(math.dist((shank[0], shank[1]), (hole[0], hole[1])) for hole in holes)
+        check_close(errors, "shank centred in a mounting hole", nearest, 0.0, LINEAR_TOL_MM, "mm")
     for base in bases:
         inside = [hole for hole in holes if _inside(base, hole[0], hole[1])]
         if len(inside) != 2:
@@ -451,7 +514,11 @@ def _classify(solids: list, errors: list[str]):
 
     shaft = None
     supports = []
+    fasteners = []
     for solid in solids:
+        if _plain_shank(solid, GeomType):
+            fasteners.append(solid)
+            continue
         radii = {round(record["radius"], 4) for record in _cylinders(solid, GeomType)}
         has_land = any(abs(radius * 2.0 - LAND_DIAMETER_MM) <= DIAMETER_TOL_MM for radius in radii)
         if has_land:
@@ -462,7 +529,169 @@ def _classify(solids: list, errors: list[str]):
             supports.append(solid)
     if shaft is None:
         errors.append("no solid carries the shaft land")
-    return shaft, supports
+    return shaft, supports, fasteners
+
+
+def _plain_shank(solid, geom_type) -> bool:
+    records = _cylinders(solid, geom_type)
+    if len(records) != 1:
+        return False
+    return _diameter_is(records[0]["radius"], SHANK_DIAMETER_MM)
+
+
+def _check_end_chamfers(shaft, axis_direction, errors, measured, geom_type) -> None:
+    cones = _cones(shaft, axis_direction, geom_type)
+    if len(cones) != 2:
+        errors.append(f"shaft has {len(cones)} conical faces, expected 2 end chamfers")
+        return
+    shaft_lo, shaft_hi = _solid_span(shaft, axis_direction)
+    at_low = False
+    at_high = False
+    small = LONG_JOURNAL_MM[0] / 2.0 - CHAMFER_MM
+    large = LONG_JOURNAL_MM[0] / 2.0
+    for index, cone in enumerate(cones, start=1):
+        span = cone["span"]
+        if span is None:
+            errors.append(f"end chamfer {index} has no measurable length")
+            continue
+        check_close(errors, f"end chamfer {index} length", span[1] - span[0], CHAMFER_MM, LINEAR_TOL_MM, "mm")
+        radii = sorted(cone["radii"])
+        if len(radii) < 2:
+            errors.append(f"end chamfer {index} is missing a circle")
+        else:
+            check_close(errors, f"end chamfer {index} small radius", radii[0], small, DIAMETER_TOL_MM, "mm")
+            check_close(errors, f"end chamfer {index} large radius", radii[-1], large, DIAMETER_TOL_MM, "mm")
+        if abs(span[0] - shaft_lo) <= LINEAR_TOL_MM:
+            at_low = True
+        if abs(span[1] - shaft_hi) <= LINEAR_TOL_MM:
+            at_high = True
+    if not at_low or not at_high:
+        errors.append("end chamfers are not on the two free ends of the shaft")
+    else:
+        measured.append(f"end chamfers {CHAMFER_MM:.4f} mm on both free ends")
+
+
+def _cones(solid, axis_direction, geom_type) -> list[dict]:
+    direction = unit(axis_direction)
+    records = []
+    for face in solid.faces().filter_by(geom_type.CONE):
+        radii = []
+        for edge in face.edges():
+            if edge.geom_type == geom_type.CIRCLE:
+                radii.append(float(edge.radius))
+        records.append({"span": _circle_span(face, direction, geom_type), "radii": radii})
+    return records
+
+
+def _check_fastener_stack(shaft, supports, fasteners, bottom, axis_point, errors, measured, geom_type) -> None:
+    """Plain shanks through the bases. Length is compared with one base, not a nut."""
+    up = _up_normal(axis_point, bottom)
+    grips = []
+    holes = []
+    for index, support in enumerate(supports, start=1):
+        thickness = _base_thickness(support, bottom, up, geom_type)
+        if thickness is None:
+            errors.append(f"support {index} base thickness could not be measured")
+            continue
+        grips.append(thickness)
+        for record in _cylinders(support, geom_type):
+            if not _diameter_is(record["radius"], MOUNT_HOLE_DIAMETER_MM):
+                continue
+            if _angle_deg(record["direction"], up) > ANGLE_TOL_DEG:
+                continue
+            holes.append(record)
+    if len(grips) != 2:
+        return
+    grip = grips[0]
+    check_close(errors, "second base thickness", grips[1], grip, LINEAR_TOL_MM, "mm")
+    if len(holes) != FASTENER_COUNT:
+        errors.append(f"expected {FASTENER_COUNT} mounting holes for the shanks, found {len(holes)}")
+    used: set[int] = set()
+    lengths = []
+    for index, fastener in enumerate(fasteners, start=1):
+        records = _cylinders(fastener, geom_type)
+        record = records[0]
+        length = None if record["span"] is None else record["span"][1] - record["span"][0]
+        if length is None:
+            errors.append(f"shank {index} length could not be measured")
+            continue
+        lengths.append(length)
+        check_close(errors, f"shank {index} length", length, SHANK_LENGTH_MM, LINEAR_TOL_MM, "mm")
+        check_close(errors, f"shank {index} diameter", record["radius"] * 2.0, SHANK_DIAMETER_MM, DIAMETER_TOL_MM, "mm")
+        if length + LINEAR_TOL_MM < grip:
+            errors.append(
+                f"shank {index} length {length:.4f} mm is shorter than the grip {grip:.4f} mm. "
+                "The grip is one pillow-block base. No washer and no nut are in this stack."
+            )
+        low, high = _solid_span(fastener, up)
+        bottom_station = dot(bottom["center"], up)
+        if low > bottom_station + LINEAR_TOL_MM or high + LINEAR_TOL_MM < bottom_station + grip:
+            errors.append(f"shank {index} does not pass through the base")
+        best = None
+        best_distance = None
+        for hole_index, hole in enumerate(holes):
+            if hole_index in used:
+                continue
+            distance = line_distance(record["position"], record["direction"], hole["position"], hole["direction"])
+            if best_distance is None or distance < best_distance:
+                best = hole_index
+                best_distance = distance
+        if best is None or best_distance is None or best_distance > LINEAR_TOL_MM:
+            errors.append(f"shank {index} is not centred in a mounting hole")
+        else:
+            used.add(best)
+            check_close(errors, f"shank {index} in its hole", best_distance, 0.0, LINEAR_TOL_MM, "mm")
+        for support_index, support in enumerate(supports, start=1):
+            overlap = _common_volume(fastener, support)
+            check_close(
+                errors,
+                f"shank {index} overlap with support {support_index}",
+                overlap,
+                0.0,
+                VOLUME_TOL_MM3,
+                "mm^3",
+            )
+        check_close(
+            errors,
+            f"shank {index} overlap with the shaft",
+            _common_volume(fastener, shaft),
+            0.0,
+            VOLUME_TOL_MM3,
+            "mm^3",
+        )
+    if lengths:
+        measured.append(
+            f"fastener stack: grip {grip:.4f} mm, shank length {lengths[0]:.4f} mm, "
+            f"required {grip:.4f} mm, no washer, no nut"
+        )
+    measured.append(
+        "ISO 273: not applied. The bore is not a clearance hole, "
+        "and this check measures the published mounting-hole diameter."
+    )
+
+
+def _up_normal(axis_point: Vec3, bottom: dict) -> Vec3:
+    normal = bottom["normal"]
+    if dot(sub(axis_point, bottom["center"]), normal) < 0.0:
+        normal = scale(normal, -1.0)
+    return unit(normal)
+
+
+def _base_thickness(solid, bottom: dict, up: Vec3, geom_type) -> float | None:
+    origin = bottom["center"]
+    heights = []
+    for face in solid.faces().filter_by(geom_type.PLANE):
+        normal = face.normal_at()
+        direction = (float(normal.X), float(normal.Y), float(normal.Z))
+        if _angle_deg(direction, up) > ANGLE_TOL_DEG:
+            continue
+        center = face.center()
+        height = dot(sub((float(center.X), float(center.Y), float(center.Z)), origin), up)
+        if height > LINEAR_TOL_MM:
+            heights.append(height)
+    if not heights:
+        return None
+    return min(heights)
 
 
 def _cylinders(solid, geom_type) -> list[dict]:

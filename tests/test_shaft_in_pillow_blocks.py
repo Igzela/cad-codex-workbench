@@ -1,5 +1,6 @@
 """The pillow-block shaft is checked against the published assembly, not the YAML."""
 
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -72,9 +73,54 @@ def test_step_matches_the_published_assembly(tmp_path: Path, capsys: pytest.Capt
     assert "shaft axis" in report
     assert "support spacing" in report
     assert "hole alignment" in report
+    assert "end chamfer" in report
+    assert "bore clearance" in report
+    assert "fastener stack" in report
+    assert "grip" in report
+    assert "ISO 273: not applied" in report
     assert "not a production release" in report
     assert "threads" in report
     assert "result: pass" in report
+
+
+def test_line_fit_short_shank_and_helix_are_rejected():
+    from cadquery.scripts.shaft_in_pillow_blocks import parse_shaft_in_pillow_blocks
+
+    loaded = yaml.safe_load(SPEC.read_text(encoding="utf-8"))
+    block = loaded["shaft_in_pillow_blocks"]
+    assert block["shaft"]["end_chamfer"] == 1.0
+    assert block["support"]["bore_diameter"] > block["shaft"]["segments"][0]["diameter"]
+    assert block["support"]["hole_clearance"]["nominal"] == "M8"
+    assert block["support"]["hole_clearance"]["series"] == "medium"
+    assert "bore_clearance" not in block["support"]
+    assert block["fasteners"]["length"] >= block["support"]["base_thickness"]
+    assert block["fasteners"]["shank_diameter"] < block["support"]["hole_diameter"]
+
+    line_fit = deepcopy(loaded)
+    line_fit["shaft_in_pillow_blocks"]["support"]["bore_diameter"] = 20.0
+    with pytest.raises(ValueError, match="line fit"):
+        parse_shaft_in_pillow_blocks(line_fit)
+
+    short = deepcopy(loaded)
+    short["shaft_in_pillow_blocks"]["fasteners"]["length"] = 10.0
+    with pytest.raises(ValueError, match="grip"):
+        parse_shaft_in_pillow_blocks(short)
+
+    helix = deepcopy(loaded)
+    helix["shaft_in_pillow_blocks"]["fasteners"]["helix"] = True
+    with pytest.raises(ValueError, match="helix"):
+        parse_shaft_in_pillow_blocks(helix)
+
+    marked = deepcopy(loaded)
+    marked["shaft_in_pillow_blocks"]["support"]["hole_diameter"] = 8.4
+    with pytest.raises(ValueError, match="ISO 273"):
+        parse_shaft_in_pillow_blocks(marked)
+
+    unmarked = deepcopy(marked)
+    del unmarked["shaft_in_pillow_blocks"]["support"]["hole_clearance"]
+    parsed = parse_shaft_in_pillow_blocks(unmarked)
+    assert parsed["support"]["hole_diameter"] == 8.4
+    assert parsed["support"]["hole_clearance"] is None
 
 
 def test_dxf_matches_the_published_assembly(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

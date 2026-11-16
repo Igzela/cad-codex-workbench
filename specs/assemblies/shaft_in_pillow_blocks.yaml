@@ -4,23 +4,28 @@
 #
 # Function: two pillow blocks carry a stepped shaft. Each inner face sits
 # against a shoulder, so the bores hold the shaft and the shoulders locate it.
+# The published 1 mm chamfer is cut on each shaft end. The published pillow
+# block has a plain bore and no bearing seat, so the bore is opened 0.2 mm
+# on the diameter over the journals. Four plain shanks pass through the
+# mounting holes. The stack is the base. No washer, no nut, and no thread.
 #
 # https://solidworksclub.com/exercises/intermediate/shaft-in-pillow-blocks/
 # https://solidworksclub.com/exercises/intermediate/pillow-block/
 # https://solidworksclub.com/exercises/basic/stepped-shaft/
 #
-# The published shaft has a 1 mm chamfer on each end. Those chamfers are not cut.
 # Assembly frame: long end of the shaft at X = 0, axis along +X, Y across the
-# bases, Z up from the bottoms of the bases.
+# bases, Z up from the bottoms of the bases. Each shank starts on the base
+# bottom and stands past the base top.
 
 part:
   name: shaft_in_pillow_blocks
-  description: Stepped shaft carried by two pillow blocks. Inner faces locate the shoulders.
+  description: Stepped shaft in two pillow blocks, with end chamfers and mounting shanks.
   unit: mm
   family: shaft_in_pillow_blocks
 
 shaft_in_pillow_blocks:
   shaft:
+    end_chamfer: 1.0
     segments:
       - diameter: 20.0
         length: 60.0
@@ -35,9 +40,15 @@ shaft_in_pillow_blocks:
     web_width: 40.0
     bore_axis_height: 35.0
     boss_radius: 20.0
-    bore_diameter: 20.0
+    bore_diameter: 20.2
     hole_diameter: 9.0
     hole_offset: 35.0
+    hole_clearance:
+      nominal: "M8"
+      series: medium
   placements:
     - center_from_long_end: 40.0
     - center_from_long_end: 120.0
+  fasteners:
+    shank_diameter: 8.0
+    length: 20.0
