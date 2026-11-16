@@ -14,4 +14,14 @@ Every spec under `specs/` has a requirement file that compiles to it, including 
 
 A pass prints the checks that ran, the tolerance, and the spec path. It is a geometry check, not a shop release.
 
-A failure writes `outputs/<spec>-repair.md`. The note comes from the loop. It names the spec and the failed check. The next edit is the spec or the generator. The command does not edit the CAD.
+A failure writes `outputs/<spec>-repair.md`. The note comes from the loop. It names the spec and the failed check. The next edit is the spec or the generator. The loop command does not edit the CAD.
+
+Start the next edit from that note:
+
+```bash
+python scripts/next_edit.py outputs/<spec>-repair.md
+```
+
+The command prints the spec path, the failed checks, and the allowed next edit. The allowed next edit is the spec or the generator. It refuses to run when the note is missing or does not name a spec. It does not edit the CAD or the spec.
+
+After someone changes the spec or the generator, running `python scripts/run_requirement.py` or `python scripts/run_loop.py` again is how the failure is cleared.

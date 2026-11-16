@@ -14,7 +14,7 @@ Every spec under `specs/` has a requirement file under `requirements/` that comp
 
 `python scripts/run_loop.py <spec>` is still the loop. The argument is the spec path. The loader rejects an unknown family before the kernel. The command runs the matching generator, then the matching validator.
 
-A pass prints the checks, the tolerance, and the spec path. It is a geometry check, not a shop release. A failure writes `outputs/<spec>-repair.md` and does not edit the CAD. The note names the spec and the failed check. The next edit is the spec or the generator.
+A pass prints the checks, the tolerance, and the spec path. It is a geometry check, not a shop release. A failure writes `outputs/<spec>-repair.md` and does not edit the CAD. The note names the spec and the failed check. The next edit is the spec or the generator. `python scripts/next_edit.py outputs/<spec>-repair.md` reads that note and prints the spec path, the failed checks, and the allowed next edit.
 
 ## DXF Generation Workflow
 
@@ -44,7 +44,15 @@ A pass prints the checks, the tolerance, and the spec path. It is a geometry che
 
 ## Repair Loop Workflow
 
-Run `python scripts/run_requirement.py <requirement>` again after the requirement changes, or `python scripts/run_loop.py <spec>` after the spec or the generator changes. The repair note under `outputs/` names the failed check. The command does not edit the CAD.
+A failed run writes `outputs/<spec>-repair.md`. Start the next edit from that note:
+
+```bash
+python scripts/next_edit.py outputs/<spec>-repair.md
+```
+
+The command prints the spec path, the failed checks, and the allowed next edit. The allowed next edit is the spec or the generator. It refuses to run when the note is missing or does not name a spec. It does not edit the CAD or the spec.
+
+After someone changes the spec or the generator, running `python scripts/run_requirement.py <requirement>` or `python scripts/run_loop.py <spec>` again is how the failure is cleared.
 
 ## MCP Workflow
 

@@ -30,6 +30,6 @@ Codex should use validator failures to make targeted changes. The loop is:
 
 1. Run generator.
 2. Run validator.
-3. Read failures.
-4. Fix the spec or generator.
-5. Repeat until validation passes or a higher-level design issue is found.
+3. Read the repair note with `python scripts/next_edit.py outputs/<spec>-repair.md`.
+4. Fix the spec or generator. The command does not edit either one.
+5. Run `python scripts/run_requirement.py` or `python scripts/run_loop.py` again. That run clears the failure.
