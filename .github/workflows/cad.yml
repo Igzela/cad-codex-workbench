@@ -27,6 +27,9 @@ jobs:
       - name: Generate DXF, STEP, STL, and PNG
         run: python scripts/generate_all.py
 
+      - name: Compile the example requirement, then generate and validate
+        run: python scripts/run_requirement.py requirements/examples/housing_v1.yaml
+
       - name: Run pytest
         run: python -m pytest -q
 

@@ -151,7 +151,7 @@ The analytical volume treats the part as a filleted rectangular shell, minus cyl
 
 `pytest` generates a fresh STEP in a temp directory and checks it, and it also checks the committed `portfolio/` STEP so the gallery cannot drift away from the spec. The enclosure DXF tests check millimetre units, one closed bulge polyline each for the outline and the wall, the wall inset, the PCB rectangle, and hole and standoff centres and diameters at ±0.05 mm. A hole moved by 1 mm, or corner arcs drawn as separate `ARC` entities, fails that check.
 
-GitHub Actions (`.github/workflows/cad.yml`) installs the apt libraries and `requirements.txt`, runs `python scripts/generate_all.py`, runs pytest, and uploads the STEP, DXF, and PNG files.
+GitHub Actions (`.github/workflows/cad.yml`) installs the apt libraries and `requirements.txt`, runs `python scripts/generate_all.py`, runs `python scripts/run_requirement.py requirements/examples/housing_v1.yaml`, runs pytest, and uploads the STEP, DXF, and PNG files. A pass printed by that requirement command is a geometry check, not a shop release. The job fails if the command exits non-zero.
 
 ## MCP
 
