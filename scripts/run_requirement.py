@@ -190,10 +190,10 @@ def compile_requirement(requirement_path: str | Path, output_dir: Path | None = 
     destination = _output_dir(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     spec_path = destination / f"{name}.yaml"
-    rendered = _dump(spec)
-    # Recompiling unchanged input must not make a failed spec look edited.
-    if not spec_path.exists() or spec_path.read_text(encoding="utf-8") != rendered:
-        spec_path.write_text(rendered, encoding="utf-8")
+    rendered = _dump(spec).encode("utf-8")
+    # An unchanged compile must not count as an edit after a failed run.
+    if not spec_path.exists() or spec_path.read_bytes() != rendered:
+        spec_path.write_bytes(rendered)
     return spec_path
 
 
