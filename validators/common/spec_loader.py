@@ -16,6 +16,7 @@ SUPPORTED_FAMILIES = (
     "inside_corner_bracket",
     "assembly",
     "shaft_in_pillow_blocks",
+    "kerosene_cooler",
 )
 
 

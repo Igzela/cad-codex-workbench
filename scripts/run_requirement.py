@@ -178,6 +178,12 @@ FAMILY_FIELDS: dict[str, dict[str, Any]] = {
     ),
 }
 
+from cadquery.scripts.kerosene_cooler import MECHANICAL_FIELDS, PROCESS_FIELDS
+FAMILY_FIELDS["kerosene_cooler"] = _fields({
+    "mechanical": _fields({key: _LEAF for key in MECHANICAL_FIELDS}),
+    "process": _fields({key: _LEAF for key in PROCESS_FIELDS}),
+})
+
 
 def compile_requirement(requirement_path: str | Path, output_dir: Path | None = None) -> Path:
     """Write the spec YAML for one requirement. No generator is imported."""

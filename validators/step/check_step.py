@@ -31,6 +31,9 @@ VOLUME_TOL_MM3 = 0.5
 def validate_step(spec_path: Path = SPEC_PATH, step_path: Path = STEP_PATH) -> list[str]:
     spec = load_spec(spec_path)
     family = part_family(spec)
+    if family == "kerosene_cooler":
+        from validators.kerosene_cooler import validate_cooler_step
+        return validate_cooler_step(spec_path, step_path)
     if family == "circular_plate":
         from validators.circular_plate import validate_circular_plate_step
 

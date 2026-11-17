@@ -1,0 +1,29 @@
+name: SolidWorks 2024 real integration (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      config_path:
+        description: Existing JSON template configuration path on the Windows runner
+        required: true
+        type: string
+jobs:
+  solidworks:
+    runs-on: [self-hosted, Windows, solidworks-2024]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real desktop SW 2024 acceptance, two parameter sets
+        shell: powershell
+        env:
+          SW_CONFIG: ${{ inputs.config_path }}
+        run: |
+          py -3.12 -m venv .venv
+          if ($LASTEXITCODE) { throw "Python setup failed" }
+          .venv/Scripts/python.exe -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { throw "Dependencies failed" }
+          ./solidworks/accept.ps1 -Config $env:SW_CONFIG
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solidworks-2024-acceptance
+          path: outputs/sw-accept-*/

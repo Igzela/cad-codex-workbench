@@ -25,6 +25,7 @@ EXPECTED_OUTPUTS = {
     BRACKET: (True, True),
     FLANGE: (False, True),
     PILLOW: (True, True),
+    REPO_ROOT / "specs/assemblies/kerosene_cooler_small.yaml": (True, True),
 }
 
 

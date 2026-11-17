@@ -1,0 +1,41 @@
+family: kerosene_cooler
+name: kerosene_cooler
+unit: mm
+description: Two-pass kerosene cooler; geometry demonstrator, engineering review pending
+construction:
+  mechanical:
+    shell_id: 850
+    shell_wall: 12
+    tube_od: 25
+    tube_wall: 2
+    tube_length: 9000
+    tube_count: 220
+    tube_pitch: 38
+    tube_passes: 2
+    tube_sheet_thickness: 40
+    hole_clearance: 0.5
+    baffle_count: 12
+    baffle_thickness: 8
+    baffle_clearance: 2
+    channel_length: 200
+    cover_thickness: 24
+    divider_thickness: 10
+    flange_od: 970
+    flange_thickness: 25
+    nozzle_od: 100
+    nozzle_wall: 6
+    nozzle_length: 120
+    support_height: 120
+    support_width: 100
+  process:
+    kerosene_kg_s: 6.9444
+    kerosene_in_c: 140
+    kerosene_out_c: 40
+    water_kg_s: 36.23
+    water_in_c: 30
+    water_out_c: 40
+    water_cp_kj_kg_k: 4.18
+    nominal_area_m2: 155
+    shell_pressure_mpa: 0.2
+    tube_pressure_mpa: 0.3
+    annual_tonnes: 198000

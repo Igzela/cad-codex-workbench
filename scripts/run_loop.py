@@ -30,6 +30,7 @@ _GENERATOR_DIRS: tuple[Path, ...] | None = None
 _DXF_FAMILIES = frozenset(
     {
         "enclosure",
+        "kerosene_cooler",
         "circular_plate",
         "rectangular_plate",
         "inside_corner_bracket",
@@ -39,6 +40,7 @@ _DXF_FAMILIES = frozenset(
 _STEP_FAMILIES = frozenset(
     {
         "enclosure",
+        "kerosene_cooler",
         "circular_plate",
         "rectangular_plate",
         "coaxial_shaft",

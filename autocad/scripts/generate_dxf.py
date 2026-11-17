@@ -44,6 +44,9 @@ def add_rounded_rectangle(modelspace, width: float, height: float, radius: float
 def generate_dxf(spec_path: Path = SPEC_PATH, output_path: Path = OUTPUT_PATH) -> Path:
     spec = load_spec(spec_path)
     family = part_family(spec)
+    if family == "kerosene_cooler":
+        from autocad.scripts.cooler_drawing import write_cooler_dxf
+        return write_cooler_dxf(spec, output_path)
     if family == "circular_plate":
         return write_circular_plate_dxf(spec, output_path)
     if family == "rectangular_plate":
