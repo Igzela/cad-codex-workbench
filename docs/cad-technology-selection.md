@@ -1,5 +1,8 @@
 # CAD 技术选型记录（2026-11-17）
 
+v2 延续相同选型，直接复用 build123d/OCCT 的 `project_to_viewport`、实体平面相交与现有 DXF/PDF 工具，
+不新增 CAD 内核。图纸由实际 B-rep 生成并按截面积、尺寸与实例数据复核，见 [v2 完善记录](cooler-v2-workflow.md)。
+
 继续使用 `requirement → spec → build123d/ezdxf → 重解析校验 → SW 原生文件/图纸`。
 复用原有字段读取、规格编译、生成分派、几何工具、修复说明和重跑门控；不更换 CAD 内核。
 新增唯一轻量运行依赖 pypdf 6.1.3，用于真正解析页数、纸张和内容。
@@ -13,7 +16,7 @@ PDF 绘制使用 VTK 已带入的 matplotlib 与 ezdxf drawing；没有新增 CA
 | [build123d exporters3d.py](https://github.com/gumyr/build123d/blob/811152240553fd5ca4c015bb94c3aef50602fc6c/src/build123d/exporters3d.py) 及安装的 0.13.0 源码 | Apache-2.0；Python/OCP；default HEAD 2026-11-14；现有 pin 0.13.0 | 保留内核/导出。实测 STEP 引用同一拓扑的名称可能被最后实例覆盖，独立 deepcopy 保留唯一产品名；管几何只设计一次，实例复用。以几何量而非 STEP 二进制稳定性判定回归 |
 | [build123d-mcp server.py](https://github.com/pzfreo/build123d-mcp/blob/ffa873d7e763a34eed2b49a8c2fbc908b622a71d/src/build123d_mcp/server.py) 和 pyproject | Apache-2.0；当前源码 MCP 2、build123d >=0.10,<0.14、VTK，更多 worker/transport 依赖；default HEAD 2026-11-16 | 保留仓库原有可选入口，不把 MCP 当建模或校验替代品；本次没有重跑历史 MCP 服务验收，也不引入新 server |
 | [CadQuery 导出实现](https://github.com/CadQuery/cadquery/blob/aa9f0d7fd835850dfeffe896290f857b80d64b35/cadquery/occ_impl/exporters/__init__.py) 和 LICENSE | LICENSE 实文为 Apache-2.0（GitHub metadata 标成 Other，不能只看元数据）；Python/OCP；HEAD 2026-11-16 | 不换内核，不再建第二套参数系统；现有目录叫 cadquery，实际已有工作内核是 build123d |
-| [FreeCAD TechDraw DrawViewSection.cpp](https://github.com/FreeCAD/FreeCAD/blob/9fc061fd4cc30ad9ce593a0e3670c8f3700558ca/src/Mod/TechDraw/App/DrawViewSection.cpp) 和根 LICENSE | LGPL-2.1；源码确有 sectionExec、投影/裁切逻辑，需 FreeCAD 文档对象和运行时；HEAD 2026-11-16 | 不新增 FreeCAD/Qt 运行时。本次 Linux 用 DXF/PDF 参数示意图；SW 负责原生关联剖视入口。没有运行 TechDraw，未声称其原生文件可直接变成 SLDDRW |
+| [FreeCAD TechDraw DrawViewSection.cpp](https://github.com/FreeCAD/FreeCAD/blob/9fc061fd4cc30ad9ce593a0e3670c8f3700558ca/src/Mod/TechDraw/App/DrawViewSection.cpp) 和根 LICENSE | LGPL-2.1；源码确有 sectionExec、投影/裁切逻辑，需 FreeCAD 文档对象和运行时；HEAD 2026-11-16 | 不新增 FreeCAD/Qt 运行时。Linux 继续用现有内核生成 DXF/PDF，v2 已补实体投影/剖切；SW 负责原生关联剖视入口。没有运行 TechDraw，未声称其原生文件可直接变成 SLDDRW |
 
 上述维护观察只是实际读取 default HEAD/仓库元数据的日期，不能等同于发布稳定性或 SW2024 兼容测试。
 原始许可证已阅读；未把第三方示例直接 vendor 进本仓库。

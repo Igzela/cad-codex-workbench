@@ -199,6 +199,13 @@ The gallery views further up are drawn by `cadquery/scripts/render_png.py` with 
 
 ## Kerosene cooler and SolidWorks 2024
 
+Current continuation: [v2 workflow and drawing improvements](docs/cooler-v2-workflow.md).
+The cooler now uses B-rep projections/sections, a shared flange bolt pattern,
+measured dimensions, a model-counted BOM and hole-coordinate CSV. Run receipts
+bind artifacts to the spec and source code, and failed edits preserve previous CAD.
+See [v2 acceptance](docs/cooler-v2-acceptance.md) for the current artifacts;
+the earlier portfolio remains a v1 snapshot.
+
 The independent `kerosene_cooler` family adds a 12-tube smoke model and a
 220-tube, 9 m, two-pass geometry example. Both use the existing requirement,
 spec, generator, validator and repair gate. Existing families are preserved.

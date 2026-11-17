@@ -1,0 +1,515 @@
+COMMAND: python scripts/run_requirement.py requirements/assemblies/dn50_pn16_flange_closure.yaml
+compiled spec: outputs/acceptance_v2/dn50_pn16_flange_closure.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/dn50_pn16_flange_closure.yaml
+tolerance: linear ±0.05 mm, angle ±0.05 deg, overlap volume band 0.5 mm^3, box swell 0.01 mm
+checks run:
+  - one grounded instance
+  - fastener stack
+  - marked clearance holes
+  - instance count
+  - pose of each instance in the assembly frame
+  - coincident axes
+  - face gap
+  - overlap volume where boxes meet
+  - required gap where boxes meet
+measured:
+  - grounded datum blank_flange
+  - fastener stack: not expressed. A hex bolt is not a placeable family. This assembly declares no plain-cylinder fastener, so grip was not compared with a bolt length.
+  - ISO 273: not applied. No hole is marked as a clearance hole, so diameters were left as written.
+  - instance count 3 solids, spec 3
+  - blank_flange pose error 0.0000 mm, center (0.0000, 0.0000, 9.0000) mm
+  - full_face_gasket pose error 0.0000 mm, center (0.0000, 0.0000, 19.0000) mm
+  - plate_flange pose error 0.0000 mm, center (0.0000, 0.0000, 29.5000) mm
+  - coincident axes blank_flange.axis and full_face_gasket.axis: distance 0.0000 mm, angle 0.0000 deg
+  - coincident axes full_face_gasket.axis and plate_flange.axis: distance 0.0000 mm, angle 0.0000 deg
+  - face gap blank_flange.positive_face to full_face_gasket.negative_face: 0.0000 mm, stated 0.0000 mm
+  - face gap full_face_gasket.positive_face to plate_flange.negative_face: 0.0000 mm, stated 0.0000 mm
+  - blank_flange and full_face_gasket: contact, overlap boolean was not run
+  - blank_flange and plate_flange: boxes do not meet, overlap was not measured
+  - full_face_gasket and plate_flange: contact, overlap boolean was not run
+  - required gap: none declared
+not run: constraint solver, remaining degrees of freedom, motion, thread helix, preload, tolerance stack-up, threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/dn50_pn16_flange_closure.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, volume ±0.5 mm^3 per solid
+checks run:
+  - three valid solids
+  - sorted envelope
+  - stack height
+  - gasket between the flanges and faces touching
+  - four bolt holes on the published circle in each solid
+  - bolt holes aligned through the stack
+  - adjacent bolt holes a right angle apart
+  - gasket bore and plate bore
+  - blank flange has no centre bore
+  - analytical volume of each solid
+measured:
+  - solid count 3
+  - sorted envelope 39.0000 x 165.0000 x 165.0000 mm
+  - stack height 39.0000 mm
+  - face gap 0 0.0000 mm
+  - face gap 1 0.0000 mm
+  - blank z 0.0000 to 18.0000 mm, thickness 18.0000 mm
+  - gasket z 18.0000 to 20.0000 mm, thickness 2.0000 mm
+  - plate z 20.0000 to 39.0000 mm, thickness 19.0000 mm
+  - blank bolt holes 4
+  - gasket bolt holes 4
+  - plate bolt holes 4
+  - worst bolt-hole alignment 0.0000 mm
+  - blank adjacent bolt angles 90.0000, 90.0000, 90.0000, 90.0000 deg
+  - gasket bore diameter 61.0000 mm
+  - plate bore diameter 61.5000 mm
+  - bore axis offset 0.0000 mm
+  - blank axial bores 0
+  - blank flange volume 366562.6016 mm^3, oracle 366562.6016 mm^3
+  - gasket volume 34884.2448 mm^3, oracle 34884.2448 mm^3
+  - plate flange volume 330486.3187 mm^3, oracle 330486.3187 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/assemblies/kerosene_cooler.yaml
+compiled spec: outputs/acceptance_v2/kerosene_cooler.yaml
+cooler STEP: 250 instances; 0 errors; tolerance 0.02 mm / overlap 0.5 mm3
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/assemblies/kerosene_cooler_small.yaml
+compiled spec: outputs/acceptance_v2/kerosene_cooler_small.yaml
+cooler STEP: 33 instances; 0 errors; tolerance 0.02 mm / overlap 0.5 mm3
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/assemblies/shaft_in_pillow_blocks.yaml
+compiled spec: outputs/acceptance_v2/shaft_in_pillow_blocks.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/shaft_in_pillow_blocks.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2, volume ±0.5 mm^3
+checks run:
+  - DXF file exists
+  - millimetre drawing without enclosure layers
+  - two bases, the shaft, and one end view
+  - machine base
+  - hole alignment
+  - bench holes
+  - pulley on the long end
+measured:
+  - plan support spacing 40.0000 mm
+  - plan base plate covers both pillow blocks
+  - mounting holes share two stations across both supports
+  - bench holes: 4 clearance circles outside the pillow-block footprints, ISO 273 M8 medium 9.0000 mm
+  - end-view bore 35.0000 mm above the base
+  - side view stick-out 20.0000 mm, inset 10.0000 mm
+  - side base plate holds both pillow blocks
+  - plan pulley sits 19.0000 mm on the protruding end
+  - end-view pulley circles are on the shaft axis
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/shaft_in_pillow_blocks.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - part count
+  - sorted envelope
+  - shaft axis
+  - support spacing
+  - end chamfers
+  - hole alignment
+  - bore clearance
+  - shaft seated in both supports
+  - base holds both blocks
+  - fastener stack
+  - bench mounting
+  - pulley on the long end
+  - analytical volume
+measured:
+  - part count 21
+  - sorted envelope of the blocks and shaft 55.0000 x 90.0000 x 140.0000 mm
+  - shaft axis height 35.0000 mm, lateral offset 0.0000 mm
+  - support spacing 40.0000 mm
+  - long end sticks out 20.0000 mm, short end inset 10.0000 mm
+  - end chamfers 1.0000 mm on both free ends
+  - hole alignment worst offset 0.0000 mm
+  - bore clearance 0.2000, 0.2000 mm on the diameter
+  - shoulders touch both supports; journals clear the bores; no solid overlap
+  - machine base thickness 10.0000 mm, both blocks sit on one plate
+  - fastener stack: grip 22.0000 mm, plate 10.0000 mm, block 12.0000 mm, nut 8.0000 mm, shank length 30.0000 mm, required 30.0000 mm, no washer, no thread
+  - ISO 273: not applied. The bore is not a clearance hole, and this check measures the published mounting-hole diameter.
+  - bench mounting: 4 clearance holes outside the pillow-block footprints, ISO 273 M8 medium 9.0000 mm, measured 9.0000 mm, shank 22.0000 mm, plate 10.0000 mm plus nut 8.0000 mm
+  - pulley coaxial distance 0.0000 mm, angle 0.0000 deg, bore 20.0000 mm versus shaft 20.0000 mm, nearest block 1.0000 mm, overlap with the blocks 0.0000 mm^3
+  - shaft volume 56487.9303 mm^3
+  - support 1 volume 90786.9725 mm^3
+  - support 2 volume 90786.9725 mm^3
+  - machine base volume 102910.6199 mm^3
+  - nut volume 1165.1539 mm^3
+  - pulley volume 10995.5743 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-01.yaml
+compiled spec: outputs/acceptance_v2/bc-01.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-01.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2
+checks run:
+  - DXF file exists
+  - millimetre units
+  - no WALL, PCB, or STANDOFFS
+  - outside circle on OUTLINE
+  - holes on HOLES
+  - bore present
+  - hole count and diameters
+  - radius from the axis
+  - analytical area
+measured:
+  - outside diameter 20.0000 mm
+  - bore diameter 10.5000 mm
+  - net area 227.5691 mm^2
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-01.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - outside diameter
+  - thickness
+  - bore present
+  - hole count and diameters
+  - radius from the axis
+  - analytical area
+  - analytical volume
+measured:
+  - sorted bounding box 2.0000 x 20.0000 x 20.0000 mm
+  - outside diameter 20.0000 mm
+  - thickness 2.0000 mm
+  - bore diameter 10.5000 mm
+  - net area 227.5691 mm^2
+  - volume 455.1382 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-02.yaml
+compiled spec: outputs/acceptance_v2/bc-02.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-02.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - no conical face
+  - segment diameters and lengths
+  - no cross hole
+  - analytical volume
+measured:
+  - sorted bounding box 6.0000 x 6.0000 x 30.0000 mm
+  - segments Ø6.0000 x 30.0000 mm from the free end
+  - volume 848.2300 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-03.yaml
+compiled spec: outputs/acceptance_v2/bc-03.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-03.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, area ±1 mm^2
+checks run:
+  - DXF file exists
+  - millimetre units
+  - no WALL, PCB, or STANDOFFS
+  - one closed LWPOLYLINE with bulges on OUTLINE
+  - bounding box
+  - corner radius
+  - hole centres and diameters
+  - net area
+measured:
+  - bounding box 85.0000 x 56.0000 mm
+  - corner radius 3.0000, 3.0000, 3.0000, 3.0000 mm
+  - holes 4
+  - net area 4729.3721 mm^2
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-04.yaml
+compiled spec: outputs/acceptance_v2/bc-04.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-04.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm
+checks run:
+  - DXF file exists
+  - millimetre units
+  - no WALL, PCB, or STANDOFFS
+  - one closed leg outline
+  - bounding box
+  - two hole diameters
+  - pitch and end distance
+  - side offset
+measured:
+  - leg outline 50.8000 x 22.2250 mm
+  - hole stations 12.7000, 38.1000 mm
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-04.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - thickness
+  - four hole diameters
+  - pitch and end distance
+  - side offset
+  - analytical volume
+measured:
+  - sorted bounding box 22.2250 x 50.8000 x 50.8000 mm
+  - thickness 4.7752 mm and 4.7752 mm
+  - hole stations 12.7000, 38.1000 mm
+  - volume 9511.6763 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-05.yaml
+compiled spec: outputs/acceptance_v2/bc-05.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-05.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - no conical face
+  - segment diameters and lengths
+  - cross-hole axis
+  - analytical volume
+measured:
+  - sorted bounding box 18.0000 x 18.0000 x 44.0000 mm
+  - segments Ø10.0000 x 40.0000, Ø18.0000 x 4.0000 mm from the free end
+  - cross hole Ø3.2000 mm at 4.5000 mm from the free end
+  - volume 4080.0890 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-06.yaml
+compiled spec: outputs/acceptance_v2/bc-06.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-06.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2
+checks run:
+  - DXF file exists
+  - millimetre units
+  - no WALL, PCB, or STANDOFFS
+  - outside circle on OUTLINE
+  - holes on HOLES
+  - no centre bore
+  - hole count and diameters
+  - radius from the axis
+  - adjacent-hole angle
+  - analytical area
+measured:
+  - outside diameter 165.0000 mm
+  - net area 20364.5890 mm^2
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-06.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - outside diameter
+  - thickness
+  - no centre bore
+  - hole count and diameters
+  - radius from the axis
+  - adjacent-hole angle
+  - analytical area
+  - analytical volume
+measured:
+  - sorted bounding box 18.0000 x 165.0000 x 165.0000 mm
+  - outside diameter 165.0000 mm
+  - thickness 18.0000 mm
+  - hole diameters 18.0000, 18.0000, 18.0000, 18.0000 mm
+  - radius from axis 62.5000, 62.5000, 62.5000, 62.5000 mm
+  - adjacent-hole angles 90.0000, 90.0000, 90.0000, 90.0000 deg
+  - net area 20364.5890 mm^2
+  - volume 366562.6016 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-07.yaml
+compiled spec: outputs/acceptance_v2/bc-07.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-07.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2
+checks run:
+  - DXF file exists
+  - millimetre units
+  - no WALL, PCB, or STANDOFFS
+  - outside circle on OUTLINE
+  - holes on HOLES
+  - bore present
+  - hole count and diameters
+  - radius from the axis
+  - adjacent-hole angle
+  - analytical area
+measured:
+  - outside diameter 165.0000 mm
+  - bore diameter 61.5000 mm
+  - net area 17394.0168 mm^2
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-07.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, angle ±0.05 deg, area ±0.5 mm^2, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - outside diameter
+  - thickness
+  - bore present
+  - hole count and diameters
+  - radius from the axis
+  - adjacent-hole angle
+  - analytical area
+  - analytical volume
+measured:
+  - sorted bounding box 19.0000 x 165.0000 x 165.0000 mm
+  - outside diameter 165.0000 mm
+  - thickness 19.0000 mm
+  - bore diameter 61.5000 mm
+  - hole diameters 18.0000, 18.0000, 18.0000, 18.0000 mm
+  - radius from axis 62.5000, 62.5000, 62.5000, 62.5000 mm
+  - adjacent-hole angles 90.0000, 90.0000, 90.0000, 90.0000 deg
+  - net area 17394.0168 mm^2
+  - volume 330486.3187 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/benchmark/bc-08.yaml
+compiled spec: outputs/acceptance_v2/bc-08.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/bc-08.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - sorted bounding box
+  - no conical face
+  - segment diameters and lengths
+  - no cross hole
+  - analytical volume
+measured:
+  - sorted bounding box 16.0000 x 16.0000 x 40.2500 mm
+  - segments Ø8.0000 x 13.2500, Ø10.0000 x 20.0000, Ø16.0000 x 7.0000 mm from the free end
+  - volume 3644.2475 mm^3
+not run: threads, product-limit bands, kerf, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/examples/housing_v1.yaml
+compiled spec: outputs/acceptance_v2/housing_v1.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/housing_v1.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm
+checks run:
+  - DXF file exists
+  - DXF parses
+  - millimetre units
+  - layers OUTLINE, WALL, HOLES, PCB, STANDOFFS
+  - closed OUTLINE and WALL polylines with bulges
+  - outline and wall corner radii
+  - wall inset
+  - PCB origin and size
+  - HOLES centres and diameters
+  - STANDOFFS centres and diameters
+  - no repeated (layer, center, diameter)
+  - no separate ARC entities
+measured:
+  - outline 120.0000 x 80.0000 mm from (0.0000, 0.0000)
+  - outline corner radius 6.0000, 6.0000, 6.0000, 6.0000 mm
+  - wall 114.0000 x 74.0000 mm from (3.0000, 3.0000)
+  - wall corner radius 3.0000, 3.0000, 3.0000, 3.0000 mm
+  - PCB 96.0000 x 56.0000 mm at (12.0000, 12.0000)
+  - HOLES 6
+  - STANDOFFS 4
+not run: threads, product-limit bands, kerf, self-intersection, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/housing_v1.yaml
+tolerance: linear ±0.02 mm, diameter ±0.02 mm, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - bounding box at the origin
+  - analytical volume
+  - cable-hole cylinders
+  - standoff bosses and pilots
+  - outer and inner corner fillets
+  - left, right, and floor thickness
+  - front and back faces
+measured:
+  - volume 65065.2821 mm^3
+  - bounding box 120.0000 x 80.0000 x 35.0000 mm
+  - left wall 3.0000 mm
+  - right wall 3.0000 mm
+  - front wall 3.0000 mm
+  - back wall 3.0000 mm
+  - floor wall 3.0000 mm
+not run: threads, product-limit bands, kerf, self-intersection, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
+COMMAND: python scripts/run_requirement.py requirements/examples/housing_v2.yaml
+compiled spec: outputs/acceptance_v2/housing_v2.yaml
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/housing_v2.yaml
+tolerance: linear ±0.05 mm, diameter ±0.05 mm
+checks run:
+  - DXF file exists
+  - DXF parses
+  - millimetre units
+  - layers OUTLINE, WALL, HOLES, PCB, STANDOFFS
+  - closed OUTLINE and WALL polylines with bulges
+  - outline and wall corner radii
+  - wall inset
+  - PCB origin and size
+  - HOLES centres and diameters
+  - STANDOFFS centres and diameters
+  - no repeated (layer, center, diameter)
+  - no separate ARC entities
+measured:
+  - outline 150.0000 x 100.0000 mm from (0.0000, 0.0000)
+  - outline corner radius 8.0000, 8.0000, 8.0000, 8.0000 mm
+  - wall 145.0000 x 95.0000 mm from (2.5000, 2.5000)
+  - wall corner radius 5.5000, 5.5000, 5.5000, 5.5000 mm
+  - PCB 120.0000 x 70.0000 mm at (15.0000, 15.0000)
+  - HOLES 7
+  - STANDOFFS 4
+not run: threads, product-limit bands, kerf, self-intersection, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+spec: /workspace/cad-codex-workbench/outputs/acceptance_v2/housing_v2.yaml
+tolerance: linear ±0.02 mm, diameter ±0.02 mm, volume ±0.5 mm^3
+checks run:
+  - STEP file exists
+  - one valid solid
+  - bounding box at the origin
+  - analytical volume
+  - cable-hole cylinders
+  - standoff bosses and pilots
+  - outer and inner corner fillets
+  - left, right, and floor thickness
+  - front and back faces
+measured:
+  - volume 82228.8127 mm^3
+  - bounding box 150.0000 x 100.0000 x 40.0000 mm
+  - left wall 2.5000 mm
+  - right wall 2.5000 mm
+  - front wall 2.5000 mm
+  - back wall 2.5000 mm
+  - floor wall 2.5000 mm
+not run: threads, product-limit bands, kerf, self-intersection, manufacturing review
+result: pass
+The measurements above matched. This is a geometry check, not a production release.
+This is a geometry check, not a shop release.
