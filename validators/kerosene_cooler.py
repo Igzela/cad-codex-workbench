@@ -9,6 +9,8 @@ from cadquery.scripts.kerosene_cooler import (
     tube_positions,
     thermal,
     build_components,
+    bolt_positions,
+    model_version,
 )
 from validators.common.spec_loader import load_spec
 from validators.common.step_faces import cylindrical_faces
@@ -96,6 +98,12 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
         )
         * p["tube_sheet_thickness"]
     )
+    sheet_volume -= (
+        len(bolt_positions(p))
+        * math.pi
+        * (p.get("flange_bolt_hole", 0) / 2) ** 2
+        * p["tube_sheet_thickness"]
+    )
     positions = tube_positions(p)
     holes = {}
     for i, (x, y) in enumerate(positions):
@@ -133,6 +141,10 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
             f
             for f in cylindrical_faces(body)
             if abs(f["radius"] - (p["tube_od"] + p["hole_clearance"]) / 2) < 0.01
+            and any(
+                math.hypot(f["position"][0] - x, f["position"][1] - y) < 0.02
+                for x, y in positions
+            )
         ]
         holes[name] = len(faces)
         if len(faces) != p["tube_count"]:
@@ -145,6 +157,44 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                 for f in faces
             ):
                 errors.append(f"{name}: missing axial hole at {(x, y)}")
+    bolts = {}
+    if bolt_positions(p):
+        expected_flange_volume = (
+            math.pi
+            * ((p["flange_od"] / 2) ** 2 - (p["shell_id"] / 2 + p["shell_wall"]) ** 2)
+            * p["flange_thickness"]
+            - len(bolt_positions(p))
+            * math.pi
+            * (p["flange_bolt_hole"] / 2) ** 2
+            * p["flange_thickness"]
+        )
+        for name in (
+            "tube_sheet_front",
+            "tube_sheet_rear",
+            *(f"main_flange_{i}" for i in range(4)),
+        ):
+            if name.startswith("main_flange_"):
+                _close(
+                    errors,
+                    name + " analytical volume",
+                    actual[name].volume,
+                    expected_flange_volume,
+                    max(0.5, expected_flange_volume * 1e-8),
+                )
+            faces = cylindrical_faces(actual[name])
+            count = 0
+            for x, y in bolt_positions(p):
+                matches = [
+                    f
+                    for f in faces
+                    if abs(f["radius"] - p["flange_bolt_hole"] / 2) < 0.01
+                    and math.hypot(f["position"][0] - x, f["position"][1] - y) < 0.02
+                    and abs(abs(f["direction"][2]) - 1) < 1e-6
+                ]
+                if len(matches) != 1:
+                    errors.append(f"{name}: bolt hole missing/duplicate at {(x, y)}")
+                count += len(matches)
+            bolts[name] = count
     # Broad phase skips disjoint AABBs only. Narrow phase tests every candidate;
     # there are no permitted positive-volume overlaps, including tube-sheet fits.
     candidate_pairs = 0
@@ -184,7 +234,8 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
         interference_candidate_pairs=candidate_pairs,
         clashes=clashes,
         allowed_contacts="zero-volume shell/sheet, shell/flange, shell/saddle, channel/head and divider/end faces; tube holes have positive radial clearance",
-        model_version="kerosene-cooler-v1",
+        model_version=model_version(p),
+        flange_bolt_holes=bolts,
     )
     return report
 
@@ -283,4 +334,174 @@ def validate_cooler_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
         if len(layout.query("DIMENSION")) == 0:
             errors.append(f"{layout.name}: no dimension entities")
     errors.extend(validate_pdf(dxf_path.with_suffix(".pdf")))
+    errors.extend(validate_drawing_evidence(spec_path, dxf_path, doc))
+    return errors
+
+
+def validate_drawing_evidence(spec_path, dxf_path, doc):
+    """Re-measure paper geometry and section areas against the imported STEP.
+
+    The generator's JSON supplies view intent, never the expected solid area.
+    Section areas are independently computed from the STEP which was exported.
+    """
+    import csv
+    from collections import Counter
+    from ezdxf import bbox
+    from build123d import Plane, import_step
+    from cadquery.scripts.drawing_geometry import section_faces, polygon_area
+    from autocad.scripts.cooler_drawing import bill_of_materials
+
+    errors = []
+    try:
+        data = json.loads(dxf_path.with_suffix(".drawing.json").read_text())
+        imported = import_step(dxf_path.with_suffix(".step"))
+        bodies = {s.label: s for s in imported.children}
+        p = parameters(load_spec(spec_path))
+        if data.get("schema") != 2:
+            errors.append("drawing evidence schema is not 2")
+        expected_bom = bill_of_materials(list(bodies.values()), p)
+        if data.get("bom") != expected_bom:
+            errors.append("drawing BOM differs from actual STEP instances")
+        if data.get("component_count") != len(bodies):
+            errors.append("drawing component count differs from STEP")
+        views = data.get("views", [])
+        if len({v["id"] for v in views}) != len(views) or len(views) < 15:
+            errors.append("missing/duplicate required model views")
+        required = {
+            "ASSEMBLY",
+            "LONG_SECTION",
+            "HEADER_SECTION",
+            "JOINT_DETAIL",
+            "SHEET_FRONT",
+            "SHEET_SECTION",
+            "BAFFLE_FRONT",
+            "TUBE_END",
+            "SHELL_SIDE",
+            "FLANGE_END",
+            "NOZZLE_SIDE",
+            "SADDLE_ISO",
+        }
+        if not required.issubset({v["id"] for v in views}):
+            errors.append("drawing lacks required assembly/part/section views")
+        for view in views:
+            layout = doc.layouts.get(view["sheet"])
+            edges = [e for e in layout if e.dxf.layer == view["layer"]]
+            if not edges:
+                errors.append(f"{view['id']}: no B-rep edge entities")
+            bounds = bbox.extents(edges)
+            if bounds.has_data:
+                measured = [
+                    bounds.extmin.x,
+                    bounds.extmin.y,
+                    bounds.extmax.x,
+                    bounds.extmax.y,
+                ]
+                for value, expected in zip(measured, view["bounds_mm"]):
+                    _close(errors, view["id"] + " paper extent", value, expected, 0.05)
+                if (
+                    measured[0] < 25
+                    or measured[1] < 75
+                    or measured[2] > 1174
+                    or measured[3] > 798
+                ):
+                    errors.append(
+                        f"{view['id']}: view crosses drawing frame/title area"
+                    )
+            if view["kind"] != "brep_section":
+                continue
+            plane = Plane(
+                origin=view["plane_origin"],
+                x_dir=view["plane_x"],
+                z_dir=view["plane_normal"],
+            )
+            faces = section_faces(
+                [bodies[n] for n in view["components"]], plane, view.get("window")
+            )
+            actual_areas = Counter()
+            for name, face in faces:
+                actual_areas[name] += face.area
+            hatch_areas = Counter()
+            count = 0
+            for hatch in layout.query("HATCH"):
+                if not hatch.has_xdata("CAD_WORKBENCH"):
+                    continue
+                tags = hatch.get_xdata("CAD_WORKBENCH")
+                if tags[0].value != view["id"]:
+                    continue
+                name = tags[1].value
+                count += 1
+                for boundary in hatch.paths:
+                    vertices = [(v[0], v[1]) for v in boundary.vertices]
+                    area = polygon_area(vertices) / view["scale"] ** 2
+                    hatch_areas[name] += area if boundary.path_type_flags & 1 else -area
+            if count != len(faces):
+                errors.append(f"{view['id']}: missing/extra section faces")
+            if set(hatch_areas) != set(actual_areas):
+                errors.append(
+                    f"{view['id']}: section components differ from STEP intersection"
+                )
+            for name, area in actual_areas.items():
+                _close(
+                    errors,
+                    f"{view['id']} / {name} section area",
+                    hatch_areas[name],
+                    area,
+                    max(1, area * 0.004),
+                )
+        values = dict(
+            p,
+            overall_length=p["tube_length"]
+            + 2 * (p["channel_length"] + p["cover_thickness"]),
+            shell_length=p["tube_length"] - 2 * p["tube_sheet_thickness"],
+            shell_od=p["shell_id"] + 2 * p["shell_wall"],
+            baffle_od=p["shell_id"] - 2 * p["baffle_clearance"],
+        )
+        dimensions = data.get("dimensions", [])
+        if len(dimensions) < 8:
+            errors.append("drawing lacks principal measured dimensions")
+        for dim in dimensions:
+            entity = doc.entitydb.get(dim["handle"])
+            if entity is None or entity.dxftype() != "DIMENSION":
+                errors.append("missing dimension entity: " + dim["field"])
+                continue
+            _close(
+                errors,
+                dim["field"] + " dimension",
+                entity.get_measurement() / dim["scale"],
+                values[dim["field"]],
+                0.03,
+            )
+            if entity.dxf.text not in ("<>", "%%c<>"):
+                errors.append(
+                    dim["field"] + ": dimension text overrides its measurement"
+                )
+            override = entity.get_acad_dstyle(entity.get_dim_style())
+            _close(
+                errors,
+                dim["field"] + " displayed scale",
+                override.get("dimlfac", 1),
+                1 / dim["scale"],
+                1e-8,
+            )
+        with dxf_path.with_suffix(".holes.csv").open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        if len(rows) != p["tube_count"]:
+            errors.append("hole coordinate table count differs from model")
+        for row, (x, y) in zip(rows, tube_positions(p)):
+            _close(errors, "hole table x", float(row["x_mm"]), x)
+            _close(errors, "hole table y", float(row["y_mm"]), y)
+            if int(row["pass_group"]) != (1 if y > 0 else 2):
+                errors.append("hole coordinate table pass group mismatch")
+        circles = list(doc.modelspace().query('CIRCLE[layer=="BOLT_HOLES"]'))
+        if len(circles) != len(bolt_positions(p)):
+            errors.append("DXF bolt-hole count differs from spec")
+        for x, y in bolt_positions(p):
+            if not any(
+                math.hypot(c.dxf.center.x - x, c.dxf.center.y - y) < 0.02
+                and abs(c.dxf.radius * 2 - p["flange_bolt_hole"]) < 0.02
+                for c in circles
+            ):
+                errors.append("DXF bolt-hole geometry mismatch")
+    except Exception as exc:
+        errors.append(f"drawing evidence could not be parsed/measured: {exc}")
     return errors

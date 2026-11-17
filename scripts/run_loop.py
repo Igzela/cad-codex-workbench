@@ -84,13 +84,21 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
     note_path = destination / f"{spec_path.stem}-repair.md"
     _require_edit(spec_path, note_path)
     spec = load_spec(spec_path)
+    spec_sha = hashlib.sha256(spec_path.read_bytes()).hexdigest()
+    source_sha = source_fingerprint()
     try:
         write_dxf, write_step = cad_outputs(spec)
     except ValueError as exc:
         destination.mkdir(parents=True, exist_ok=True)
         errors = [" ".join(str(exc).split())]
         _fail(note_path, spec_path, errors)
-        _result(spec_path, destination, errors)
+        _result(
+            spec_path,
+            destination,
+            errors,
+            expected_spec=spec_sha,
+            expected_source=source_sha,
+        )
         return errors
 
     destination.mkdir(parents=True, exist_ok=True)
@@ -110,7 +118,14 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
         previous = _artifacts(destination, stem)
         for path in previous:
             shutil.copy2(path, backup / path.name)
-        _result(spec_path, destination, [], status="RUNNING")
+        _result(
+            spec_path,
+            destination,
+            [],
+            status="RUNNING",
+            expected_spec=spec_sha,
+            expected_source=source_sha,
+        )
         errors: list[str] = []
         if write_dxf:
             errors.extend(_generate("DXF", lambda: generate_dxf(spec_path, dxf_path)))
@@ -127,6 +142,13 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
                 errors.extend(
                     _validate("STEP", lambda: validate_step(spec_path, step_path))
                 )
+        if not errors and (
+            hashlib.sha256(spec_path.read_bytes()).hexdigest() != spec_sha
+            or source_fingerprint() != source_sha
+        ):
+            errors.append(
+                "spec or pipeline source changed during generation/validation; results are not accepted"
+            )
         if errors:
             candidate = None
             if previous:
@@ -137,12 +159,21 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
                 for path in previous:
                     shutil.copy2(backup / path.name, path)
             _fail(note_path, spec_path, errors)
-            _result(spec_path, destination, errors, candidate=candidate)
+            _result(
+                spec_path,
+                destination,
+                errors,
+                candidate=candidate,
+                expected_spec=spec_sha,
+                expected_source=source_sha,
+            )
             return errors
 
     if note_path.exists():
         note_path.unlink()
-    _result(spec_path, destination, [])
+    _result(
+        spec_path, destination, [], expected_spec=spec_sha, expected_source=source_sha
+    )
     print("This is a geometry check, not a shop release.")
     return []
 
@@ -173,17 +204,26 @@ def _artifacts(destination: Path, stem: str) -> list[Path]:
         p
         for p in sorted(destination.glob(f"{stem}.*"))
         if p.is_file()
-        and p.suffix in {".step", ".dxf", ".pdf", ".stl", ".png", ".json"}
+        and p.suffix in {".step", ".dxf", ".pdf", ".stl", ".png", ".json", ".csv"}
         and p.name != f"{stem}.run.json"
     ]
 
 
-def _result(spec_path, destination, errors, *, status=None, candidate=None):
+def _result(
+    spec_path,
+    destination,
+    errors,
+    *,
+    status=None,
+    candidate=None,
+    expected_spec=None,
+    expected_source=None,
+):
     record = dict(
         status=status or ("FAIL" if errors else "PASS"),
         utc=datetime.now(timezone.utc).isoformat(),
-        spec_sha256=hashlib.sha256(spec_path.read_bytes()).hexdigest(),
-        source_sha256=source_fingerprint(),
+        spec_sha256=expected_spec or hashlib.sha256(spec_path.read_bytes()).hexdigest(),
+        source_sha256=expected_source or source_fingerprint(),
         errors=errors,
         failed_candidate=str(candidate) if candidate else None,
         artifacts=[

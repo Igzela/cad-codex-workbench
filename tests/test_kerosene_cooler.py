@@ -196,3 +196,88 @@ def test_native_bundle_is_issued_only_after_validation(tmp_path):
             ).hexdigest()
             == part["reference_sha256"]
         )
+
+
+def test_r_equal_one_and_zero_celsius_are_supported():
+    spec = load_spec(ROOT / "specs/assemblies/kerosene_cooler_small.yaml")
+    t = spec["kerosene_cooler"]["process"]
+    t.update(kerosene_in_c=100, kerosene_out_c=80, water_in_c=0, water_out_c=20)
+    exact = thermal(spec)
+    assert exact["counterflow_lmtd_k"] == pytest.approx(80)
+    assert exact["one_shell_two_pass_F"] is not None
+    t["kerosene_out_c"] += 0.0002
+    assert thermal(spec)["one_shell_two_pass_F"] == pytest.approx(
+        exact["one_shell_two_pass_F"], abs=1e-6
+    )
+
+
+def test_supplied_hot_cp_reports_independent_imbalance_without_approval():
+    spec = load_spec(ROOT / "specs/assemblies/kerosene_cooler_small.yaml")
+    process = spec["kerosene_cooler"]["process"]
+    process["kerosene_cp_kj_kg_k"] = 2
+    with pytest.raises(ValueError, match="kerosene_cp_source"):
+        thermal(spec)
+    process["kerosene_cp_source"] = (
+        "deliberately assumed value for unit test, not a validated property"
+    )
+    result = thermal(spec)
+    assert result["hot_duty_kw_supplied_cp"] == pytest.approx(1388.88)
+    assert result["relative_heat_imbalance"] < 0
+    assert all(r["status"] != "PASS" for r in result["engineering_reviews"])
+
+
+def test_real_sections_and_bom_are_measured_against_step(generated, tmp_path):
+    import json, shutil, ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    data = json.loads(spec.with_suffix(".drawing.json").read_text())
+    assert len(data["views"]) == 19
+    assert sum(row["quantity"] for row in data["bom"]) == 33
+    assert next(r for r in data["bom"] if r["key"] == "shell")["quantity"] == 1
+    assert next(r for r in data["bom"] if r["key"] == "oil_port")["quantity"] == 2
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    doc = ezdxf.readfile(dxf)
+    section = doc.layouts.get("01-assembly")
+    section.delete_entity(
+        next(e for e in section.query("HATCH") if e.has_xdata("CAD_WORKBENCH"))
+    )
+    dim = next(iter(section.query("DIMENSION")))
+    dim.dxf.text = "9999"
+    doc.saveas(dxf)
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any("section" in e for e in errors)
+    assert any("text overrides" in e for e in errors)
+
+
+def test_bolt_circle_shared_by_sheets_and_all_flanges(tmp_path):
+    req = yaml.safe_load(SMALL.read_text())
+    req["construction"]["mechanical"].update(
+        flange_bolt_count=12, flange_bolt_circle=204, flange_bolt_hole=6
+    )
+    path = tmp_path / "bolt-spec.yaml"
+    path.write_text(yaml.safe_dump(req))
+    assert run_requirement(path, tmp_path / "out") == []
+    spec = tmp_path / "out/kerosene_cooler_small.yaml"
+    report = measure_cooler(spec, spec.with_suffix(".step"))
+    assert report["model_version"] == "kerosene-cooler-v2"
+    assert len(report["flange_bolt_holes"]) == 6
+    assert set(report["flange_bolt_holes"].values()) == {12}
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        dict(flange_bolt_count=12),
+        dict(flange_bolt_count=12.5, flange_bolt_circle=204, flange_bolt_hole=6),
+        dict(flange_bolt_count=12, flange_bolt_circle=188, flange_bolt_hole=6),
+        dict(flange_bolt_count=100, flange_bolt_circle=204, flange_bolt_hole=10),
+    ],
+)
+def test_invalid_bolt_layout_is_rejected_before_kernel(updates):
+    spec = load_spec(ROOT / "specs/assemblies/kerosene_cooler_small.yaml")
+    spec["kerosene_cooler"]["mechanical"].update(updates)
+    with pytest.raises(ValueError):
+        parameters(spec)

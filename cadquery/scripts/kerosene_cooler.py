@@ -35,6 +35,7 @@ MECHANICAL_FIELDS = (
     "support_height",
     "support_width",
 )
+BOLT_FIELDS = ("flange_bolt_count", "flange_bolt_circle", "flange_bolt_hole")
 PROCESS_FIELDS = (
     "kerosene_kg_s",
     "kerosene_in_c",
@@ -48,6 +49,7 @@ PROCESS_FIELDS = (
     "tube_pressure_mpa",
     "annual_tonnes",
 )
+PROCESS_OPTIONAL_FIELDS = ("kerosene_cp_kj_kg_k", "kerosene_cp_source")
 
 
 def parameters(spec: dict) -> dict:
@@ -55,13 +57,17 @@ def parameters(spec: dict) -> dict:
         raise ValueError("kerosene_cooler requires unit mm")
     root = require_mapping(spec, "kerosene_cooler")
     p = require_mapping(root, "mechanical")
-    unknown = set(p) - set(MECHANICAL_FIELDS)
+    unknown = set(p) - set(MECHANICAL_FIELDS) - set(BOLT_FIELDS)
     if unknown:
         raise ValueError(f"unknown mechanical fields: {sorted(unknown)}")
     q = {
         k: require_positive(require_number(p, k, "mechanical"), k)
         for k in MECHANICAL_FIELDS
     }
+    if any(isinstance(p[k], bool) for k in MECHANICAL_FIELDS):
+        raise ValueError(
+            "mechanical dimensions/counts must be numeric (integer for counts), not boolean"
+        )
     for k in ("tube_count", "tube_passes", "baffle_count"):
         if isinstance(p[k], bool) or q[k] != int(q[k]):
             raise ValueError(f"{k} must be an integer")
@@ -95,7 +101,46 @@ def parameters(spec: dict) -> dict:
     ):
         raise ValueError("support/flange axial dimensions do not fit")
     tube_positions(q)  # rejects bundle overflow before importing the kernel
+    if set(p).intersection(BOLT_FIELDS):
+        if any(isinstance(p.get(key), bool) for key in BOLT_FIELDS):
+            raise ValueError("flange bolt fields must be numeric, not boolean")
+        for key in BOLT_FIELDS:
+            q[key] = require_positive(require_number(p, key, "mechanical"), key)
+        count = q["flange_bolt_count"]
+        if (
+            isinstance(p["flange_bolt_count"], bool)
+            or count != int(count)
+            or not 4 <= count <= 100
+        ):
+            raise ValueError("flange_bolt_count must be an integer from 4 to 100")
+        q["flange_bolt_count"] = int(count)
+        radius = q["flange_bolt_circle"] / 2
+        hole = q["flange_bolt_hole"] / 2
+        if (
+            radius - hole <= q["shell_id"] / 2 + q["shell_wall"]
+            or radius + hole >= q["flange_od"] / 2
+        ):
+            raise ValueError(
+                "flange bolt holes must clear the shell OD and flange outer edge"
+            )
+        if 2 * radius * math.sin(math.pi / count) <= 2 * hole:
+            raise ValueError("flange bolt holes overlap")
     return q
+
+
+def bolt_positions(p: dict) -> list[tuple[float, float]]:
+    count = p.get("flange_bolt_count", 0)
+    return [
+        (
+            p["flange_bolt_circle"] / 2 * math.cos(2 * math.pi * (i + 0.5) / count),
+            p["flange_bolt_circle"] / 2 * math.sin(2 * math.pi * (i + 0.5) / count),
+        )
+        for i in range(count)
+    ]
+
+
+def model_version(p: dict) -> str:
+    return "kerosene-cooler-v2" if bolt_positions(p) else "kerosene-cooler-v1"
 
 
 def tube_positions(p: dict) -> list[tuple[float, float]]:
@@ -131,10 +176,28 @@ def tube_positions(p: dict) -> list[tuple[float, float]]:
 def thermal(spec: dict) -> dict:
     p = parameters(spec)
     src = require_mapping(spec["kerosene_cooler"], "process")
-    t = {
-        k: require_positive(require_number(src, k, "process"), k)
-        for k in PROCESS_FIELDS
-    }
+    t = {k: require_number(src, k, "process") for k in PROCESS_FIELDS}
+    temperatures = {"kerosene_in_c", "kerosene_out_c", "water_in_c", "water_out_c"}
+    for key in set(PROCESS_FIELDS) - temperatures:
+        require_positive(t[key], key)
+    if any(isinstance(src[k], bool) for k in PROCESS_FIELDS):
+        raise ValueError("process values must be numeric, not boolean")
+    if set(src) - set(PROCESS_FIELDS) - set(PROCESS_OPTIONAL_FIELDS):
+        raise ValueError("unknown process field")
+    hot_cp = None
+    if any(key in src for key in PROCESS_OPTIONAL_FIELDS):
+        if isinstance(src.get("kerosene_cp_kj_kg_k"), bool):
+            raise ValueError("kerosene cp must be numeric, not boolean")
+        hot_cp = require_positive(
+            require_number(src, "kerosene_cp_kj_kg_k", "process"), "kerosene cp"
+        )
+        if (
+            not isinstance(src.get("kerosene_cp_source"), str)
+            or not src["kerosene_cp_source"].strip()
+        ):
+            raise ValueError(
+                "kerosene_cp_source must identify the supplied property basis"
+            )
     dh = t["kerosene_in_c"] - t["kerosene_out_c"]
     dc = t["water_out_c"] - t["water_in_c"]
     dt1 = t["kerosene_in_c"] - t["water_out_c"]
@@ -144,7 +207,9 @@ def thermal(spec: dict) -> dict:
             "temperature order requires hot cooling, cold heating and positive terminal differences"
         )
     duty = t["water_kg_s"] * t["water_cp_kj_kg_k"] * dc
-    lmtd = dt1 if math.isclose(dt1, dt2) else (dt1 - dt2) / math.log(dt1 / dt2)
+    lmtd = (
+        dt1 if math.isclose(dt1, dt2) else (dt1 - dt2) / math.log1p((dt1 - dt2) / dt2)
+    )
     r, s = dh / dc, dc / (t["kerosene_in_c"] - t["water_in_c"])
     # One shell pass, two tube passes, ideal mixing: Bowman/Mueller/Nagle form.
     a = math.sqrt(r * r + 1)
@@ -153,13 +218,56 @@ def thermal(spec: dict) -> dict:
         (2 - s * (r + 1 - a)) / (2 - s * (r + 1 + a)) if 2 - s * (r + 1 + a) > 0 else -1
     )
     f = None
-    if not math.isclose(r, 1) and min(numerator_log, denominator_log) > 0:
-        f = a / (r - 1) * math.log(numerator_log) / math.log(denominator_log)
+    if min(numerator_log, denominator_log) > 0:
+        if math.isclose(r, 1, rel_tol=1e-8):
+            f = math.sqrt(2) * s / (1 - s) / math.log(denominator_log)
+        else:
+            f = (
+                a
+                / (r - 1)
+                * (math.log1p(-s) - math.log1p(-r * s))
+                / math.log(denominator_log)
+            )
         if not math.isfinite(f) or not 0 < f <= 1:
             f = None
     effective = p["tube_length"] - 2 * p["tube_sheet_thickness"]
     gross = math.pi * p["tube_od"] * p["tube_length"] * p["tube_count"] / 1e6
     area = math.pi * p["tube_od"] * effective * p["tube_count"] / 1e6
+    hot_duty = t["kerosene_kg_s"] * hot_cp * dh if hot_cp else None
+    reviews = [
+        dict(
+            id="kerosene_properties",
+            status="PENDING",
+            reason="Supplied property source needs engineering verification"
+            if hot_cp
+            else "No independent kerosene enthalpy/cp basis",
+        ),
+        dict(
+            id="area_basis",
+            status="SHORTFALL" if area < t["nominal_area_m2"] else "REVIEW",
+            reason=f"Exposed area {area:.6f} m2 versus nominal {t['nominal_area_m2']:.6f} m2; gross/exposed basis must be confirmed",
+        ),
+        dict(
+            id="pressure_design",
+            status="PENDING",
+            reason="Design pressure/temperature, material, corrosion, joints, strength and applicable clauses unverified",
+        ),
+        dict(
+            id="thermal_expansion",
+            status="PENDING",
+            reason="Fixed tube-sheet differential expansion and support movement unverified",
+        ),
+        dict(
+            id="hydraulic_performance",
+            status="PENDING",
+            reason="Fluid properties and correlations required before U, velocity or pressure-drop approval",
+        ),
+        dict(
+            id="drawing_release",
+            status="PENDING",
+            reason="Tolerances, surface finish, welds, sealing, bolt grades and drawing review unfinished",
+        ),
+    ]
     return {
         "water_duty_kw_assumed_cp": duty,
         "implied_kerosene_cp_kj_kg_k": duty / (t["kerosene_kg_s"] * dh),
@@ -179,7 +287,15 @@ def thermal(spec: dict) -> dict:
         * 1000
         / t["kerosene_kg_s"]
         / 3600,
-        "hot_side_balance_status": "pending measured kerosene enthalpy/cp; implied cp is not independent validation",
+        "hot_side_balance_status": "calculated from supplied cp; property source still requires verification"
+        if hot_cp
+        else "pending measured kerosene enthalpy/cp; implied cp is not independent validation",
+        "supplied_kerosene_cp_source": src.get("kerosene_cp_source"),
+        "hot_duty_kw_supplied_cp": hot_duty,
+        "relative_heat_imbalance": (hot_duty - duty) / duty
+        if hot_duty is not None
+        else None,
+        "engineering_reviews": reviews,
         "engineering_status": "待工程复核: properties, U, velocity, pressure drop, strength, expansion and standards",
     }
 
@@ -199,12 +315,17 @@ def build_components(spec: dict):
     def box(x, y, z, dx, dy, dz):
         return Solid.make_box(dx, dy, dz, Plane(origin=(x, y, z)))
 
-    def drilled(ro, h, positions):
+    def drilled(ro, h, positions, bolts=False):
         blank = cyl(ro, h)
         cutters = [
             cyl((p["tube_od"] + p["hole_clearance"]) / 2, h, x=x, y=y)
             for x, y in positions
         ]
+        if bolts:
+            cutters.extend(
+                cyl(p["flange_bolt_hole"] / 2, h, x=x, y=y)
+                for x, y in bolt_positions(p)
+            )
         return blank.cut(*cutters)
 
     ri = p["shell_id"] / 2
@@ -237,7 +358,7 @@ def build_components(spec: dict):
     tube = ring(p["tube_od"] / 2, p["tube_od"] / 2 - p["tube_wall"], length)
     for i, (x, y) in enumerate(positions):
         add(f"tube_{i:03}", tube.moved(Location((x, y, 0))))
-    sheet = drilled(fr, t, positions)
+    sheet = drilled(fr, t, positions, bolts=True)
     add("tube_sheet_front", sheet)
     add("tube_sheet_rear", sheet.moved(Location((0, 0, length - t))))
     br = ri - p["baffle_clearance"]
@@ -266,7 +387,15 @@ def build_components(spec: dict):
     dx = 2 * math.sqrt(ri * ri - (dw / 2) ** 2)
     add("pass_divider", box(-dx / 2, -dw / 2, -ch, dx, dw, ch))
     for i, z in enumerate((t, length - t - ft, -ft, length)):
-        add(f"main_flange_{i}", ring(fr, ro, ft, z))
+        flange = ring(fr, ro, ft, z)
+        if bolt_positions(p):
+            flange = flange.cut(
+                *(
+                    cyl(p["flange_bolt_hole"] / 2, ft, z, x, y)
+                    for x, y in bolt_positions(p)
+                )
+            )
+        add(f"main_flange_{i}", flange)
     # Saddle inner radius matches shell OD: allowed curved contact, no overlap.
     sw = p["support_width"]
     saddle = box(

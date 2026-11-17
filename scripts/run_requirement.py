@@ -43,7 +43,9 @@ _ENCLOSURE_BOX = (
 _SPECS_DIR = REPO_ROOT / "specs"
 
 
-def _fields(required: dict[str, Any], optional: dict[str, Any] | None = None) -> dict[str, Any]:
+def _fields(
+    required: dict[str, Any], optional: dict[str, Any] | None = None
+) -> dict[str, Any]:
     node: dict[str, Any] = {"required": required}
     if optional:
         node["optional"] = optional
@@ -178,14 +180,30 @@ FAMILY_FIELDS: dict[str, dict[str, Any]] = {
     ),
 }
 
-from cadquery.scripts.kerosene_cooler import MECHANICAL_FIELDS, PROCESS_FIELDS
-FAMILY_FIELDS["kerosene_cooler"] = _fields({
-    "mechanical": _fields({key: _LEAF for key in MECHANICAL_FIELDS}),
-    "process": _fields({key: _LEAF for key in PROCESS_FIELDS}),
-})
+from cadquery.scripts.kerosene_cooler import (
+    MECHANICAL_FIELDS,
+    PROCESS_FIELDS,
+    BOLT_FIELDS,
+    PROCESS_OPTIONAL_FIELDS,
+)
+
+FAMILY_FIELDS["kerosene_cooler"] = _fields(
+    {
+        "mechanical": _fields(
+            {key: _LEAF for key in MECHANICAL_FIELDS},
+            {key: _LEAF for key in BOLT_FIELDS},
+        ),
+        "process": _fields(
+            {key: _LEAF for key in PROCESS_FIELDS},
+            {key: _LEAF for key in PROCESS_OPTIONAL_FIELDS},
+        ),
+    }
+)
 
 
-def compile_requirement(requirement_path: str | Path, output_dir: Path | None = None) -> Path:
+def compile_requirement(
+    requirement_path: str | Path, output_dir: Path | None = None
+) -> Path:
     """Write the spec YAML for one requirement. No generator is imported."""
     requirement = _load_requirement(requirement_path)
     family = _family(requirement)
@@ -203,7 +221,9 @@ def compile_requirement(requirement_path: str | Path, output_dir: Path | None = 
     return spec_path
 
 
-def run_requirement(requirement_path: str | Path, output_dir: Path | None = None) -> list[str]:
+def run_requirement(
+    requirement_path: str | Path, output_dir: Path | None = None
+) -> list[str]:
     """Compile, then call ``run_loop`` on the compiled spec."""
     destination = _output_dir(output_dir)
     spec_path = compile_requirement(requirement_path, destination)
@@ -260,15 +280,21 @@ def _name(requirement: dict[str, Any]) -> str:
 def _construction(requirement: dict[str, Any], family: str) -> dict[str, Any]:
     construction = requirement["construction"]
     if not isinstance(construction, dict):
-        raise ValueError(f"field 'construction' for family {family!r} must be a mapping")
+        raise ValueError(
+            f"field 'construction' for family {family!r} must be a mapping"
+        )
     _check_mapping(family, construction, FAMILY_FIELDS[family], "")
     copied = _copy(construction, FAMILY_FIELDS[family])
     if not isinstance(copied, dict):
-        raise ValueError(f"field 'construction' for family {family!r} must be a mapping")
+        raise ValueError(
+            f"field 'construction' for family {family!r} must be a mapping"
+        )
     return copied
 
 
-def _spec(requirement: dict[str, Any], family: str, construction: dict[str, Any]) -> dict[str, Any]:
+def _spec(
+    requirement: dict[str, Any], family: str, construction: dict[str, Any]
+) -> dict[str, Any]:
     part: dict[str, Any] = {"name": requirement["name"], "unit": "mm", "family": family}
     description = requirement.get("description")
     if description is not None:
@@ -290,7 +316,9 @@ def _spec(requirement: dict[str, Any], family: str, construction: dict[str, Any]
     return {"part": part, family: construction}
 
 
-def _check_mapping(family: str, mapping: dict[str, Any], node: dict[str, Any], prefix: str) -> None:
+def _check_mapping(
+    family: str, mapping: dict[str, Any], node: dict[str, Any], prefix: str
+) -> None:
     required = node["required"]
     optional = node.get("optional", {})
     accepted = set(required) | set(optional)
@@ -319,7 +347,9 @@ def _check(family: str, value: Any, node: Any, label: str) -> None:
         for index, item in enumerate(value):
             item_label = f"{label}[{index}]"
             if not isinstance(item, dict):
-                raise ValueError(f"field {item_label!r} for family {family!r} must be a mapping")
+                raise ValueError(
+                    f"field {item_label!r} for family {family!r} must be a mapping"
+                )
             _check_mapping(family, item, node["sequence"], item_label)
         return
     if not isinstance(value, dict):

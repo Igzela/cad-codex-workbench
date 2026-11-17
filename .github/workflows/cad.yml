@@ -69,3 +69,4 @@ jobs:
             outputs/*.png
             outputs/*.pdf
             outputs/*.json
+            outputs/*.csv

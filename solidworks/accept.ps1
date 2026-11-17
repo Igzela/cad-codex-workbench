@@ -23,12 +23,13 @@ try {
   @'
 import sys, yaml
 from pathlib import Path
-s = yaml.safe_load(Path(sys.argv[1]).read_text())
+s = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))
 p = s["kerosene_cooler"]["mechanical"]
 p.update(tube_length=p["tube_length"]+100, tube_od=p["tube_od"]+1,
          tube_pitch=p["tube_pitch"]+2, tube_count=p["tube_count"]+4,
          shell_id=p["shell_id"]+20, flange_od=p["flange_od"]+20)
-Path(sys.argv[2]).write_text(yaml.safe_dump(s, sort_keys=False))
+if "flange_bolt_circle" in p: p["flange_bolt_circle"] += 20
+Path(sys.argv[2]).write_text(yaml.safe_dump(s, sort_keys=False), encoding="utf-8")
 '@ | Set-Content -LiteralPath $VariantScript -Encoding UTF8
   & $Python $VariantScript $Spec $Variant
   if ($LASTEXITCODE) { throw "Variant creation failed" }

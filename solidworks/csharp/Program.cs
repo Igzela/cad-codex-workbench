@@ -26,7 +26,14 @@ class Program
             Need(args.Length >= 2, "Usage: Cooler build.json --validate-input | Cooler build.json config.json NEW-output-directory");
             source = Path.GetDirectoryName(Path.GetFullPath(args[0]));
             input = JsonNode.Parse(File.ReadAllText(args[0])).AsObject();
-            Need(N(input, "schema") == 1 && S(input, "unit") == "mm", "Unsupported schema/units");
+            Need((N(input, "schema") == 1 || N(input,"schema")==2) && S(input, "unit") == "mm", "Unsupported schema/units");
+            if (N(input,"schema")==2)
+            {
+                byte[] receipt=File.ReadAllBytes(Path.Combine(source,"validation.json"));
+                Need(Convert.ToHexString(SHA256.HashData(receipt)).Equals(S(input,"validation_sha256"),StringComparison.OrdinalIgnoreCase),"Validation receipt SHA mismatch");
+                JsonNode validation=JsonNode.Parse(receipt);
+                Need(S(validation,"status")=="PASS" && S(validation,"spec_sha256")==S(input,"spec_sha256") && S(validation,"source_sha256")==S(input,"source_sha256"),"Stale or unsuccessful geometry validation receipt");
+            }
             foreach (var d in input["native_parts"].AsArray())
             {
                 string reference = Path.Combine(source, S(d, "reference_step"));
@@ -52,7 +59,7 @@ class Program
             foreach (var d in input["native_parts"].AsArray()) MakePart(d);
             MakeAssembly();
             MakeDrawing();
-            File.WriteAllText(Path.Combine(destination, "solidworks-result.json"), System.Text.Json.JsonSerializer.Serialize(new { status = "PASS", revision, spec_sha256 = S(input, "spec_sha256"), events }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(Path.Combine(destination, "solidworks-result.json"), System.Text.Json.JsonSerializer.Serialize(new { status = "API_PASS", revision, spec_sha256 = S(input, "spec_sha256"), events }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             return 0;
         }
         catch (Exception exc)
@@ -171,6 +178,12 @@ class Program
                 foreach (var xy in holes) Circle(doc, sketch, xy[0].GetValue<double>(), xy[1].GetValue<double>(), 0, N(d, "hole_radius"));
                 EndSketch(doc, sketch); Cut(doc);
             }
+            if(d["bolt_holes"] is JsonArray bolts)
+            {
+                sketch=Sketch(doc,0);
+                foreach(var xy in bolts) Circle(doc,sketch,xy[0].GetValue<double>(),xy[1].GetValue<double>(),0,N(d,"bolt_hole_radius"));
+                EndSketch(doc,sketch);Cut(doc);
+            }
             if (d["cut_y"] != null)
             {
                 sketch = Sketch(doc, 0); double r = N(d, "radius") / 1000, y = N(d, "cut_y") / 1000;
@@ -225,6 +238,7 @@ class Program
             dynamic c = Present(doc.AddComponent5(paths[S(item, "key")], 0, "", false, "", 0.0, 0.0, 0.0), "AddComponent5");
             c.Name2 = S(item, "name"); c.Transform2 = app.GetMathUtility().CreateTransform(Transform(item));
             doc.ClearSelection2(true); Need((bool)c.Select4(false, null, false), "select component"); doc.FixComponent();
+            Need((bool)c.IsFixed(),"Component was not fixed: "+S(item,"name"));
         }
         Rebuild(doc); CheckAssembly(doc); Save(doc, Path.Combine(destination, "cooler.SLDASM"));
         app.CloseDoc((string)doc.GetTitle()); doc = Open(Path.Combine(destination, "cooler.SLDASM"), 2); Rebuild(doc); CheckAssembly(doc);
@@ -237,6 +251,7 @@ class Program
         foreach (dynamic c in components)
         {
             Need(!c.IsSuppressed() && c.GetModelDoc2() != null, "Unresolved or suppressed component: " + (string)c.Name2);
+            Need((bool)c.IsFixed(),"Reopened component is floating: "+(string)c.Name2);
             string name = (string)c.Name2;
             var item = input["instances"].AsArray().FirstOrDefault(i => name == S(i, "name") || name.StartsWith(S(i, "name") + "-"));
             Need(item != null, "Unexpected component: " + name);
@@ -269,48 +284,67 @@ class Program
     static void MakeDrawing()
     {
         dynamic drawing = New("drawing_template", 3); string assembly = Path.Combine(destination, "cooler.SLDASM");
-        double scale = Math.Min(.06, 650 / N(input["parameters"], "tube_length"));
+        double scale = Math.Min(.1, 1040 / (N(input["parameters"], "tube_length")+2*N(input["parameters"],"channel_length")));
         Sheet(drawing, "01-assembly", true, scale);
-        dynamic side = View(drawing, assembly, "*Right", .50, .64, scale);
-        View(drawing, assembly, "*Front", .96, .64, scale);
+        dynamic side = View(drawing, assembly, "*Right", .594, .687, scale);
+        View(drawing, assembly, "*Front", .84, .24, Math.Min(.2,200/N(input["parameters"],"shell_id")));
         Need((bool)drawing.ActivateView((string)side.Name), "Activate section parent"); drawing.ClearSelection2(true);
         // Model coordinates for the sketch inside the activated drawing view.
         double extent = (N(input["parameters"], "tube_length") + 2 * N(input["parameters"], "channel_length")) / 1000;
-        dynamic segment = Present(drawing.SketchManager.CreateLine(-extent, 0.0, 0.0, extent, 0.0, 0.0), "longitudinal section line");
+        double tubeRow=N(input["parameters"],"tube_pitch")/2000;
+        dynamic segment = Present(drawing.SketchManager.CreateLine(-extent, tubeRow, 0.0, extent, tubeRow, 0.0), "longitudinal section line");
         drawing.ClearSelection2(true); Need((bool)segment.Select4(false, null), "select section line");
-        dynamic section = Present(drawing.CreateSectionViewAt5(.50, .36, 0.0, "A", 0, null, 0.0), "CreateSectionViewAt5");
+        dynamic section = Present(drawing.CreateSectionViewAt5(.594, .475, 0.0, "A", 0, null, 0.0), "CreateSectionViewAt5");
         Present(section.GetSection(), "section definition");
         Need((bool)drawing.ActivateView((string)side.Name), "activate BOM view");
-        Present(side.InsertBomTable4(false, .05, .20, 1, 0, "", S(config, "bom_template"), false, 0, false), "BOM table");
+        Present(side.InsertBomTable4(false, .035, .367, 1, 0, "", S(config, "bom_template"), false, 0, false), "BOM table");
         drawing.ActivateView("");
         Note(drawing, $"Tube length {N(input["parameters"], "tube_length")} mm; shell ID {N(input["parameters"], "shell_id")} mm; tubes {N(input["parameters"], "tube_count")}; 2 tube passes", .05, .06);
         Sheet(drawing, "02-bundle", false, .45);
         View(drawing, paths["tube_sheet"], "*Front", .31, .49, Math.Min(.5, 450 / N(input["parameters"], "flange_od")));
         View(drawing, paths["tube_sheet"], "*Right", .64, .49, .45);
         View(drawing, paths["baffle"], "*Front", .92, .49, Math.Min(.4, 350 / N(input["parameters"], "flange_od")));
+        View(drawing,paths["tube"],"*Front",.87,.165,Math.Min(5,150/N(input["parameters"],"tube_od")));
         object dims = drawing.InsertModelAnnotations3(0, 8, true, true, false, false);
         Need(dims is Array a && a.Length > 0, "No model dimensions inserted on tube-sheet drawing");
         Note(drawing, $"{N(input["parameters"], "tube_count")} x DIA {N(input["parameters"], "tube_od") + N(input["parameters"], "hole_clearance")} holes; pitch {N(input["parameters"], "tube_pitch")}; tube sheet thickness {N(input["parameters"], "tube_sheet_thickness")}", .06, .12);
         Sheet(drawing, "03-parts", false, scale);
-        View(drawing, paths["shell"], "*Right", .48, .65, scale);
-        View(drawing, paths["tube"], "*Right", .48, .43, scale);
-        View(drawing, paths["head"], "*Front", .95, .44, Math.Min(.3, 220 / N(input["parameters"], "shell_id")));
+        View(drawing, paths["shell"], "*Right", .35, .65, Math.Min(.05,460/N(input["parameters"],"tube_length")));
+        View(drawing, paths["shell"], "*Front", .08, .65,.1);
+        View(drawing, paths["channel_front"],"*Front",.74,.65,.2);
+        View(drawing, paths["channel_front"],"*Right",1.0,.65,.2);
+        View(drawing, paths["flange"],"*Front",.205,.405,.2);
+        View(drawing, paths["flange"],"*Right",.44,.405,.2);
+        View(drawing, paths["shell_nozzle_0"],"*Front",.85,.41,1.0);
+        View(drawing, paths["shell_nozzle_0"],"*Right",1.07,.41,1.0);
+        View(drawing, paths["head"], "*Front", .205, .175, Math.Min(.2, 180 / N(input["parameters"], "shell_id")));
+        View(drawing, paths["head"], "*Right", .44, .175, Math.Min(.2, 180 / N(input["parameters"], "shell_id")));
+        View(drawing, paths["saddle_0"],"*Isometric",.93,.175,.25);
         dims = drawing.InsertModelAnnotations3(0, 8, true, true, false, false);
         Need(dims is Array b && b.Length > 0, "No model dimensions inserted on principal parts drawing");
         Note(drawing, "Flat heads/thicknesses, nozzles, saddles, thermal expansion and code compliance: engineering review pending. No thread or weld detail.", .05, .12);
         Rebuild(drawing); string path = Path.Combine(destination, "cooler.SLDDRW"); Save(drawing, path);
         app.CloseDoc((string)drawing.GetTitle()); drawing = Open(path, 3); Rebuild(drawing);
         string[] sheets = (string[])drawing.GetSheetNames(); Need(sheets.Length == 3, "Expected 3 A0 drawing sheets");
+        bool reopenedSection=false;
+        int reopenedDimensionViews=0;
         foreach (string name in sheets)
         {
             Need((bool)drawing.ActivateSheet(name), "reopen sheet"); dynamic sheet = drawing.GetCurrentSheet();
             double width = 0, height = 0; sheet.GetSize(ref width, ref height);
             Need(Math.Abs(width - 1.189) < 1e-5 && Math.Abs(height - .841) < 1e-5, "A0 sheet size mismatch");
             object[] views = (object[])sheet.GetViews(); Need(views != null && views.Length >= 2, "Missing drawing views");
+            foreach(dynamic modelView in views)
+            {
+                if(modelView.GetSection()!=null)reopenedSection=true;
+                if(modelView.GetFirstDisplayDimension5()!=null)reopenedDimensionViews++;
+            }
             Save(drawing, Path.Combine(destination, name + ".dxf"));
             Save(drawing, Path.Combine(destination, name + ".dwg"));
         }
+        Need(reopenedSection,"No section definition survived drawing reopen");
+        Need(reopenedDimensionViews>=2,"Model dimensions did not survive drawing reopen");
         Save(drawing, Path.Combine(destination, "cooler.pdf"));
-        Log("drawing-reopened", new { sheets = sheets.Length, paper_mm = new[] { 1189, 841 }, section_created = true });
+        Log("drawing-reopened", new { sheets = sheets.Length, paper_mm = new[] { 1189, 841 }, section_reopened = reopenedSection,dimensioned_views=reopenedDimensionViews });
     }
 }

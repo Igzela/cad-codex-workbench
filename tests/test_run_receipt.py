@@ -57,3 +57,20 @@ def test_malformed_yaml_cli_returns_actionable_failure(tmp_path, capsys):
     path.write_text("part: [broken\n")
     assert main([str(path)]) == 1
     assert "Spec could not be loaded" in capsys.readouterr().err
+
+
+def test_edit_during_generation_is_not_accepted(tmp_path, monkeypatch):
+    import autocad.scripts.generate_dxf as generator
+
+    path = tmp_path / "part.yaml"
+    path.write_bytes(SPEC.read_bytes())
+    original = generator.generate_dxf
+
+    def change(spec, dxf):
+        original(spec, dxf)
+        path.write_text(path.read_text() + "\n# edited while generator was running\n")
+
+    monkeypatch.setattr(generator, "generate_dxf", change)
+    errors = run_loop(path, tmp_path / "out")
+    assert any("changed during" in e for e in errors)
+    assert json.loads((tmp_path / "out/part.run.json").read_text())["status"] == "FAIL"

@@ -17,12 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.run_loop import run_loop
+from scripts.run_loop import run_loop, source_fingerprint
 from validators.common.spec_loader import load_spec, part_family
 from cadquery.scripts.kerosene_cooler import (
     parameters,
     tube_positions,
     build_components,
+    bolt_positions,
+    model_version,
 )
 
 
@@ -39,7 +41,20 @@ def prepare(spec_path: Path, output: Path) -> Path:
     positions = tube_positions(p)
     parts = build_components(spec)
     digest = hashlib.sha256(spec_path.read_bytes()).hexdigest()
-    folder = output / (spec_path.stem + "-sw-input") / digest[:12]
+    receipt_path = output / f"{spec_path.stem}.run.json"
+    receipt = json.loads(receipt_path.read_text())
+    if (
+        receipt["status"] != "PASS"
+        or receipt["spec_sha256"] != digest
+        or receipt["source_sha256"] != source_fingerprint()
+    ):
+        raise ValueError("native input refused: missing/stale validation receipt")
+    build_digest = hashlib.sha256(
+        (digest + source_fingerprint()).encode()
+        + Path(__file__).read_bytes()
+        + (ROOT / "solidworks/csharp/Program.cs").read_bytes()
+    ).hexdigest()
+    folder = output / (spec_path.stem + "-sw-input") / build_digest[:12]
     folder.mkdir(parents=True, exist_ok=True)
     t = p["tube_sheet_thickness"]
     L = p["tube_length"]
@@ -107,6 +122,10 @@ def prepare(spec_path: Path, output: Path) -> Path:
     definition("channel_rear", "ring", radius=ro, bore=p["shell_id"] / 2, length=ch)
     definition("head", "plate", radius=ro, bore=0, length=p["cover_thickness"])
     definition("flange", "ring", radius=fr, bore=ro, length=ft)
+    if bolt_positions(p):
+        for key in ("flange", "tube_sheet"):
+            defs[key]["bolt_holes"] = bolt_positions(p)
+            defs[key]["bolt_hole_radius"] = p["flange_bolt_hole"] / 2
     definition(
         "divider",
         "rectangle",
@@ -171,8 +190,10 @@ def prepare(spec_path: Path, output: Path) -> Path:
             (folder / d["reference_step"]).read_bytes()
         ).hexdigest()
     bundle = dict(
-        schema=1,
-        model_version="kerosene-cooler-v1",
+        schema=2,
+        model_version=model_version(p),
+        build_sha256=build_digest,
+        source_sha256=source_fingerprint(),
         spec_sha256=digest,
         unit="mm",
         status="geometry validated; SolidWorks 未实测",
@@ -181,6 +202,8 @@ def prepare(spec_path: Path, output: Path) -> Path:
         instances=instances,
     )
     path = folder / "build.json"
+    (folder / "validation.json").write_bytes(receipt_path.read_bytes())
+    bundle["validation_sha256"] = hashlib.sha256(receipt_path.read_bytes()).hexdigest()
     path.write_text(
         json.dumps(bundle, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

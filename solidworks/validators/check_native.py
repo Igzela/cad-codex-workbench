@@ -23,18 +23,34 @@ def validate(spec_path: Path, bundle_path: Path, folder: Path) -> list[str]:
     from build123d import Compound, import_step
 
     errors = []
-    data = json.loads(bundle_path.read_text())
-    result = json.loads((folder / "solidworks-result.json").read_text())
+    data = json.loads(bundle_path.read_text(encoding="utf-8"))
+    result = json.loads((folder / "solidworks-result.json").read_text(encoding="utf-8"))
     digest = hashlib.sha256(spec_path.read_bytes()).hexdigest()
     if (
-        result.get("status") != "PASS"
+        result.get("status") not in ("PASS", "API_PASS")
         or result.get("spec_sha256") != digest
         or data["spec_sha256"] != digest
     ):
         return ["Missing successful native result tied to the current spec SHA"]
+    if data.get("schema") == 2:
+        receipt = (bundle_path.parent / "validation.json").read_bytes()
+        check = json.loads(receipt)
+        if (
+            hashlib.sha256(receipt).hexdigest() != data.get("validation_sha256")
+            or check.get("status") != "PASS"
+            or check.get("spec_sha256") != digest
+        ):
+            return ["Stale or corrupted geometry-validation receipt"]
     for d in data["native_parts"]:
         name = d["key"]
         try:
+            reference_path = bundle_path.parent / d["reference_step"]
+            if (
+                hashlib.sha256(reference_path.read_bytes()).hexdigest()
+                != d["reference_sha256"]
+            ):
+                errors.append(name + ": reference STEP SHA mismatch")
+                continue
             reference = import_step(bundle_path.parent / d["reference_step"])
             native = import_step(folder / (name + "-native.step"))
             if len(native.solids()) != 1 or not native.is_valid:
@@ -134,6 +150,22 @@ def main():
             indent=2,
         )
     )
+    if args.folder.is_dir() and args.spec.is_file():
+        (args.folder / "native-acceptance.json").write_text(
+            json.dumps(
+                {
+                    "status": "FAIL" if errors else "PASS",
+                    "errors": errors,
+                    "spec_sha256": hashlib.sha256(args.spec.read_bytes()).hexdigest(),
+                    "scope": "real SW API result plus re-parsed exported geometry and drawing files",
+                    "engineering_status": "NOT APPROVED",
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     return int(bool(errors))
 
 

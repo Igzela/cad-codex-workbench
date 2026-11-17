@@ -27,6 +27,9 @@ construction:
     nozzle_length: 120
     support_height: 120
     support_width: 100
+    flange_bolt_count: 32
+    flange_bolt_circle: 930
+    flange_bolt_hole: 22
   process:
     kerosene_kg_s: 6.9444
     kerosene_in_c: 140

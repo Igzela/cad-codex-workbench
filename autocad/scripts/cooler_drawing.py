@@ -1,248 +1,843 @@
-"""Three A0 review sheets in DXF/PDF, without an AutoCAD installation."""
+"""Three dimensioned A0 sheets from B-rep projections and real section faces."""
 
 from pathlib import Path
-import math
+import csv
+import json
+from collections import Counter
 
 import ezdxf
+from ezdxf import bbox
+from ezdxf.addons import Importer
+from ezdxf.math import Matrix44
 
-from cadquery.scripts.kerosene_cooler import parameters, tube_positions, thermal
+from cadquery.scripts.kerosene_cooler import (
+    parameters,
+    tube_positions,
+    thermal,
+    build_components,
+    bolt_positions,
+    model_version,
+)
+from cadquery.scripts.drawing_geometry import (
+    project,
+    edge_document,
+    section_faces,
+    wire_points,
+)
 
 
-def write_cooler_dxf(spec: dict, path: Path) -> Path:
-    p = parameters(spec)
-    calc = thermal(spec)
-    points = tube_positions(p)
-    doc = ezdxf.new("R2010")
-    doc.units = ezdxf.units.MM
-    for name, color in (
-        ("TUBE_HOLES", 1),
-        ("PROFILE", 7),
-        ("SECTION", 3),
-        ("DIMENSIONS", 2),
-        ("NOTES", 7),
-    ):
-        doc.layers.new(name, dxfattribs={"color": color})
-    model = doc.modelspace()
-    model.add_circle((0, 0), p["flange_od"] / 2, dxfattribs={"layer": "PROFILE"})
-    for x, y in points:
-        model.add_circle(
-            (x, y),
-            (p["tube_od"] + p["hole_clearance"]) / 2,
-            dxfattribs={"layer": "TUBE_HOLES"},
+BOM_GROUPS = (
+    ("shell", "Shell", "shell"),
+    ("tube", "Heat-transfer tube", "tube_"),
+    ("sheet", "Tube sheet", "tube_sheet_"),
+    ("baffle", "Segmental baffle", "baffle_"),
+    ("front", "Front channel", "channel_front"),
+    ("rear", "Rear channel", "channel_rear"),
+    ("head", "Flat cover", "flat_head_"),
+    ("divider", "Pass divider", "pass_divider"),
+    ("flange", "Main flange", "main_flange_"),
+    ("oil_port", "Shell nozzle", "shell_nozzle_"),
+    ("water_port", "Water nozzle", "water_nozzle_"),
+    ("saddle", "Saddle", "saddle_"),
+)
+
+
+def fit_scale(limit):
+    return next(
+        (
+            s
+            for s in (10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.025, 0.02, 0.01, 0.005)
+            if s <= limit
+        ),
+        limit,
+    )
+
+
+def scale_label(scale):
+    return f"1:{1 / scale:g}" if scale <= 1 else f"{scale:g}:1"
+
+
+def bill_of_materials(parts, p):
+    rows = []
+    assigned = set()
+    for key, title, prefix in BOM_GROUPS:
+        names = [
+            s.label
+            for s in parts
+            if s.label.startswith(prefix) and s.label not in assigned
+        ]
+        if key == "shell":
+            names = [n for n in names if n == "shell"]
+        # The tube prefix must not absorb tube sheets.
+        if key == "tube":
+            names = [n for n in names if n.removeprefix("tube_").isdigit()]
+        if not names:
+            continue
+        assigned.update(names)
+        details = {
+            "shell": f"ID {p['shell_id']:g} x {p['shell_wall']:g}; L {p['tube_length'] - 2 * p['tube_sheet_thickness']:g}",
+            "tube": f"OD {p['tube_od']:g} x {p['tube_wall']:g}; L {p['tube_length']:g}",
+            "sheet": f"OD {p['flange_od']:g}; t {p['tube_sheet_thickness']:g}",
+            "baffle": f"OD {p['shell_id'] - 2 * p['baffle_clearance']:g}; t {p['baffle_thickness']:g}",
+            "front": f"ID {p['shell_id']:g}; L {p['channel_length']:g}; 2 ports",
+            "rear": f"ID {p['shell_id']:g}; L {p['channel_length']:g}",
+            "head": f"OD {p['shell_id'] + 2 * p['shell_wall']:g}; t {p['cover_thickness']:g}",
+            "divider": f"t {p['divider_thickness']:g}; L {p['channel_length']:g}",
+            "flange": f"OD {p['flange_od']:g}; t {p['flange_thickness']:g}",
+            "oil_port": f"OD {p['nozzle_od']:g} x {p['nozzle_wall']:g}; reach {p['nozzle_length']:g}",
+            "water_port": f"OD {p['nozzle_od']:g} x {p['nozzle_wall']:g}; reach {p['nozzle_length']:g}",
+            "saddle": f"width {p['support_width']:g}; drop {p['support_height']:g}",
+        }
+        rows.append(
+            dict(
+                item=len(rows) + 1,
+                key=key,
+                name=title,
+                quantity=len(names),
+                components=names,
+                detail=details[key],
+                material="TBD",
+                native="imported auxiliary"
+                if key in {"oil_port", "water_port", "saddle"}
+                else "editable target",
+            )
         )
+    if assigned != {s.label for s in parts}:
+        raise ValueError("BOM does not account for every model component")
+    return rows
 
-    def text(layout, value, x, y, h=5):
-        layout.add_text(
+
+class SheetWriter:
+    def __init__(self, doc):
+        self.doc = doc
+        self.views = []
+        self.dimensions = []
+        self.doc.appids.new("CAD_WORKBENCH")
+        for name, weight in (
+            ("OUTLINE", 35),
+            ("HIDDEN", 15),
+            ("HATCH", 13),
+            ("DIMENSIONS", 18),
+            ("NOTES", 18),
+            ("CENTER", 13),
+            ("BALLOONS", 25),
+        ):
+            self.doc.layers.new(name, dxfattribs={"lineweight": weight})
+
+    def text(self, layout, value, x, y, h=4):
+        return layout.add_text(
             str(value), dxfattribs={"height": h, "insert": (x, y), "layer": "NOTES"}
         )
 
-    def line(layout, a, b, layer="PROFILE"):
-        layout.add_line(a, b, dxfattribs={"layer": layer})
+    def line(self, layout, a, b, layer="OUTLINE"):
+        return layout.add_line(a, b, dxfattribs={"layer": layer})
 
-    def rect(layout, x, y, w, h, layer="PROFILE"):
+    def box(self, layout, x, y, w, h):
         layout.add_lwpolyline(
             [(x, y), (x + w, y), (x + w, y + h), (x, y + h)],
             close=True,
-            dxfattribs={"layer": layer},
+            dxfattribs={"layer": "OUTLINE"},
         )
 
-    def dim(layout, a, b, base, value):
-        layout.add_linear_dim(
-            base=base,
-            p1=a,
-            p2=b,
-            text=str(value),
-            dimstyle="EZDXF",
-            override={"dimtxt": 4, "dimasz": 3, "dimexo": 2},
-            dxfattribs={"layer": "DIMENSIONS"},
-        ).render()
-
-    def sheet(name, title):
-        layout = doc.layouts.new(name)
+    def sheet(self, name, title, spec, version):
+        layout = self.doc.layouts.new(name)
         layout.page_setup(size=(1189, 841), margins=(0, 0, 0, 0), units="mm")
-        rect(layout, 10, 10, 1169, 821)
-        rect(layout, 780, 10, 399, 55)
-        text(layout, title, 790, 46, 7)
-        text(layout, f"{spec['part']['name']} | {name} | mm | A0", 790, 31)
-        text(layout, "GEOMETRY REVIEW - NOT FOR FABRICATION", 790, 17, 4)
+        self.box(layout, 20, 10, 1159, 821)
+        self.box(layout, 779, 10, 400, 64)
+        for y in (28, 48):
+            self.line(layout, (779, y), (1179, y))
+        self.line(layout, (1030, 10), (1030, 48))
+        self.text(layout, title, 789, 57, 5)
+        self.text(layout, f"{spec['part']['name']} | {name}", 789, 35, 4)
+        self.text(layout, version + " | mm | A0", 789, 16, 3.5)
+        self.text(layout, "DESIGN REVIEW", 1040, 35, 4)
+        self.text(layout, "Material / tolerances: TBD", 1040, 16, 3.2)
         return layout
 
-    # Remove unused default paperspace: exactly three printable sheets.
-    a = sheet("01-assembly", "ASSEMBLY AND LONGITUDINAL SECTION A-A")
-    doc.layouts.delete("Layout1")
-    scale = min(1, 850 / (p["tube_length"] + 2 * p["channel_length"]))
-    x0 = 120
-    y0 = 620
-    L = p["tube_length"] * scale
-    R = (p["shell_id"] / 2 + p["shell_wall"]) * scale
-    ch = p["channel_length"] * scale
-    st = p["tube_sheet_thickness"] * scale
-    for yy in (y0, 380):
-        rect(a, x0, yy - R, L, 2 * R)
-        for z in (0, L - st):
-            rect(
-                a,
-                x0 + z,
-                yy - p["flange_od"] / 2 * scale,
-                st,
-                p["flange_od"] * scale,
-                "SECTION",
-            )
-        rect(a, x0 - ch, yy - R, ch, 2 * R)
-        rect(a, x0 + L, yy - R, ch, 2 * R)
-        for z in (-ch, L + ch):
-            line(a, (x0 + z, yy - R), (x0 + z, yy + R))
-        for z in (0.15 * L, 0.85 * L):
-            rect(
-                a,
-                x0 + z - p["nozzle_od"] * scale / 2,
-                yy + R,
-                p["nozzle_od"] * scale,
-                p["nozzle_length"] * scale,
-            )
-        for z in (0.3 * L, 0.7 * L):
-            rect(
-                a,
-                x0 + z - p["support_width"] * scale / 2,
-                yy - R - p["support_height"] * scale,
-                p["support_width"] * scale,
-                p["support_height"] * scale,
-            )
-    for i in range(p["baffle_count"]):
-        z = st + (L - 2 * st) * (i + 1) / (p["baffle_count"] + 1)
-        line(a, (x0 + z, 380 - R), (x0 + z, 380 + R), "SECTION")
-    line(
-        a,
-        (x0, 380 - R + p["shell_wall"] * scale),
-        (x0 + L, 380 - R + p["shell_wall"] * scale),
-        "SECTION",
-    )
-    line(
-        a,
-        (x0, 380 + R - p["shell_wall"] * scale),
-        (x0 + L, 380 + R - p["shell_wall"] * scale),
-        "SECTION",
-    )
-    line(a, (x0 - ch, 380), (x0, 380), "SECTION")
-    dim(a, (x0, y0 - R), (x0 + L, y0 - R), (x0, y0 - R - 30), p["tube_length"])
-    text(
-        a,
-        f"AXIAL ELEVATION scale {scale:g}:1; section through pass-divider lane",
-        80,
-        715,
-    )
-    text(
-        a,
-        "A-A: shell walls, tube sheets, baffles and front pass divider; tubes lie off section plane",
-        80,
-        470,
-    )
-    for i, s in enumerate(
-        (
-            f"Tubes: {p['tube_count']}, OD {p['tube_od']}, wall {p['tube_wall']}, length {p['tube_length']}",
-            f"Shell ID {p['shell_id']}; wall {p['shell_wall']}; two tube passes, one shell pass",
-            f"Water duty (assumed cp): {calc['water_duty_kw_assumed_cp']:.3f} kW; exposed area: {calc['exposed_tube_area_m2']:.3f} m2",
-            "BOM: 1 shell; 2 tube sheets; 2 channels; 2 flat heads; 1 divider; 4 main flanges; 4 nozzles; 2 saddles",
-            f"Baffles: {p['baffle_count']}; tube instances: {p['tube_count']}; no thread/weld detail",
-            "Flat heads, thicknesses, supports and expansion provision require engineering approval",
+    def _edges(self, layout, edges, layer, scale, offset):
+        if not edges:
+            return 0
+        source = edge_document(edges)
+        before = len(layout)
+        importer = Importer(source, self.doc)
+        importer.import_entities(list(source.modelspace()), layout)
+        importer.finalize()
+        transform = Matrix44.chain(
+            Matrix44.scale(scale), Matrix44.translate(*offset, 0)
         )
+        entities = list(layout)[before:]
+        for e in entities:
+            e.dxf.layer = layer
+            e.transform(transform)
+        return len(entities)
+
+    def projection(
+        self,
+        layout,
+        identifier,
+        shape,
+        components,
+        center,
+        scale,
+        direction,
+        up,
+        title,
+        hidden=False,
     ):
-        text(a, s, 80, 240 - i * 20)
-    b = sheet("02-bundle", "TUBE SHEET / BAFFLE / PASS ARRANGEMENT")
-    sc = min(0.6, 460 / p["flange_od"])
-    for cx, title, rad in (
-        (300, "TUBE SHEET", p["flange_od"] / 2),
-        (850, "SEGMENTAL BAFFLE", p["shell_id"] / 2 - p["baffle_clearance"]),
-    ):
-        cy = 470
-        cut = round(0.55 * rad / p["tube_pitch"]) * p["tube_pitch"]
-        if title == "SEGMENTAL BAFFLE":
-            angle = math.degrees(math.asin(cut / rad))
-            b.add_arc((cx, cy), rad * sc, 180 - angle, 360 + angle)
-        else:
-            b.add_circle((cx, cy), rad * sc)
-        for x, y in points:
-            if title == "SEGMENTAL BAFFLE" and y > cut:
-                continue
-            b.add_circle(
-                (cx + x * sc, cy + y * sc),
-                (p["tube_od"] + p["hole_clearance"]) / 2 * sc,
+        visible, obscured = project(shape, direction, up)
+        source = edge_document(visible)
+        bounds = bbox.extents(source.modelspace())
+        if not bounds.has_data:
+            raise ValueError(f"projection {identifier} has no visible geometry")
+        ox = center[0] - scale * (bounds.extmin.x + bounds.extmax.x) / 2
+        oy = center[1] - scale * (bounds.extmin.y + bounds.extmax.y) / 2
+        layer = identifier + "_VISIBLE"
+        self.doc.layers.new(layer, dxfattribs={"lineweight": 35})
+        count = self._edges(layout, visible, layer, scale, (ox, oy))
+        if hidden:
+            h_layer = identifier + "_HIDDEN"
+            self.doc.layers.new(h_layer, dxfattribs={"lineweight": 13})
+            self._edges(layout, obscured, h_layer, scale, (ox, oy))
+        box = [
+            ox + scale * bounds.extmin.x,
+            oy + scale * bounds.extmin.y,
+            ox + scale * bounds.extmax.x,
+            oy + scale * bounds.extmax.y,
+        ]
+        # ezdxf bounds for trimmed arcs use a curve approximation whose error
+        # changes with scale. Record the actual placed entities, not a scaled
+        # approximation of the source's bounding box.
+        placed = bbox.extents(e for e in layout if e.dxf.layer == layer)
+        box = [placed.extmin.x, placed.extmin.y, placed.extmax.x, placed.extmax.y]
+        self.views.append(
+            dict(
+                id=identifier,
+                sheet=layout.name,
+                kind="occt_projection",
+                components=components,
+                scale=scale,
+                bounds_mm=box,
+                layer=layer,
+                entities=count,
+                direction=direction,
+                up=up,
             )
-        if title == "SEGMENTAL BAFFLE":
-            half = math.sqrt(max(0, rad * rad - cut * cut)) * sc
-            line(b, (cx - half, cy + cut * sc), (cx + half, cy + cut * sc), "SECTION")
-        else:
-            rect(
-                b,
-                cx - rad * sc,
-                cy - p["divider_thickness"] * sc / 2,
-                2 * rad * sc,
-                p["divider_thickness"] * sc,
-                "SECTION",
-            )
-        text(b, title, cx - 130, 740, 7)
-        dim(
-            b,
-            (cx - rad * sc, cy),
-            (cx + rad * sc, cy),
-            (cx - rad * sc, cy - rad * sc - 30),
-            2 * rad,
         )
-    for i, s in enumerate(
-        (
-            f"{len(points)} holes DIA {p['tube_od'] + p['hole_clearance']}; square pitch {p['tube_pitch']}; sheet thickness {p['tube_sheet_thickness']}",
-            f"Upper/lower groups: {len(points) // 2} tubes per pass; divider thickness {p['divider_thickness']}",
-            f"Baffle thickness {p['baffle_thickness']}; radial shell clearance {p['baffle_clearance']}; alternate cuts 180 degrees",
-            "Hole locations: full-scale modelspace TUBE_HOLES layer; axes parallel to Z",
-            "Tube/hole radial clearance = half diametral clearance; welded/sealed tube ends not detailed",
+        self.text(
+            layout, f"{title}   SCALE {scale_label(scale)}", box[0], box[3] + 12, 4
         )
+        return box
+
+    def section(
+        self, layout, identifier, parts, plane, center, scale, title, window=None
     ):
-        text(b, s, 70, 180 - i * 20)
-    c = sheet("03-parts", "PRINCIPAL PARTS AND DIMENSIONS")
-    items = [
-        ("TUBE", p["tube_od"], p["tube_length"], p["tube_wall"]),
-        (
-            "SHELL",
-            p["shell_id"] + 2 * p["shell_wall"],
-            p["tube_length"] - 2 * p["tube_sheet_thickness"],
-            p["shell_wall"],
-        ),
-        (
-            "CHANNEL",
-            p["shell_id"] + 2 * p["shell_wall"],
-            p["channel_length"],
-            p["shell_wall"],
-        ),
-        ("NOZZLE", p["nozzle_od"], p["nozzle_length"], p["nozzle_wall"]),
-        ("MAIN FLANGE", p["flange_od"], p["flange_thickness"], None),
-        ("FLAT HEAD", p["shell_id"] + 2 * p["shell_wall"], p["cover_thickness"], None),
-    ]
-    for i, (name, diam, depth, wall) in enumerate(items):
-        cx = 200 + (i % 3) * 380
-        cy = 600 - (i // 3) * 330
-        sc = min(0.2, 190 / diam)
-        c.add_circle((cx, cy), diam * sc / 2)
-        if wall:
-            c.add_circle((cx, cy), (diam / 2 - wall) * sc)
-        text(c, name, cx - 80, cy + 110, 7)
-        text(c, f"DIA {diam:g}; axial length {depth:g}", cx - 130, cy - 110)
-        text(
-            c,
-            f"wall {wall:g}" if wall else "See engineering review for sizing",
-            cx - 130,
-            cy - 130,
+        faces = section_faces(parts, plane, window)
+        if not faces:
+            raise ValueError(f"section {identifier} is empty")
+        bb = [f.bounding_box() for _, f in faces]
+        limits = [
+            min(b.min.X for b in bb),
+            min(b.min.Y for b in bb),
+            max(b.max.X for b in bb),
+            max(b.max.Y for b in bb),
+        ]
+        offset = (
+            center[0] - scale * (limits[0] + limits[2]) / 2,
+            center[1] - scale * (limits[1] + limits[3]) / 2,
+        )
+        areas = Counter()
+        anchors = {}
+        layer = identifier + "_CUT"
+        self.doc.layers.new(layer, dxfattribs={"lineweight": 35})
+        component_order = {p.label: i for i, p in enumerate(parts)}
+        for index, (name, face) in enumerate(faces):
+            self._edges(layout, face.edges(), layer, scale, offset)
+            hatch = layout.add_hatch(dxfattribs={"layer": "HATCH"})
+            hatch.set_pattern_fill(
+                "ANSI31", scale=2.5, angle=0 if component_order[name] % 2 == 0 else 90
+            )
+            for wire_index, wire in enumerate([face.outer_wire(), *face.inner_wires()]):
+                points = [
+                    (offset[0] + scale * x, offset[1] + scale * y)
+                    for x, y in wire_points(wire)
+                ]
+                hatch.paths.add_polyline_path(
+                    points, is_closed=True, flags=1 if wire_index == 0 else 0
+                )
+            hatch.set_xdata("CAD_WORKBENCH", [(1000, identifier), (1000, name)])
+            areas[name] += face.area
+            point = face.outer_wire().edges()[0].position_at(0.5)
+            anchors.setdefault(
+                name, (offset[0] + scale * point.X, offset[1] + scale * point.Y)
+            )
+        box = [
+            offset[0] + scale * limits[0],
+            offset[1] + scale * limits[1],
+            offset[0] + scale * limits[2],
+            offset[1] + scale * limits[3],
+        ]
+        self.views.append(
+            dict(
+                id=identifier,
+                sheet=layout.name,
+                kind="brep_section",
+                components=[p.label for p in parts],
+                scale=scale,
+                bounds_mm=box,
+                layer=layer,
+                plane_origin=list(plane.origin),
+                plane_x=list(plane.x_dir),
+                plane_normal=list(plane.z_dir),
+                window=window,
+                component_areas_mm2=dict(areas),
+                face_count=len(faces),
+            )
+        )
+        self.text(
+            layout,
+            f"{title}   SCALE {scale_label(scale)}",
+            box[0],
+            box[3] + (70 if identifier == "LONG_SECTION" else 12),
             4,
         )
-        dim(
-            c,
-            (cx - diam * sc / 2, cy),
-            (cx + diam * sc / 2, cy),
-            (cx - diam * sc / 2, cy - 80),
-            diam,
+        return box, anchors
+
+    def dimension(
+        self, layout, p1, p2, base, scale, field, value, angle=0, diameter=False
+    ):
+        dim = layout.add_linear_dim(
+            base=base,
+            p1=p1,
+            p2=p2,
+            angle=angle,
+            text="%%c<>" if diameter else "<>",
+            dimstyle="EZDXF",
+            override={
+                "dimtxt": 3.5,
+                "dimasz": 2.5,
+                "dimexo": 2,
+                "dimlfac": 1 / scale,
+                "dimdec": 2,
+            },
+            dxfattribs={"layer": "DIMENSIONS"},
         )
+        dim.render()
+        self.dimensions.append(
+            dict(
+                sheet=layout.name,
+                handle=dim.dimension.dxf.handle,
+                field=field,
+                value_mm=value,
+                scale=scale,
+            )
+        )
+
+    def balloon(self, layout, item, anchor, position):
+        self.line(layout, anchor, position, "BALLOONS")
+        layout.add_circle(position, 5, dxfattribs={"layer": "BALLOONS"})
+        self.text(layout, str(item), position[0] - 2, position[1] - 1.5, 3.5)
+
+
+def write_cooler_dxf(spec: dict, path: Path) -> Path:
+    from build123d import Compound, Plane
+
+    p = parameters(spec)
+    calc = thermal(spec)
+    parts = build_components(spec)
+    bodies = {part.label: part for part in parts}
+    rows = bill_of_materials(parts, p)
+    doc = ezdxf.new("R2010")
+    doc.units = ezdxf.units.MM
+    writer = SheetWriter(doc)
+    doc.layers.new("TUBE_HOLES")
+    doc.layers.new("PROFILE")
+    doc.layers.new("BOLT_HOLES")
+    model = doc.modelspace()
+    model.add_circle((0, 0), p["flange_od"] / 2, dxfattribs={"layer": "PROFILE"})
+    for layer, points, radius in (
+        ("TUBE_HOLES", tube_positions(p), (p["tube_od"] + p["hole_clearance"]) / 2),
+        ("BOLT_HOLES", bolt_positions(p), p.get("flange_bolt_hole", 0) / 2),
+    ):
+        for x, y in points:
+            model.add_circle((x, y), radius, dxfattribs={"layer": layer})
+    a = writer.sheet(
+        "01-assembly", "GENERAL ARRANGEMENT / SECTIONS / BOM", spec, model_version(p)
+    )
+    doc.layouts.delete("Layout1")
+    exterior = [b for b in parts if not b.label.startswith(("tube_", "baffle_"))]
+    whole = Compound(children=exterior)
+    length = p["tube_length"] + 2 * (p["channel_length"] + p["cover_thickness"])
+    scale = fit_scale(
+        min(
+            1,
+            1040 / length,
+            125 / (whole.bounding_box().max.X - whole.bounding_box().min.X),
+        )
+    )
+    box = writer.projection(
+        a,
+        "ASSEMBLY",
+        whole,
+        [b.label for b in exterior],
+        (594, 687),
+        scale,
+        (0, 1, 0),
+        (1, 0, 0),
+        "EXTERNAL ELEVATION",
+    )
+    writer.dimension(
+        a,
+        (box[0], box[1]),
+        (box[2], box[1]),
+        (box[0], box[1] - 20),
+        scale,
+        "overall_length",
+        length,
+    )
+    plane = Plane(origin=(0, p["tube_pitch"] / 2, 0), x_dir=(0, 0, 1), z_dir=(0, 1, 0))
+    cut, anchors = writer.section(
+        a,
+        "LONG_SECTION",
+        parts,
+        plane,
+        (594, 475),
+        scale,
+        f"A-A  y={p['tube_pitch'] / 2:g} mm (tube-centre row)",
+    )
+    item_by_name = {n: row["item"] for row in rows for n in row["components"]}
+    seen = set()
+    for name, anchor in sorted(anchors.items(), key=lambda pair: pair[1][0]):
+        item = item_by_name[name]
+        if item in seen:
+            continue
+        seen.add(item)
+        span = max(320, cut[2] - cut[0])
+        writer.balloon(
+            a,
+            item,
+            anchor,
+            (594 - span / 2 + (len(seen) - 0.5) * span / 10, cut[3] + 38),
+        )
+    y = 367
+    x = 35
+    widths = [16, 122, 24, 230, 67, 135]
+    headings = [
+        "ITEM",
+        "COMPONENT",
+        "QTY",
+        "NOMINAL DIMENSIONS / mm",
+        "MATERIAL",
+        "SW MODEL TYPE",
+    ]
+    row_height = 18
+    for index, row in enumerate([None, *rows]):
+        yy = y - index * row_height
+        values = (
+            headings
+            if row is None
+            else [
+                row["item"],
+                row["name"],
+                row["quantity"],
+                row["detail"],
+                row["material"],
+                row["native"],
+            ]
+        )
+        xx = x
+        for width, value in zip(widths, values):
+            writer.box(a, xx, yy - row_height, width, row_height)
+            writer.text(a, value, xx + 2, yy - 12, 3.3)
+            xx += width
+    writer.text(
+        a,
+        f"TOTAL {len(parts)} COMPONENTS | Materials, fasteners and joint strength require approval",
+        35,
+        110,
+        3.7,
+    )
+    front_plane = Plane(origin=(0, 0, -p["channel_length"] / 2))
+    front, _ = writer.section(
+        a,
+        "HEADER_SECTION",
+        parts,
+        front_plane,
+        (840, 240),
+        fit_scale(min(1, 200 / p["flange_od"])),
+        "C-C  FRONT CHANNEL / TWO PASSES",
+    )
+    writer.text(
+        a, "Separate water ports; rear channel connects both passes", 735, 126, 3.5
+    )
+    if bolt_positions(p):
+        y_bolt = bolt_positions(p)[0][1]
+        joint_plane = Plane(origin=(0, y_bolt, 0), x_dir=(0, 0, 1), z_dir=(0, 1, 0))
+    else:
+        joint_plane = Plane(origin=(0, 0, 0), x_dir=(0, 0, 1), z_dir=(0, 1, 0))
+    window = [
+        -p["flange_thickness"] - 5,
+        p["tube_sheet_thickness"] + p["flange_thickness"] + 5,
+        p["shell_id"] / 2 - 10,
+        p["flange_od"] / 2 + 10,
+    ]
+    detail, _ = writer.section(
+        a,
+        "JOINT_DETAIL",
+        parts,
+        joint_plane,
+        (1065, 240),
+        fit_scale(min(2, 170 / (window[3] - window[2]))),
+        "B  FLANGE / SHEET JOINT",
+        window,
+    )
+    writer.text(a, "Gasket, bolt grade and weld details: TBD", 956, 131, 3.3)
+    writer.text(
+        a,
+        "Working pressures: shell 0.2 MPa / tube 0.3 MPa; these are not design pressure ratings.",
+        35,
+        88,
+        3.7,
+    )
+    writer.text(
+        a,
+        f"Water-side duty {calc['water_duty_kw_assumed_cp']:.3f} kW; exposed area {calc['exposed_tube_area_m2']:.3f} m2; thermal review pending.",
+        35,
+        72,
+        3.7,
+    )
+    writer.text(
+        a,
+        "Dimensions are nominal model values. Do not infer fabrication tolerances or code approval.",
+        35,
+        56,
+        3.7,
+    )
+
+    b = writer.sheet(
+        "02-bundle", "TUBE SHEET / BAFFLE / TUBE DETAILS", spec, model_version(p)
+    )
+    sheet = bodies["tube_sheet_front"]
+    s = min(0.5, 500 / p["flange_od"])
+    plate = writer.projection(
+        b,
+        "SHEET_FRONT",
+        sheet,
+        [sheet.label],
+        (280, 475),
+        s,
+        (0, 0, 1),
+        (0, 1, 0),
+        "TUBE SHEET - END VIEW",
+    )
+    writer.dimension(
+        b,
+        (plate[0], 475),
+        (plate[2], 475),
+        (plate[0], plate[1] - 22),
+        s,
+        "flange_od",
+        p["flange_od"],
+        diameter=True,
+    )
+    plate_cut, _ = writer.section(
+        b, "SHEET_SECTION", [sheet], plane, (600, 475), s, "D-D  TUBE SHEET SECTION"
+    )
+    writer.dimension(
+        b,
+        (plate_cut[0], plate_cut[3]),
+        (plate_cut[2], plate_cut[3]),
+        (plate_cut[0], plate_cut[3] + 30),
+        s,
+        "tube_sheet_thickness",
+        p["tube_sheet_thickness"],
+    )
+    # The end-view section line is in the same XY frame as the actual section.
+    yy = 475 + s * p["tube_pitch"] / 2
+    writer.line(b, (plate[0] - 8, yy), (plate[2] + 8, yy), "CENTER")
+    writer.text(b, "D", plate[0] - 15, yy + 5)
+    writer.text(b, "D", plate[2] + 10, yy + 5)
+    bf = bodies["baffle_00"]
+    bs = fit_scale(min(1, 450 / p["shell_id"]))
+    bf_box = writer.projection(
+        b,
+        "BAFFLE_FRONT",
+        bf,
+        [bf.label],
+        (905, 510),
+        bs,
+        (0, 0, 1),
+        (0, 1, 0),
+        "BAFFLE - TRUE SEGMENTAL OUTLINE",
+    )
+    baffle_diameter = p["shell_id"] - 2 * p["baffle_clearance"]
+    writer.dimension(
+        b,
+        (905 - baffle_diameter * bs / 2, 510),
+        (905 + baffle_diameter * bs / 2, 510),
+        (bf_box[0], bf_box[1] - 20),
+        bs,
+        "baffle_od",
+        baffle_diameter,
+        diameter=True,
+    )
+    tube = bodies["tube_000"]
+    ts = fit_scale(min(5, 150 / p["tube_od"]))
+    tube_box = writer.projection(
+        b,
+        "TUBE_END",
+        tube,
+        [tube.label],
+        (870, 165),
+        ts,
+        (0, 0, 1),
+        (0, 1, 0),
+        "TUBE END",
+    )
+    writer.dimension(
+        b,
+        (tube_box[0], 165),
+        (tube_box[2], 165),
+        (tube_box[0], tube_box[1] - 15),
+        ts,
+        "tube_od",
+        p["tube_od"],
+        diameter=True,
+    )
+    writer.text(
+        b,
+        f"Bore DIA {p['tube_od'] - 2 * p['tube_wall']:g}; wall {p['tube_wall']:g}; full length {p['tube_length']:g}",
+        740,
+        80,
+        3.7,
+    )
+    texts = [
+        f"{p['tube_count']} tube holes DIA {p['tube_od'] + p['hole_clearance']:g}; square pitch {p['tube_pitch']:g}; two groups of {p['tube_count'] // 2}.",
+        f"Tube/hole radial clearance {p['hole_clearance'] / 2:g}; shell/baffle radial clearance {p['baffle_clearance']:g}.",
+        f"Baffle thickness {p['baffle_thickness']:g}; alternate windows rotated 180 degrees.",
+        f"Bolt pattern: {p.get('flange_bolt_count', 0)} holes"
+        + (
+            f" DIA {p['flange_bolt_hole']:g} on PCD {p['flange_bolt_circle']:g}; shared by all 4 flanges and both tube sheets."
+            if bolt_positions(p)
+            else "; not specified in this legacy/small model."
+        ),
+        "Tube-hole coordinates and pass groups: accompanying .holes.csv; DXF modelspace is 1:1.",
+        "Tube joints, face finish and tolerances require a reviewed manufacturing specification.",
+    ]
+    for i, text in enumerate(texts):
+        writer.text(b, text, 40, 185 - 18 * i, 3.8)
+
+    c = writer.sheet(
+        "03-parts", "PRINCIPAL PART VIEWS / NOMINAL DIMENSIONS", spec, model_version(p)
+    )
+    shell = bodies["shell"]
+    ss = fit_scale(
+        min(
+            0.5,
+            460 / (p["tube_length"] - 2 * p["tube_sheet_thickness"]),
+            100 / (p["shell_id"] + 2 * p["shell_wall"]),
+        )
+    )
+    shell_side = writer.projection(
+        c,
+        "SHELL_SIDE",
+        shell,
+        ["shell"],
+        (350, 650),
+        ss,
+        (0, 1, 0),
+        (1, 0, 0),
+        "SHELL - SIDE",
+    )
+    writer.dimension(
+        c,
+        (shell_side[0], shell_side[1]),
+        (shell_side[2], shell_side[1]),
+        (shell_side[0], shell_side[1] - 20),
+        ss,
+        "shell_length",
+        p["tube_length"] - 2 * p["tube_sheet_thickness"],
+    )
+    writer.projection(
+        c, "SHELL_END", shell, ["shell"], (80, 650), 0.1, (0, 0, 1), (0, 1, 0), "END"
+    )
+    channel = bodies["channel_front"]
+    writer.projection(
+        c,
+        "CHANNEL_END",
+        channel,
+        [channel.label],
+        (740, 650),
+        min(0.15, 140 / p["shell_id"]),
+        (0, 0, 1),
+        (0, 1, 0),
+        "FRONT CHANNEL",
+    )
+    channel_box = writer.projection(
+        c,
+        "CHANNEL_SIDE",
+        channel,
+        [channel.label],
+        (1000, 650),
+        0.15,
+        (0, 1, 0),
+        (1, 0, 0),
+        "SIDE",
+    )
+    writer.dimension(
+        c,
+        (channel_box[0], channel_box[1]),
+        (channel_box[2], channel_box[1]),
+        (channel_box[0], channel_box[1] - 20),
+        0.15,
+        "channel_length",
+        p["channel_length"],
+    )
+    flange = bodies["main_flange_0"]
+    fs = fit_scale(min(1, 215 / p["flange_od"]))
+    flange_box = writer.projection(
+        c,
+        "FLANGE_END",
+        flange,
+        [flange.label],
+        (205, 405),
+        fs,
+        (0, 0, 1),
+        (0, 1, 0),
+        "MAIN FLANGE",
+    )
+    writer.dimension(
+        c,
+        (flange_box[0], 405),
+        (flange_box[2], 405),
+        (flange_box[0], flange_box[1] - 18),
+        fs,
+        "flange_od",
+        p["flange_od"],
+        diameter=True,
+    )
+    writer.projection(
+        c,
+        "FLANGE_SIDE",
+        flange,
+        [flange.label],
+        (440, 405),
+        fs,
+        (0, 1, 0),
+        (1, 0, 0),
+        "SIDE",
+    )
+    nozzle = bodies["shell_nozzle_0"]
+    ns = fit_scale(min(2, 250 / (p["nozzle_length"] + p["nozzle_od"])))
+    writer.projection(
+        c,
+        "NOZZLE_SIDE",
+        nozzle,
+        [nozzle.label],
+        (850, 410),
+        ns,
+        (0, 0, 1),
+        (0, 1, 0),
+        "NOZZLE - CURVED SHELL INTERFACE",
+    )
+    writer.projection(
+        c,
+        "NOZZLE_END",
+        nozzle,
+        [nozzle.label],
+        (1070, 410),
+        ns,
+        (1, 0, 0),
+        (0, 1, 0),
+        "END",
+    )
+    writer.text(
+        c,
+        f"OD {p['nozzle_od']:g}; bore {p['nozzle_od'] - 2 * p['nozzle_wall']:g}; straight reach {p['nozzle_length']:g}",
+        735,
+        305,
+        3.8,
+    )
+    head = bodies["flat_head_front"]
+    hs = fit_scale(min(1, 180 / (p["shell_id"] + 2 * p["shell_wall"])))
+    head_box = writer.projection(
+        c,
+        "HEAD_END",
+        head,
+        [head.label],
+        (205, 175),
+        hs,
+        (0, 0, 1),
+        (0, 1, 0),
+        "FLAT COVER - UNAPPROVED THICKNESS",
+    )
+    writer.projection(
+        c, "HEAD_SIDE", head, [head.label], (440, 175), hs, (0, 1, 0), (1, 0, 0), "SIDE"
+    )
+    writer.dimension(
+        c,
+        (head_box[0], 175),
+        (head_box[2], 175),
+        (head_box[0], head_box[1] - 15),
+        hs,
+        "shell_od",
+        p["shell_id"] + 2 * p["shell_wall"],
+        diameter=True,
+    )
+    saddle = bodies["saddle_0"]
+    writer.projection(
+        c,
+        "SADDLE_ISO",
+        saddle,
+        [saddle.label],
+        (930, 175),
+        min(0.25, 360 / (1.2 * p["shell_id"])),
+        (1, -1, 1),
+        (0, 1, 0),
+        "SADDLE - ISOMETRIC",
+    )
+    writer.text(
+        c,
+        "Flange bolt selection, cover sizing, nozzle welds and sliding-support arrangement require engineering review.",
+        35,
+        780,
+        4,
+    )
+    writer.text(
+        c,
+        "Orthographic edges: OCCT hidden-line projection. Hatched areas: actual B-rep intersections.",
+        35,
+        762,
+        4,
+    )
+    writer.text(
+        c,
+        f"Shell wall {p['shell_wall']:g}; flange thickness {p['flange_thickness']:g}; cover thickness {p['cover_thickness']:g}; saddle axial width {p['support_width']:g}.",
+        35,
+        744,
+        3.8,
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     doc.saveas(path)
     write_pdf(doc, path.with_suffix(".pdf"))
+    report = dict(
+        schema=2,
+        model_version=model_version(p),
+        views=writer.views,
+        dimensions=writer.dimensions,
+        bom=rows,
+        component_count=len(parts),
+        engineering_status="REVIEW REQUIRED; no fabrication approval",
+    )
+    path.with_suffix(".drawing.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    with path.with_suffix(".holes.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as handle:
+        output = csv.writer(handle)
+        output.writerow(["tube", "x_mm", "y_mm", "pass_group"])
+        for i, (x, y) in enumerate(tube_positions(p)):
+            output.writerow([f"tube_{i:03}", x, y, 1 if y > 0 else 2])
     return path
 
 
