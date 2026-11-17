@@ -1,0 +1,4 @@
+2026-11-17 00:44:53.769 (   2.380s) [    7F78E4D32740]vtkXOpenGLRenderWindow.:1452  WARN| bad X server connection. DISPLAY=
+build123d 0.13.0, VTK 9.7.2
+housing_v1 volume 65065.282 mm^3, bbox 120.000 x 80.000 x 35.000 mm
+Wrote outputs to outputs and portfolio

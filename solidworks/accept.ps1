@@ -18,7 +18,19 @@ try {
   # A second run changes length, diameter, pitch, count and shell size through
   # the SAME YAML schema. Keep original spec and all CAD output untouched.
   $Variant = Join-Path $Run "modified.yaml"
-  & $Python -c 'import sys,yaml; from pathlib import Path; s=yaml.safe_load(Path(sys.argv[1]).read_text()); p=s["kerosene_cooler"]["mechanical"]; p.update(tube_length=p["tube_length"]+100,tube_od=p["tube_od"]+1,tube_pitch=p["tube_pitch"]+2,tube_count=p["tube_count"]+4,shell_id=p["shell_id"]+20,flange_od=p["flange_od"]+20); Path(sys.argv[2]).write_text(yaml.safe_dump(s,sort_keys=False))' $Spec $Variant
+  # A file avoids Windows PowerShell 5.1 stripping Python's quoted dictionary keys.
+  $VariantScript = Join-Path $Run "make_variant.py"
+  @'
+import sys, yaml
+from pathlib import Path
+s = yaml.safe_load(Path(sys.argv[1]).read_text())
+p = s["kerosene_cooler"]["mechanical"]
+p.update(tube_length=p["tube_length"]+100, tube_od=p["tube_od"]+1,
+         tube_pitch=p["tube_pitch"]+2, tube_count=p["tube_count"]+4,
+         shell_id=p["shell_id"]+20, flange_od=p["flange_od"]+20)
+Path(sys.argv[2]).write_text(yaml.safe_dump(s, sort_keys=False))
+'@ | Set-Content -LiteralPath $VariantScript -Encoding UTF8
+  & $Python $VariantScript $Spec $Variant
   if ($LASTEXITCODE) { throw "Variant creation failed" }
   $index = 0
   foreach ($InputSpec in @($Spec,$Variant)) {

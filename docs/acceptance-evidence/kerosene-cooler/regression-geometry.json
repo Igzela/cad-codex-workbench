@@ -1,0 +1,79 @@
+[
+  {
+    "file": "bc-01.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "bc-02.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "bc-04.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "bc-05.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "bc-06.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "bc-07.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "bc-08.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "dn50_pn16_flange_closure.step",
+    "status": "PASS",
+    "solids": 3,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "housing_v1.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "housing_v2.step",
+    "status": "PASS",
+    "solids": 1,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  },
+  {
+    "file": "shaft_in_pillow_blocks.step",
+    "status": "PASS",
+    "solids": 21,
+    "max_symmetric_difference_mm3": 0.0,
+    "errors": []
+  }
+]

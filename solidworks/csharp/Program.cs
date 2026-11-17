@@ -8,6 +8,7 @@ class Program
     static dynamic app;
     static JsonObject input, config;
     static string source, destination;
+    static bool ownsDestination;
     static readonly List<object> events = new();
     static readonly Dictionary<string, string> paths = new();
     static double N(JsonNode n, string key) => n[key].GetValue<double>();
@@ -41,6 +42,7 @@ class Program
             destination = Path.GetFullPath(args[2]);
             Need(!Directory.Exists(destination), "Refusing existing output directory: " + destination);
             Directory.CreateDirectory(destination);
+            ownsDestination = true;
             var type = Type.GetTypeFromProgID("SldWorks.Application.32", true);
             app = Present(Activator.CreateInstance(type), "SW 2024 COM activation");
             app.Visible = true;
@@ -56,7 +58,7 @@ class Program
         catch (Exception exc)
         {
             Console.Error.WriteLine(exc);
-            if (destination != null && Directory.Exists(destination))
+            if (ownsDestination && destination != null && Directory.Exists(destination))
                 File.WriteAllText(Path.Combine(destination, "solidworks-result.json"), System.Text.Json.JsonSerializer.Serialize(new { status = "FAIL", error = exc.ToString(), events }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             return 1;
         }
@@ -75,6 +77,7 @@ class Program
     {
         int errors = 0, warnings = 0;
         dynamic doc = Present(app.OpenDoc6(path, type, 1, "", ref errors, ref warnings), "OpenDoc6 " + path);
+        Need(string.Equals(Path.GetFullPath((string)doc.GetPathName()), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase), "Opened an unexpected document path");
         Log("open", new { path, errors, warnings }); Need(errors == 0, "Open failed: " + errors); Activate(doc); return doc;
     }
     static void Save(dynamic doc, string path)
