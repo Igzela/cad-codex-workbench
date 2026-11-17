@@ -4,7 +4,8 @@
 
 The loader rejects an unknown family before a generator runs. A passing run
 prints the checks, the tolerance, and the spec path. A failing run writes a
-repair note under ``outputs/`` and does not edit the CAD.
+repair note under ``outputs/`` and does not edit the CAD. A retry requires
+the spec or generator source to be newer than that note.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from validators.common.spec_loader import load_spec, part_family
 
 
 OUTPUT_DIR = REPO_ROOT / "outputs"
-_GENERATOR_DIRS = (REPO_ROOT / "autocad/scripts", REPO_ROOT / "cadquery/scripts")
+_GENERATOR_DIRS: tuple[Path, ...] | None = None
 
 # Families that already have a generator. Rectangular plates are split below:
 # a missing thickness is DXF only.
@@ -69,6 +70,8 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
     a generator or a CAD kernel is imported.
     """
     spec_path = Path(spec_path)
+    if not spec_path.is_absolute():
+        spec_path = REPO_ROOT / spec_path
     destination = output_dir or OUTPUT_DIR
     note_path = destination / f"{spec_path.stem}-repair.md"
     _require_edit(spec_path, note_path)
@@ -122,8 +125,15 @@ def _require_edit(spec_path: Path, note_path: Path) -> None:
     note_time = note_path.stat().st_mtime_ns
     if source.stat().st_mtime_ns > note_time:
         return
-    for directory in _GENERATOR_DIRS:
-        if any(path.stat().st_mtime_ns > note_time for path in directory.rglob("*.py")):
+    directories = _GENERATOR_DIRS if _GENERATOR_DIRS is not None else (
+        REPO_ROOT / "autocad/scripts", REPO_ROOT / "cadquery/scripts"
+    )
+    for directory in directories:
+        if any(
+            path.stat().st_mtime_ns > note_time
+            for path in directory.rglob("*.py")
+            if path.name != "render_png.py"
+        ):
             return
     raise ValueError(
         f"rerun refused: repair note {_display(note_path)} has no newer spec or generator. "
