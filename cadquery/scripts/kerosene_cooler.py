@@ -140,7 +140,7 @@ def bolt_positions(p: dict) -> list[tuple[float, float]]:
 
 
 def model_version(p: dict) -> str:
-    return "kerosene-cooler-v2" if bolt_positions(p) else "kerosene-cooler-v1"
+    return "kerosene-cooler-v2"
 
 
 def tube_positions(p: dict) -> list[tuple[float, float]]:
@@ -384,8 +384,12 @@ def build_components(spec: dict):
     for name, z in (("front", -ch - p["cover_thickness"]), ("rear", length + ch)):
         add("flat_head_" + name, cyl(ro, p["cover_thickness"], z))
     dw = p["divider_thickness"]
-    dx = 2 * math.sqrt(ri * ri - (dw / 2) ** 2)
-    add("pass_divider", box(-dx / 2, -dw / 2, -ch, dx, dw, ch))
+    # Curved ends follow the actual header bore. A straight chord-ended plate
+    # leaves two additional crescent fluid pockets in the ideal CAD section.
+    divider = cyl(ri, ch, -ch).intersect(box(-ri, -dw / 2, -ch, 2 * ri, dw, ch))
+    if divider is None or len(divider.solids()) != 1:
+        raise ValueError("pass divider did not form one solid")
+    add("pass_divider", divider.solids()[0])
     for i, z in enumerate((t, length - t - ft, -ft, length)):
         flange = ring(fr, ro, ft, z)
         if bolt_positions(p):

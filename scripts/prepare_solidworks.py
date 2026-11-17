@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 from pathlib import Path
 import sys
 
@@ -128,9 +127,10 @@ def prepare(spec_path: Path, output: Path) -> Path:
             defs[key]["bolt_hole_radius"] = p["flange_bolt_hole"] / 2
     definition(
         "divider",
-        "rectangle",
-        width=2
-        * math.sqrt((p["shell_id"] / 2) ** 2 - (p["divider_thickness"] / 2) ** 2),
+        "divider",
+        radius=p["shell_id"] / 2,
+        bore=0,
+        width=p["shell_id"],
         height=p["divider_thickness"],
         length=ch,
     )

@@ -28,6 +28,10 @@ def test_small_round_trip_and_pdf(generated):
     assert report["instance_count"] == 33
     assert report["tube_sheet_holes"] == dict(tube_sheet_front=12, tube_sheet_rear=12)
     assert report["clashes"] == []
+    assert report["header_flow_regions"]["front_count"] == 2
+    assert report["header_flow_regions"]["rear_count"] == 1
+    assert report["header_flow_regions"]["front_ports_separated"]
+    assert report["header_flow_regions"]["rear_ports_connected"]
     assert report["interference_candidate_pairs"] > 0
     assert validate_cooler_dxf(path, path.with_suffix(".dxf")) == []
     assert validate_pdf(path.with_suffix(".pdf")) == []
@@ -290,3 +294,22 @@ def test_invalid_bolt_layout_is_rejected_before_kernel(updates):
     spec["kerosene_cooler"]["mechanical"].update(updates)
     with pytest.raises(ValueError):
         parameters(spec)
+
+
+def test_chord_ended_divider_fluid_pockets_are_detected():
+    from build123d import Solid, Plane
+    from validators.kerosene_cooler import header_flow_regions
+
+    spec = load_spec(ROOT / "specs/assemblies/kerosene_cooler_small.yaml")
+    p = parameters(spec)
+    parts = build_components(spec)
+    ri = p["shell_id"] / 2
+    thick = p["divider_thickness"]
+    length = p["channel_length"]
+    width = 2 * math.sqrt(ri * ri - (thick / 2) ** 2)
+    old = Solid.make_box(
+        width, thick, length, Plane(origin=(-width / 2, -thick / 2, -length))
+    )
+    old.label = "pass_divider"
+    parts = [old if part.label == "pass_divider" else part for part in parts]
+    assert header_flow_regions(parts, p)["front_count"] == 4

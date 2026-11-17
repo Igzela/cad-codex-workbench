@@ -172,6 +172,14 @@ class Program
                 if (N(d, "bore") > 0) Circle(doc, sketch, 0, 0, 0, N(d, "bore"));
             }
             EndSketch(doc, sketch); Extrude(doc, N(d, "length"));
+            if(kind=="divider")
+            {
+                sketch=Sketch(doc,0);
+                double r=N(d,"radius")/1000,h=N(d,"height")/2000;
+                Present(doc.SketchManager.CreateCornerRectangle(-r,h,0.0,r,2*r,0.0),"divider upper trim");
+                Present(doc.SketchManager.CreateCornerRectangle(-r,-2*r,0.0,r,-h,0.0),"divider lower trim");
+                EndSketch(doc,sketch);Cut(doc);
+            }
             if (d["holes"] is JsonArray holes)
             {
                 sketch = Sketch(doc, 0);

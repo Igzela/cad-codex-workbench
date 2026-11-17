@@ -237,7 +237,55 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
         model_version=model_version(p),
         flange_bolt_holes=bolts,
     )
+    header = header_flow_regions(list(actual.values()), p)
+    report["header_flow_regions"] = header
+    if (
+        header["front_count"] != 2
+        or header["rear_count"] != 1
+        or not header["front_ports_separated"]
+        or not header["rear_ports_connected"]
+    ):
+        errors.append(f"tube-pass header topology mismatch: {header}")
     return report
+
+
+def header_flow_regions(parts, p):
+    """Actual planar fluid regions, excluding every solid at each header midplane."""
+    from build123d import Face, Wire, Plane
+
+    def regions(z):
+        plane = Plane(origin=(0, 0, z))
+        disk = Face(Wire.make_circle(p["shell_id"] / 2, plane))
+        cutters = []
+        for part in parts:
+            box = part.bounding_box()
+            if box.min.Z <= z <= box.max.Z:
+                section = part.intersect(plane)
+                cutters.extend(f for shape in section or [] for f in shape.faces())
+        remaining = disk.cut(*cutters) if cutters else disk
+        return [f for f in remaining.faces() if f.area > 1e-6]
+
+    front_z = -p["channel_length"] / 2
+    rear_z = p["tube_length"] + p["channel_length"] / 2
+    front = regions(front_z)
+    rear = regions(rear_z)
+
+    def group(faces, z, sign):
+        return [
+            i
+            for i, f in enumerate(faces)
+            if f.is_inside((0, sign * p["shell_id"] / 4, z))
+        ]
+
+    fplus, fminus = group(front, front_z, 1), group(front, front_z, -1)
+    rplus, rminus = group(rear, rear_z, 1), group(rear, rear_z, -1)
+    return dict(
+        front_count=len(front),
+        rear_count=len(rear),
+        front_ports_separated=len(fplus) == len(fminus) == 1 and fplus != fminus,
+        rear_ports_connected=len(rplus) == len(rminus) == 1 and rplus == rminus,
+        scope="ideal geometric midplane topology; no weld/seal or hydraulic certification",
+    )
 
 
 def validate_cooler_step(spec_path: Path, step_path: Path) -> list[str]:
