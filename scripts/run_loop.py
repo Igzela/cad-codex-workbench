@@ -84,6 +84,10 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
     note_path = destination / f"{spec_path.stem}-repair.md"
     _require_edit(spec_path, note_path)
     spec = load_spec(spec_path)
+    if source_fingerprint() != _LOADED_SOURCE_SHA:
+        raise ValueError(
+            "pipeline source changed after this Python process imported it; restart the command before generating CAD"
+        )
     spec_sha = hashlib.sha256(spec_path.read_bytes()).hexdigest()
     source_sha = source_fingerprint()
     try:
@@ -180,9 +184,10 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
 
 def source_fingerprint() -> str:
     """Bind results to the code which generated AND checked them, not mtimes."""
+    source_root = Path(__file__).resolve().parents[1]
     paths = [
-        REPO_ROOT / "scripts/run_loop.py",
-        REPO_ROOT / "scripts/run_requirement.py",
+        source_root / "scripts/run_loop.py",
+        source_root / "scripts/run_requirement.py",
     ]
     for directory in (
         "cadquery/scripts",
@@ -190,11 +195,11 @@ def source_fingerprint() -> str:
         "autocad/validators",
         "validators",
     ):
-        paths.extend((REPO_ROOT / directory).rglob("*.py"))
+        paths.extend((source_root / directory).rglob("*.py"))
     digest = hashlib.sha256()
     for path in sorted(set(paths)):
         if path.is_file():
-            digest.update(str(path.relative_to(REPO_ROOT)).encode())
+            digest.update(str(path.relative_to(source_root)).encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -328,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     return 1 if errors else 0
 
+
+_LOADED_SOURCE_SHA = source_fingerprint()
 
 if __name__ == "__main__":
     raise SystemExit(main())

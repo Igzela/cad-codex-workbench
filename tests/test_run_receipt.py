@@ -74,3 +74,12 @@ def test_edit_during_generation_is_not_accepted(tmp_path, monkeypatch):
     errors = run_loop(path, tmp_path / "out")
     assert any("changed during" in e for e in errors)
     assert json.loads((tmp_path / "out/part.run.json").read_text())["status"] == "FAIL"
+
+
+def test_stale_long_lived_process_must_reload_generator_source(tmp_path, monkeypatch):
+    import scripts.run_loop as loop
+
+    monkeypatch.setattr(loop, "_LOADED_SOURCE_SHA", "previous import")
+    with pytest.raises(ValueError, match="restart the command"):
+        loop.run_loop(SPEC, tmp_path / "out")
+    assert not (tmp_path / "out").exists()

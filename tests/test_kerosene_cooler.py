@@ -231,7 +231,16 @@ def test_real_sections_and_bom_are_measured_against_step(generated, tmp_path):
 
     spec = generated / "kerosene_cooler_small.yaml"
     data = json.loads(spec.with_suffix(".drawing.json").read_text())
-    assert len(data["views"]) == 19
+    assert len(data["views"]) == 21
+    assert {
+        "tube_id",
+        "nozzle_id",
+        "nozzle_length",
+        "flange_thickness",
+        "support_width",
+        "baffle_thickness",
+        "cover_thickness",
+    }.issubset({d["field"] for d in data["dimensions"]})
     assert sum(row["quantity"] for row in data["bom"]) == 33
     assert next(r for r in data["bom"] if r["key"] == "shell")["quantity"] == 1
     assert next(r for r in data["bom"] if r["key"] == "oil_port")["quantity"] == 2

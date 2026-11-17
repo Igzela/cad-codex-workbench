@@ -455,6 +455,8 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             shell_length=p["tube_length"] - 2 * p["tube_sheet_thickness"],
             shell_od=p["shell_id"] + 2 * p["shell_wall"],
             baffle_od=p["shell_id"] - 2 * p["baffle_clearance"],
+            tube_id=p["tube_od"] - 2 * p["tube_wall"],
+            nozzle_id=p["nozzle_od"] - 2 * p["nozzle_wall"],
         )
         dimensions = data.get("dimensions", [])
         if len(dimensions) < 8:

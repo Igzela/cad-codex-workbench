@@ -404,6 +404,20 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         scale,
         f"A-A  y={p['tube_pitch'] / 2:g} mm (tube-centre row)",
     )
+    first_row_x = min(
+        x for x, y in tube_positions(p) if abs(y - p["tube_pitch"] / 2) < 1e-6
+    )
+    tube_y = 475 + scale * (first_row_x - p["tube_od"] / 2)
+    tube_x = cut[0] + scale * (p["channel_length"] + p["cover_thickness"])
+    writer.dimension(
+        a,
+        (tube_x, tube_y),
+        (tube_x + scale * p["tube_length"], tube_y),
+        (tube_x, cut[1] - 22),
+        scale,
+        "tube_length",
+        p["tube_length"],
+    )
     item_by_name = {n: row["item"] for row in rows for n in row["components"]}
     seen = set()
     for name, anchor in sorted(anchors.items(), key=lambda pair: pair[1][0]):
@@ -493,7 +507,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
     writer.text(a, "Gasket, bolt grade and weld details: TBD", 956, 131, 3.3)
     writer.text(
         a,
-        "Working pressures: shell 0.2 MPa / tube 0.3 MPa; these are not design pressure ratings.",
+        f"Working pressures: shell {float(spec['kerosene_cooler']['process']['shell_pressure_mpa']):g} MPa / tube {float(spec['kerosene_cooler']['process']['tube_pressure_mpa']):g} MPa; these are not design pressure ratings.",
         35,
         88,
         3.7,
@@ -539,6 +553,35 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         p["flange_od"],
         diameter=True,
     )
+    if bolt_positions(p):
+        r = p["flange_bolt_circle"] / 2 * s
+        b.add_circle((280, 475), r, dxfattribs={"layer": "CENTER"})
+        writer.dimension(
+            b,
+            (280, 475 - r),
+            (280, 475 + r),
+            (plate[2] + 20, 475 - r),
+            s,
+            "flange_bolt_circle",
+            p["flange_bolt_circle"],
+            angle=90,
+            diameter=True,
+        )
+        x, y = bolt_positions(p)[0]
+        cx = 280 + x * s
+        cy = 475 + y * s
+        hr = p["flange_bolt_hole"] / 2 * s
+        writer.dimension(
+            b,
+            (cx, cy - hr),
+            (cx, cy + hr),
+            (plate[2] + 43, cy - hr),
+            s,
+            "flange_bolt_hole",
+            p["flange_bolt_hole"],
+            angle=90,
+            diameter=True,
+        )
     plate_cut, _ = writer.section(
         b, "SHEET_SECTION", [sheet], plane, (600, 475), s, "D-D  TUBE SHEET SECTION"
     )
@@ -570,6 +613,18 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         "BAFFLE - TRUE SEGMENTAL OUTLINE",
     )
     baffle_diameter = p["shell_id"] - 2 * p["baffle_clearance"]
+    baffle_side = writer.projection(
+        b, "BAFFLE_SIDE", bf, [bf.label], (1130, 510), bs, (0, 1, 0), (1, 0, 0), "SIDE"
+    )
+    writer.dimension(
+        b,
+        (baffle_side[0], baffle_side[3]),
+        (baffle_side[2], baffle_side[3]),
+        (baffle_side[0], baffle_side[3] + 24),
+        bs,
+        "baffle_thickness",
+        p["baffle_thickness"],
+    )
     writer.dimension(
         b,
         (905 - baffle_diameter * bs / 2, 510),
@@ -601,6 +656,18 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         ts,
         "tube_od",
         p["tube_od"],
+        diameter=True,
+    )
+    tube_id = p["tube_od"] - 2 * p["tube_wall"]
+    writer.dimension(
+        b,
+        (870, 165 - tube_id * ts / 2),
+        (870, 165 + tube_id * ts / 2),
+        (tube_box[2] + 18, 165 - tube_id * ts / 2),
+        ts,
+        "tube_id",
+        tube_id,
+        angle=90,
         diameter=True,
     )
     writer.text(
@@ -715,7 +782,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         p["flange_od"],
         diameter=True,
     )
-    writer.projection(
+    flange_side = writer.projection(
         c,
         "FLANGE_SIDE",
         flange,
@@ -726,9 +793,30 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         (1, 0, 0),
         "SIDE",
     )
+    writer.dimension(
+        c,
+        (flange_side[0], 405),
+        (flange_side[2], 405),
+        (flange_side[0], flange_side[1] - 18),
+        fs,
+        "flange_thickness",
+        p["flange_thickness"],
+    )
+    bore = p["shell_id"] + 2 * p["shell_wall"]
+    writer.dimension(
+        c,
+        (205, 405 - bore * fs / 2),
+        (205, 405 + bore * fs / 2),
+        (flange_box[2] + 20, 405 - bore * fs / 2),
+        fs,
+        "shell_od",
+        bore,
+        angle=90,
+        diameter=True,
+    )
     nozzle = bodies["shell_nozzle_0"]
     ns = fit_scale(min(2, 250 / (p["nozzle_length"] + p["nozzle_od"])))
-    writer.projection(
+    nozzle_side = writer.projection(
         c,
         "NOZZLE_SIDE",
         nozzle,
@@ -739,7 +827,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         (0, 1, 0),
         "NOZZLE - CURVED SHELL INTERFACE",
     )
-    writer.projection(
+    nozzle_end = writer.projection(
         c,
         "NOZZLE_END",
         nozzle,
@@ -749,6 +837,39 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         (1, 0, 0),
         (0, 1, 0),
         "END",
+    )
+    writer.dimension(
+        c,
+        (nozzle_end[0], 410),
+        (nozzle_end[2], 410),
+        (nozzle_end[0], nozzle_end[1] - 20),
+        ns,
+        "nozzle_od",
+        p["nozzle_od"],
+        diameter=True,
+    )
+    nozzle_id = p["nozzle_od"] - 2 * p["nozzle_wall"]
+    writer.dimension(
+        c,
+        (1070, 410 - nozzle_id * ns / 2),
+        (1070, 410 + nozzle_id * ns / 2),
+        (nozzle_end[2] + 20, 410 - nozzle_id * ns / 2),
+        ns,
+        "nozzle_id",
+        nozzle_id,
+        angle=90,
+        diameter=True,
+    )
+    tangent = nozzle_side[2] - p["nozzle_length"] * ns
+    writer.line(c, (tangent, nozzle_side[1]), (tangent, nozzle_side[3]), "CENTER")
+    writer.dimension(
+        c,
+        (tangent, 410),
+        (nozzle_side[2], 410),
+        (tangent, nozzle_side[1] - 25),
+        ns,
+        "nozzle_length",
+        p["nozzle_length"],
     )
     writer.text(
         c,
@@ -770,8 +891,17 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         (0, 1, 0),
         "FLAT COVER - UNAPPROVED THICKNESS",
     )
-    writer.projection(
+    head_side = writer.projection(
         c, "HEAD_SIDE", head, [head.label], (440, 175), hs, (0, 1, 0), (1, 0, 0), "SIDE"
+    )
+    writer.dimension(
+        c,
+        (head_side[0], 175),
+        (head_side[2], 175),
+        (head_side[0], head_side[1] - 18),
+        hs,
+        "cover_thickness",
+        p["cover_thickness"],
     )
     writer.dimension(
         c,
@@ -784,6 +914,26 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         diameter=True,
     )
     saddle = bodies["saddle_0"]
+    saddle_end = writer.projection(
+        c,
+        "SADDLE_END",
+        saddle,
+        [saddle.label],
+        (660, 175),
+        0.5,
+        (1, 0, 0),
+        (0, 1, 0),
+        "SADDLE - AXIAL WIDTH",
+    )
+    writer.dimension(
+        c,
+        (saddle_end[0], 175),
+        (saddle_end[2], 175),
+        (saddle_end[0], saddle_end[1] - 18),
+        0.5,
+        "support_width",
+        p["support_width"],
+    )
     writer.projection(
         c,
         "SADDLE_ISO",
