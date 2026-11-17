@@ -14,6 +14,7 @@ outputs/*-sw-input/
 outputs/*-windows/
 outputs/acceptance/
 outputs/sw-accept-*/
+outputs/*-failed/
 outputs/*.json
 outputs/*.md
 outputs/*.yaml
