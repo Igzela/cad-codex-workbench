@@ -13,6 +13,8 @@ outputs/*.pdf
 outputs/*-sw-input/
 outputs/*-windows/
 outputs/acceptance/
+outputs/acceptance_v2/
+outputs/native_v2/
 outputs/sw-accept-*/
 outputs/*-failed/
 outputs/.*-backup-*/

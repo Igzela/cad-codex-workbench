@@ -1,11 +1,11 @@
+import math
 from copy import deepcopy
 from pathlib import Path
-import math
 
 import pytest
 import yaml
 
-from cadquery.scripts.kerosene_cooler import parameters, thermal, build_components
+from cadquery.scripts.kerosene_cooler import build_components, parameters, thermal
 from scripts.run_requirement import run_requirement
 from validators.common.spec_loader import load_spec
 from validators.kerosene_cooler import measure_cooler, validate_cooler_dxf, validate_pdf
@@ -183,7 +183,9 @@ def test_generation_failure_uses_existing_repair_loop(tmp_path, monkeypatch):
 
 
 def test_native_bundle_is_issued_only_after_validation(tmp_path):
-    import hashlib, json
+    import hashlib
+    import json
+
     from scripts.prepare_solidworks import prepare
 
     path = prepare(ROOT / "specs/assemblies/kerosene_cooler_small.yaml", tmp_path)
@@ -231,7 +233,10 @@ def test_supplied_hot_cp_reports_independent_imbalance_without_approval():
 
 
 def test_real_sections_and_bom_are_measured_against_step(generated, tmp_path):
-    import json, shutil, ezdxf
+    import json
+    import shutil
+
+    import ezdxf
 
     spec = generated / "kerosene_cooler_small.yaml"
     data = json.loads(spec.with_suffix(".drawing.json").read_text())
@@ -297,7 +302,8 @@ def test_invalid_bolt_layout_is_rejected_before_kernel(updates):
 
 
 def test_chord_ended_divider_fluid_pockets_are_detected():
-    from build123d import Solid, Plane
+    from build123d import Plane, Solid
+
     from validators.kerosene_cooler import header_flow_regions
 
     spec = load_spec(ROOT / "specs/assemblies/kerosene_cooler_small.yaml")
@@ -313,3 +319,41 @@ def test_chord_ended_divider_fluid_pockets_are_detected():
     old.label = "pass_divider"
     parts = [old if part.label == "pass_divider" else part for part in parts]
     assert header_flow_regions(parts, p)["front_count"] == 4
+
+
+def test_package_real_validated_cad_without_claiming_native_execution(
+    generated, tmp_path
+):
+    import json
+    import zipfile
+
+    from scripts.package_cooler import package
+
+    archive = package(generated, tmp_path / "package", names=("kerosene_cooler_small",))
+    with zipfile.ZipFile(archive) as zipped:
+        assert zipped.testzip() is None
+        assert any(n.endswith(".step") for n in zipped.namelist())
+        assert not any(
+            n.lower().endswith((".sldprt", ".sldasm", ".slddrw"))
+            for n in zipped.namelist()
+        )
+    assert (
+        "no engineering release"
+        in json.loads((archive.parent / "manifest.json").read_text())["scope"]
+    )
+    with pytest.raises(ValueError, match="already exists"):
+        package(generated, archive.parent, names=("kerosene_cooler_small",))
+
+
+def test_package_refuses_changed_artifact_after_validation(generated, tmp_path):
+    import shutil
+
+    from scripts.package_cooler import package
+
+    source = tmp_path / "changed"
+    shutil.copytree(generated, source)
+    with (source / "kerosene_cooler_small.holes.csv").open("a") as handle:
+        handle.write("bad row\n")
+    with pytest.raises(ValueError, match="artifact SHA mismatch"):
+        package(source, tmp_path / "package", names=("kerosene_cooler_small",))
+    assert not (tmp_path / "package").exists()

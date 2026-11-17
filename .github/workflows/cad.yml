@@ -58,6 +58,10 @@ jobs:
           python scripts/prepare_solidworks.py specs/assemblies/kerosene_cooler_small.yaml
           dotnet solidworks/csharp/bin/Release/net8.0/Cooler.dll "$(find outputs/kerosene_cooler_small-sw-input -name build.json -print -quit)" --validate-input
 
+      - name: Package geometry-validated cooler results (no native SW execution)
+        run: |
+          python scripts/package_cooler.py outputs outputs/review-package --bundle "$(find outputs/kerosene_cooler_small-sw-input -name build.json -print -quit)"
+
       - name: Upload CAD artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -70,3 +74,4 @@ jobs:
             outputs/*.pdf
             outputs/*.json
             outputs/*.csv
+            outputs/review-package/*
