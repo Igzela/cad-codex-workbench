@@ -38,6 +38,9 @@ STL_ANGULAR_TOLERANCE = 0.2
 def build_solid(spec: dict):
     """Build the solid for a loaded spec. Field errors happen before the kernel import."""
     family = part_family(spec)
+    if family == "kerosene_cooler":
+        from cadquery.scripts.kerosene_cooler import build_kerosene_cooler
+        return build_kerosene_cooler(spec)
     if family == "enclosure":
         return build_enclosure(spec)
     if family == "circular_plate":

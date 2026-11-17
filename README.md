@@ -197,12 +197,51 @@ The server's own render, with `direction=iso`, `azimuth=-40`, `elevation=55`:
 
 The gallery views further up are drawn by `cadquery/scripts/render_png.py` with VTK offscreen. CI uses that path and does not install the MCP server. Details are in `mcp/README.md`.
 
-## Roadmap
+## Kerosene cooler and SolidWorks 2024
+
+Current continuation: [v2 workflow and drawing improvements](docs/cooler-v2-workflow.md).
+The cooler now uses B-rep projections/sections, a shared flange bolt pattern,
+measured dimensions, a model-counted BOM and hole-coordinate CSV. Run receipts
+bind artifacts to the spec and source code, and failed edits preserve previous CAD.
+See [v2 acceptance](docs/cooler-v2-acceptance.md) for the current artifacts;
+the earlier portfolio remains a v1 snapshot.
+
+The independent `kerosene_cooler` family adds a 12-tube smoke model and a
+220-tube, 9 m, two-pass geometry example. Both use the existing requirement,
+spec, generator, validator and repair gate. Existing families are preserved.
+
+```bash
+python scripts/run_requirement.py requirements/assemblies/kerosene_cooler_small.yaml
+python scripts/run_requirement.py requirements/assemblies/kerosene_cooler.yaml
+python scripts/accept_linux.py
+python scripts/prepare_solidworks.py specs/assemblies/kerosene_cooler.yaml
+```
+
+Outputs include STEP with repeated components, DXF and three A0 PDF review
+sheets, measurements, thermal diagnostics, and checked native-build inputs.
+STEP is actually re-imported to check solids, hole axes, dimensions, volumes,
+placements and clashes; DXF/PDF are parsed again. See
+[the engineering assumptions and usage](docs/kerosene-cooler.md),
+[technical selection](docs/cad-technology-selection.md) and
+[acceptance evidence](docs/kerosene-cooler-acceptance.md).
+
+The standalone [C# program](solidworks/csharp/Program.cs) creates editable
+extrusions/cuts, reuses one tube master, places an assembly, creates model and
+section drawing views plus dimensions/BOM, and exports native files/PDF/DWG/DXF.
+Six curved auxiliary items are explicitly imported solids. **Windows + SW 2024
+execution is 未实测**, not a passed integration. The program has compiled and
+its input contract has run on Linux. Run [the Windows acceptance](solidworks/README.md)
+on an installed SW 2024 desktop to build and reopen both original and changed
+parameters. No SLDPRT/SLDASM/SLDDRW is claimed from this Linux environment.
+
+The sheets support the 2.5 A0 workload goal; formal drawing compliance, material,
+strength, pressure drop, heat-transfer performance and expansion remain subject
+to engineering review. Water cp is an assumption, and kerosene cp is back-calculated.
+
+## Remaining roadmap
 
 These are Windows-only and are not implemented. The directories are notes for later work:
 
-- SolidWorks API and VBA macros (`solidworks/macros/`, `docs/05-solidworks-automation.md`)
-- SolidWorks C# / .NET (`solidworks/csharp/`)
 - AutoCAD COM automation (`docs/06-autocad-automation.md`)
 - AutoLISP (`autocad/lisp/`)
 

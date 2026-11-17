@@ -2,6 +2,10 @@
 
 SolidWorks is a first-class target for this repository, but native execution requires Windows and an installed SolidWorks environment.
 
+The cooler now has an executable [C# entry and Windows acceptance](../solidworks/README.md).
+It has compiled on Linux; real SW 2024 execution remains 未实测. The sections
+below describe the general approach, not evidence of completed native validation.
+
 ## Preferred Routes
 
 - VBA macro generation for quick SolidWorks-native automation.

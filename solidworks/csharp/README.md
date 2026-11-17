@@ -1,3 +1,5 @@
 # SolidWorks C# API
 
-Place C#/.NET API examples here. Keep examples small and focused on repeatable model construction, feature creation, export, and validation.
+`Cooler.csproj` is a standalone .NET 8 x64 COM client for SW 2024.
+See [configuration, commands and untested limitations](../README.md).
+`dotnet build` and `--validate-input` do not constitute SolidWorks integration.

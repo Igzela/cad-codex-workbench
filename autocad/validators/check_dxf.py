@@ -42,6 +42,9 @@ CHECKS = [
 def validate_dxf(spec_path: Path = SPEC_PATH, dxf_path: Path = DXF_PATH) -> list[str]:
     spec = load_spec(spec_path)
     family = part_family(spec)
+    if family == "kerosene_cooler":
+        from validators.kerosene_cooler import validate_cooler_dxf
+        return validate_cooler_dxf(spec_path, dxf_path)
     if family == "circular_plate":
         from validators.circular_plate import validate_circular_plate_dxf
 

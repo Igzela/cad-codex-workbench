@@ -42,9 +42,25 @@ jobs:
           python scripts/run_requirement.py requirements/benchmark/bc-08.yaml
           python scripts/run_requirement.py requirements/assemblies/dn50_pn16_flange_closure.yaml
           python scripts/run_requirement.py requirements/assemblies/shaft_in_pillow_blocks.yaml
+          python scripts/run_requirement.py requirements/assemblies/kerosene_cooler_small.yaml
+          python scripts/run_requirement.py requirements/assemblies/kerosene_cooler.yaml
 
       - name: Run pytest
         run: python -m pytest -q
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Compile native client and check input contract (no SolidWorks execution)
+        run: |
+          dotnet build solidworks/csharp/Cooler.csproj -c Release
+          python scripts/prepare_solidworks.py specs/assemblies/kerosene_cooler_small.yaml
+          dotnet solidworks/csharp/bin/Release/net8.0/Cooler.dll "$(find outputs/kerosene_cooler_small-sw-input -name build.json -print -quit)" --validate-input
+
+      - name: Package geometry-validated cooler results (no native SW execution)
+        run: |
+          python scripts/package_cooler.py outputs outputs/review-package --bundle "$(find outputs/kerosene_cooler_small-sw-input -name build.json -print -quit)"
 
       - name: Upload CAD artifacts
         uses: actions/upload-artifact@v4
@@ -55,3 +71,7 @@ jobs:
             outputs/*.step
             outputs/*.dxf
             outputs/*.png
+            outputs/*.pdf
+            outputs/*.json
+            outputs/*.csv
+            outputs/review-package/*

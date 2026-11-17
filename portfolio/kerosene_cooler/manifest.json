@@ -1,0 +1,22 @@
+[
+  {
+    "path": "cad-and-native-inputs.zip",
+    "bytes": 3760290,
+    "sha256": "9a91ad5495f3eae853930c6d6e4f4eb20fb6f8ab01f9147c1a174111672aaa64"
+  },
+  {
+    "path": "kerosene_cooler.dxf",
+    "bytes": 139108,
+    "sha256": "0c499029d384099aa6250fe22d17f1f9121fdca512a332865021abadba6d28ef"
+  },
+  {
+    "path": "kerosene_cooler.measurements.json",
+    "bytes": 56132,
+    "sha256": "4820ffad14c0fb79746265c2ca373714fd0483602757f09f4b41b802311268bb"
+  },
+  {
+    "path": "kerosene_cooler.pdf",
+    "bytes": 391251,
+    "sha256": "d1f757c906b941f0d376bede183bd87747e703f1f10450a3695836b37f64c908"
+  }
+]

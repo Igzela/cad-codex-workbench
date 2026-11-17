@@ -11,8 +11,14 @@ the spec or generator source to be newer than that note.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
 from pathlib import Path
+import shutil
 import sys
+import tempfile
+import uuid
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +36,7 @@ _GENERATOR_DIRS: tuple[Path, ...] | None = None
 _DXF_FAMILIES = frozenset(
     {
         "enclosure",
+        "kerosene_cooler",
         "circular_plate",
         "rectangular_plate",
         "inside_corner_bracket",
@@ -39,6 +46,7 @@ _DXF_FAMILIES = frozenset(
 _STEP_FAMILIES = frozenset(
     {
         "enclosure",
+        "kerosene_cooler",
         "circular_plate",
         "rectangular_plate",
         "coaxial_shaft",
@@ -76,12 +84,25 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
     note_path = destination / f"{spec_path.stem}-repair.md"
     _require_edit(spec_path, note_path)
     spec = load_spec(spec_path)
+    if source_fingerprint() != _LOADED_SOURCE_SHA:
+        raise ValueError(
+            "pipeline source changed after this Python process imported it; restart the command before generating CAD"
+        )
+    spec_sha = hashlib.sha256(spec_path.read_bytes()).hexdigest()
+    source_sha = source_fingerprint()
     try:
         write_dxf, write_step = cad_outputs(spec)
     except ValueError as exc:
         destination.mkdir(parents=True, exist_ok=True)
         errors = [" ".join(str(exc).split())]
         _fail(note_path, spec_path, errors)
+        _result(
+            spec_path,
+            destination,
+            errors,
+            expected_spec=spec_sha,
+            expected_source=source_sha,
+        )
         return errors
 
     destination.mkdir(parents=True, exist_ok=True)
@@ -94,27 +115,145 @@ def run_loop(spec_path: str | Path, output_dir: Path | None = None) -> list[str]
     from cadquery.scripts.generate_step import generate_step
     from validators.step.check_step import validate_step
 
-    errors: list[str] = []
-    if write_dxf:
-        errors.extend(_generate("DXF", lambda: generate_dxf(spec_path, dxf_path)))
-    if write_step and not errors:
-        errors.extend(_generate("STEP", lambda: generate_step(spec_path, step_path)))
-    if errors:
-        _fail(note_path, spec_path, errors)
-        return errors
-
-    if write_dxf:
-        errors.extend(validate_dxf(spec_path, dxf_path))
-    if write_step:
-        errors.extend(validate_step(spec_path, step_path))
-    if errors:
-        _fail(note_path, spec_path, errors)
-        return errors
+    # Keep the public filenames/CLI, but preserve previous CAD on a failed edit.
+    # First-run failed geometry remains inspectable at the historical paths.
+    with tempfile.TemporaryDirectory(prefix=f".{stem}-backup-", dir=destination) as tmp:
+        backup = Path(tmp)
+        previous = _artifacts(destination, stem)
+        for path in previous:
+            shutil.copy2(path, backup / path.name)
+        _result(
+            spec_path,
+            destination,
+            [],
+            status="RUNNING",
+            expected_spec=spec_sha,
+            expected_source=source_sha,
+        )
+        errors: list[str] = []
+        if write_dxf:
+            errors.extend(_generate("DXF", lambda: generate_dxf(spec_path, dxf_path)))
+        if write_step and not errors:
+            errors.extend(
+                _generate("STEP", lambda: generate_step(spec_path, step_path))
+            )
+        if not errors:
+            if write_dxf:
+                errors.extend(
+                    _validate("DXF", lambda: validate_dxf(spec_path, dxf_path))
+                )
+            if write_step:
+                errors.extend(
+                    _validate("STEP", lambda: validate_step(spec_path, step_path))
+                )
+        if not errors and (
+            hashlib.sha256(spec_path.read_bytes()).hexdigest() != spec_sha
+            or source_fingerprint() != source_sha
+        ):
+            errors.append(
+                "spec or pipeline source changed during generation/validation; results are not accepted"
+            )
+        if errors:
+            candidate = None
+            if previous:
+                candidate = destination / f"{stem}-failed" / uuid.uuid4().hex[:12]
+                candidate.mkdir(parents=True)
+                for path in _artifacts(destination, stem):
+                    shutil.move(path, candidate / path.name)
+                for path in previous:
+                    shutil.copy2(backup / path.name, path)
+            _fail(note_path, spec_path, errors)
+            _result(
+                spec_path,
+                destination,
+                errors,
+                candidate=candidate,
+                expected_spec=spec_sha,
+                expected_source=source_sha,
+            )
+            return errors
 
     if note_path.exists():
         note_path.unlink()
+    _result(
+        spec_path, destination, [], expected_spec=spec_sha, expected_source=source_sha
+    )
     print("This is a geometry check, not a shop release.")
     return []
+
+
+def source_fingerprint() -> str:
+    """Bind results to the code which generated AND checked them, not mtimes."""
+    source_root = Path(__file__).resolve().parents[1]
+    paths = [
+        source_root / "scripts/run_loop.py",
+        source_root / "scripts/run_requirement.py",
+    ]
+    for directory in (
+        "cadquery/scripts",
+        "autocad/scripts",
+        "autocad/validators",
+        "validators",
+    ):
+        paths.extend((source_root / directory).rglob("*.py"))
+    digest = hashlib.sha256()
+    for path in sorted(set(paths)):
+        if path.is_file():
+            digest.update(str(path.relative_to(source_root)).encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _artifacts(destination: Path, stem: str) -> list[Path]:
+    return [
+        p
+        for p in sorted(destination.glob(f"{stem}.*"))
+        if p.is_file()
+        and p.suffix in {".step", ".dxf", ".pdf", ".stl", ".png", ".json", ".csv"}
+        and p.name != f"{stem}.run.json"
+    ]
+
+
+def _result(
+    spec_path,
+    destination,
+    errors,
+    *,
+    status=None,
+    candidate=None,
+    expected_spec=None,
+    expected_source=None,
+):
+    record = dict(
+        status=status or ("FAIL" if errors else "PASS"),
+        utc=datetime.now(timezone.utc).isoformat(),
+        spec_sha256=expected_spec or hashlib.sha256(spec_path.read_bytes()).hexdigest(),
+        source_sha256=expected_source or source_fingerprint(),
+        errors=errors,
+        failed_candidate=str(candidate) if candidate else None,
+        artifacts=[
+            dict(
+                path=p.name,
+                sha256=hashlib.sha256(p.read_bytes()).hexdigest(),
+                bytes=p.stat().st_size,
+            )
+            for p in _artifacts(destination, spec_path.stem)
+        ],
+        engineering_status="NOT APPROVED; geometry checks only",
+    )
+    (destination / f"{spec_path.stem}.run.json").write_text(
+        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+def _validate(label, validate):
+    try:
+        errors = validate()
+        if not isinstance(errors, list) or not all(isinstance(e, str) for e in errors):
+            raise ValueError("validator must return a list of error strings")
+        return errors
+    except Exception as exc:
+        return [f"{label} validator: {' '.join(str(exc).split())}"]
 
 
 def _require_edit(spec_path: Path, note_path: Path) -> None:
@@ -125,8 +264,10 @@ def _require_edit(spec_path: Path, note_path: Path) -> None:
     note_time = note_path.stat().st_mtime_ns
     if source.stat().st_mtime_ns > note_time:
         return
-    directories = _GENERATOR_DIRS if _GENERATOR_DIRS is not None else (
-        REPO_ROOT / "autocad/scripts", REPO_ROOT / "cadquery/scripts"
+    directories = (
+        _GENERATOR_DIRS
+        if _GENERATOR_DIRS is not None
+        else (REPO_ROOT / "autocad/scripts", REPO_ROOT / "cadquery/scripts")
     )
     for directory in directories:
         if any(
@@ -192,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     return 1 if errors else 0
 
+
+_LOADED_SOURCE_SHA = source_fingerprint()
 
 if __name__ == "__main__":
     raise SystemExit(main())

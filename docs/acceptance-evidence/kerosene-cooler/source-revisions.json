@@ -1,0 +1,32 @@
+[
+  {
+    "repository": "xarial/codestack",
+    "sha": "0cde3849a184cdbbface61238ef431a6ebb9d530",
+    "date": "2026-05-07T01:24:13Z"
+  },
+  {
+    "repository": "xarial/xcad",
+    "sha": "f9feb293f74576a6a5dbb3ffcca99502e0a257ed",
+    "date": "2026-02-25T06:02:00Z"
+  },
+  {
+    "repository": "gumyr/build123d",
+    "sha": "811152240553fd5ca4c015bb94c3aef50602fc6c",
+    "date": "2026-11-14T18:39:14Z"
+  },
+  {
+    "repository": "pzfreo/build123d-mcp",
+    "sha": "ffa873d7e763a34eed2b49a8c2fbc908b622a71d",
+    "date": "2026-11-16T11:39:43Z"
+  },
+  {
+    "repository": "CadQuery/cadquery",
+    "sha": "aa9f0d7fd835850dfeffe896290f857b80d64b35",
+    "date": "2026-11-16T06:45:28Z"
+  },
+  {
+    "repository": "FreeCAD/FreeCAD",
+    "sha": "9fc061fd4cc30ad9ce593a0e3670c8f3700558ca",
+    "date": "2026-11-16T19:37:32Z"
+  }
+]

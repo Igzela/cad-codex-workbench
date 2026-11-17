@@ -1,0 +1,409 @@
+{
+  "status": "PASS",
+  "utc": "2026-11-17T05:11:43.544973+00:00",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "commit": "602e8d552ff686259a90f716982e9843c020db0b",
+  "versions": {
+    "build123d": "0.13.0",
+    "ezdxf": "1.4.5",
+    "pytest": "9.2.0",
+    "vtk": "9.7.2",
+    "pyyaml": "6.0.3",
+    "pypdf": "6.1.3",
+    "matplotlib": "3.11.2"
+  },
+  "requirements": [
+    {
+      "requirement": "requirements/assemblies/dn50_pn16_flange_closure.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 14.248
+    },
+    {
+      "requirement": "requirements/assemblies/kerosene_cooler.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 237.093
+    },
+    {
+      "requirement": "requirements/assemblies/kerosene_cooler_small.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 18.155
+    },
+    {
+      "requirement": "requirements/assemblies/shaft_in_pillow_blocks.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 1.041
+    },
+    {
+      "requirement": "requirements/benchmark/bc-01.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.058
+    },
+    {
+      "requirement": "requirements/benchmark/bc-02.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.026
+    },
+    {
+      "requirement": "requirements/benchmark/bc-03.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.033
+    },
+    {
+      "requirement": "requirements/benchmark/bc-04.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.105
+    },
+    {
+      "requirement": "requirements/benchmark/bc-05.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.067
+    },
+    {
+      "requirement": "requirements/benchmark/bc-06.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.073
+    },
+    {
+      "requirement": "requirements/benchmark/bc-07.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.099
+    },
+    {
+      "requirement": "requirements/benchmark/bc-08.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.038
+    },
+    {
+      "requirement": "requirements/examples/housing_v1.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.275
+    },
+    {
+      "requirement": "requirements/examples/housing_v2.yaml",
+      "status": "PASS",
+      "errors": [],
+      "seconds": 0.269
+    }
+  ],
+  "pytest": {
+    "command": "python -m pytest -q",
+    "status": "PASS",
+    "log": "pytest.log"
+  },
+  "artifacts": [
+    {
+      "path": "bc-01.dxf",
+      "bytes": 15731,
+      "sha256": "77f2e9ca571fb4a99acee0839515922eeb9dea5583f55e23897cf0ae08e0036f"
+    },
+    {
+      "path": "bc-01.run.json",
+      "bytes": 657,
+      "sha256": "6131613e1a8f2b60f2aa79f353fbd9c5231c9bd1a22f63d8d162b1c8a98a6349"
+    },
+    {
+      "path": "bc-01.step",
+      "bytes": 9260,
+      "sha256": "7978df5fd328ccd7afb4ecb86e86e9412c8962f7abfd7e6a62a8d741ea16c03e"
+    },
+    {
+      "path": "bc-01.yaml",
+      "bytes": 199,
+      "sha256": "3c18282fb25a1ee41bd7a93955e45566a7baeaf98ac5e1ea9a667b8b0dbbcdc1"
+    },
+    {
+      "path": "bc-02.run.json",
+      "bytes": 512,
+      "sha256": "f787c3b3703740c3800f069a8bd55fec0569924798245e6dae1b82be2d4ec4aa"
+    },
+    {
+      "path": "bc-02.step",
+      "bytes": 7148,
+      "sha256": "ba0808b8bc4a1603b97c837e86681dc1a348b6d784f6177e6ba5ad8b5322788c"
+    },
+    {
+      "path": "bc-02.yaml",
+      "bytes": 202,
+      "sha256": "9362ce399f10c36da44c50a6288fc5284cbe14761e571cf0d5784c46285d4c09"
+    },
+    {
+      "path": "bc-03.dxf",
+      "bytes": 16246,
+      "sha256": "7773014a66236bdd1a60a71621281b67dd48bd235d9cb7b7e1ad5944a40cf05d"
+    },
+    {
+      "path": "bc-03.run.json",
+      "bytes": 512,
+      "sha256": "3534082275eed5809c83eab18452fd8b73897eea6d650c54f49d49355c2ad2f2"
+    },
+    {
+      "path": "bc-03.yaml",
+      "bytes": 452,
+      "sha256": "c613aa8f61f9dcd72604c0305c3ea9b2154764ca22b356a7fb5734ecc6c4a774"
+    },
+    {
+      "path": "bc-04.dxf",
+      "bytes": 15914,
+      "sha256": "901affcc8dae3d0b3cfc7c511f4b0ab8a5346dd1b98f95bcf20fcba9134240e7"
+    },
+    {
+      "path": "bc-04.run.json",
+      "bytes": 658,
+      "sha256": "3b67255ccd70f857e43f3eb3e70952809df55789d4c0378c2a670ccc3606869a"
+    },
+    {
+      "path": "bc-04.step",
+      "bytes": 37332,
+      "sha256": "9ef4bfd86be279e9c79d9b2d0760dde402d88ef78d4add9fb8deb7be6b79d982"
+    },
+    {
+      "path": "bc-04.yaml",
+      "bytes": 308,
+      "sha256": "4cae942026ba2fa98b7296fef87eca8397a541a97c5142565a217456b194e205"
+    },
+    {
+      "path": "bc-05.run.json",
+      "bytes": 513,
+      "sha256": "81b344acc73e9af2b29337478c17e7dabc5144f39df9135555ce4bb671870e1e"
+    },
+    {
+      "path": "bc-05.step",
+      "bytes": 36664,
+      "sha256": "d58108c8d617f69319bd41c95f323e6d3d8d91e3e1347efb8ee8afa3a8e98e6d"
+    },
+    {
+      "path": "bc-05.yaml",
+      "bytes": 317,
+      "sha256": "a604886e4da1100f9d13068481ab84304833f2a6cbeb8c17d5112ec98c124e80"
+    },
+    {
+      "path": "bc-06.dxf",
+      "bytes": 16083,
+      "sha256": "f9a56175c62c9cd779134de4bd9a17013f74b2a732f2e72809a11998b2a1732a"
+    },
+    {
+      "path": "bc-06.run.json",
+      "bytes": 658,
+      "sha256": "d0bd5b2d4ee133c105cc0fe562aaa3e22a6ff03feb1458a303bcf555ad758240"
+    },
+    {
+      "path": "bc-06.step",
+      "bytes": 20426,
+      "sha256": "48a2a900093c19db4a527320cc84a6a32af713a002a96f0a0f65eb12b2e54f34"
+    },
+    {
+      "path": "bc-06.yaml",
+      "bytes": 293,
+      "sha256": "d40beeea8b8f1dc3022e77bd4564e387c44547618a6b3b92dbfbbc6d1697582e"
+    },
+    {
+      "path": "bc-07.dxf",
+      "bytes": 16182,
+      "sha256": "d149e1d22cf64fbe799e979d0269aff596bd5f818547e1cb1adf257bdf8c9886"
+    },
+    {
+      "path": "bc-07.run.json",
+      "bytes": 658,
+      "sha256": "ec4d944893c59c7130a48580234234ac4e32dee80b1886abbee5bfdaff765580"
+    },
+    {
+      "path": "bc-07.step",
+      "bytes": 24138,
+      "sha256": "aa009e9a34ab15b9f33f12a8cd20943c7cdbe85cdfd92f3ce4667882d6ac81c6"
+    },
+    {
+      "path": "bc-07.yaml",
+      "bytes": 308,
+      "sha256": "8ef7db6007934fc6eb62cf36538218e07ba23d918a37c614cdc77e9c1693fc52"
+    },
+    {
+      "path": "bc-08.run.json",
+      "bytes": 513,
+      "sha256": "7d694be6c4f5d4f48947a4d151a7e14392139af579685092e01cc0ed63430ee9"
+    },
+    {
+      "path": "bc-08.step",
+      "bytes": 13362,
+      "sha256": "b11dc631d88f8c24278704185d13e3fc32ecfd8de3889e9d427db76cd41dc225"
+    },
+    {
+      "path": "bc-08.yaml",
+      "bytes": 308,
+      "sha256": "bc78e5ff99f819ec4234716db9b96958481788a3a0d070a68903429907c16e9d"
+    },
+    {
+      "path": "dn50_pn16_flange_closure.run.json",
+      "bytes": 532,
+      "sha256": "cd09fc655b575e0da82552c37064f6cbdc333e46abdddd1b345197109aca5af0"
+    },
+    {
+      "path": "dn50_pn16_flange_closure.step",
+      "bytes": 66782,
+      "sha256": "e8aef856fa5bae8b3fdc95810d1da72cfed689b011d0e23c64c3efb9f96da317"
+    },
+    {
+      "path": "dn50_pn16_flange_closure.yaml",
+      "bytes": 1858,
+      "sha256": "1e5354b0c9406c75864bb4b5292a7332569c4f9922e10f73cf4fa44027f4c9e1"
+    },
+    {
+      "path": "housing_v1.dxf",
+      "bytes": 17734,
+      "sha256": "a30240c21a0cefe7a5399f0b3232e2664b5764eee93976b1c82eb1c388ec473d"
+    },
+    {
+      "path": "housing_v1.run.json",
+      "bytes": 669,
+      "sha256": "2f15780e03e33b05fb624782c6f87b8522097c03106abbd1694cb9b0fd2b75d1"
+    },
+    {
+      "path": "housing_v1.step",
+      "bytes": 109808,
+      "sha256": "3c03b7561d9577e756cf11b44cb4276079322e34ffa132d8455fafee16c5f885"
+    },
+    {
+      "path": "housing_v1.yaml",
+      "bytes": 718,
+      "sha256": "5bf879fe8107b6ad353ccbd8c4b8996510c055f0260ff86ab9aefaa2bee4ee14"
+    },
+    {
+      "path": "housing_v2.dxf",
+      "bytes": 17836,
+      "sha256": "03cd959aa506d83504b08c0ce777e73ee036238e5193b5d76e6301f525f08f74"
+    },
+    {
+      "path": "housing_v2.run.json",
+      "bytes": 669,
+      "sha256": "8c3104806baefee0c4fb54f808be6b49289b203f980c5c66f3ea1df25109a710"
+    },
+    {
+      "path": "housing_v2.step",
+      "bytes": 112864,
+      "sha256": "b8a6a7ba16a9063451789b92008e4e091e5277d5ebe84f90b4f14b572794de87"
+    },
+    {
+      "path": "housing_v2.yaml",
+      "bytes": 801,
+      "sha256": "91d3512645486e5a07b6a033319eab3908e05d5bd2de9b7dca60e05fe1d7655e"
+    },
+    {
+      "path": "kerosene_cooler.drawing.json",
+      "bytes": 38690,
+      "sha256": "1370e294cb0359e9dcf7b698e6234b23ea51f03bf6a4cab0158ba59b3f835914"
+    },
+    {
+      "path": "kerosene_cooler.dxf",
+      "bytes": 964931,
+      "sha256": "9ffcc5eb9e077106999041e674054c4fcc1a0ccf180af884e2ca8d5fe9661c6a"
+    },
+    {
+      "path": "kerosene_cooler.holes.csv",
+      "bytes": 5331,
+      "sha256": "b661d9e48bf90f9dc29fc05ad23f9bac43d50c5a1c27527b6999aa5c40a9803a"
+    },
+    {
+      "path": "kerosene_cooler.measurements.json",
+      "bytes": 57823,
+      "sha256": "ab1258bb2fef7a5f27cf69bc5a8689662e990c5c48680742b40c1b854ef9557f"
+    },
+    {
+      "path": "kerosene_cooler.pdf",
+      "bytes": 822895,
+      "sha256": "acb793d6eebe8109f724492640e35dcfa6bd54b9a6fa7980627375a76df11d52"
+    },
+    {
+      "path": "kerosene_cooler.run.json",
+      "bytes": 1331,
+      "sha256": "44d219f7d7241d27b6c653f83c3a14fa774525138433c72be26b77f35f0b8368"
+    },
+    {
+      "path": "kerosene_cooler.step",
+      "bytes": 15793373,
+      "sha256": "d753f75492b97052f079ac113a1aa327f1d0c161307943751899124b32f0db19"
+    },
+    {
+      "path": "kerosene_cooler.yaml",
+      "bytes": 1047,
+      "sha256": "afb481c2cc9538d26a42d29f090a7f994003b904c857a7153ffdd173e55f64da"
+    },
+    {
+      "path": "kerosene_cooler_small.drawing.json",
+      "bytes": 20032,
+      "sha256": "403e23a6c300876ede87f5927f369e0164448615d7bbdf575da89fa2e952cf22"
+    },
+    {
+      "path": "kerosene_cooler_small.dxf",
+      "bytes": 287533,
+      "sha256": "4e594a964449a30dde850b65de1b84a3a9ca665d2586d445f1f85feb0fd5b365"
+    },
+    {
+      "path": "kerosene_cooler_small.holes.csv",
+      "bytes": 303,
+      "sha256": "abf08f8f608a17dd7204ca2da8126038e8eb98b3610d97e6bd19cf87c99dfa10"
+    },
+    {
+      "path": "kerosene_cooler_small.measurements.json",
+      "bytes": 10430,
+      "sha256": "d73bac594eb27cbd0046d3517b4deae8612405069a91004a0bcc25cd5488c11d"
+    },
+    {
+      "path": "kerosene_cooler_small.pdf",
+      "bytes": 697673,
+      "sha256": "4e4bbb28b5f728ffcf0b110fbecd3df43be77601f7b4d80f821165f782014c01"
+    },
+    {
+      "path": "kerosene_cooler_small.run.json",
+      "bytes": 1365,
+      "sha256": "fa381dce8948f3affc6bee16d7f5bcd5cb7dcbd50eaf07b0d76d35624eaa9a70"
+    },
+    {
+      "path": "kerosene_cooler_small.step",
+      "bytes": 1039940,
+      "sha256": "6375685776f79070162de3e0128d78b975ea438d25f70b7dfafad30f9e8203d3"
+    },
+    {
+      "path": "kerosene_cooler_small.yaml",
+      "bytes": 962,
+      "sha256": "532ce5ee27c7b2c84810ae7c35046cdd5a6eb9b10ccb45776f2cffa1c8be72bb"
+    },
+    {
+      "path": "shaft_in_pillow_blocks.dxf",
+      "bytes": 25368,
+      "sha256": "80d5d56eca2c0c86bdd716b17760d4a0484ceecc2ae0199bb8c81e9b67c5e095"
+    },
+    {
+      "path": "shaft_in_pillow_blocks.run.json",
+      "bytes": 693,
+      "sha256": "7c0d7db6288f614e92c8dee95c0308830054881093f1951cb5b33785d51f9839"
+    },
+    {
+      "path": "shaft_in_pillow_blocks.step",
+      "bytes": 313026,
+      "sha256": "a40382d4d91c8844eca669abd19d4c44ba0552f64a8820bcf54978da30ca9291"
+    },
+    {
+      "path": "shaft_in_pillow_blocks.yaml",
+      "bytes": 1349,
+      "sha256": "3a810b6738dd8c4abcfc2a8768fca0312a1fbab423571d9bc7047caf5265230a"
+    }
+  ],
+  "windows_solidworks": {
+    "status": "SKIP",
+    "reason": "Real Windows + SolidWorks 2024 unavailable; no COM mock used"
+  },
+  "scope": "cross-platform generation, geometry and drawing-data checks; no engineering release"
+}

@@ -1,0 +1,238 @@
+{
+  "scope": "verified geometry/drawing data; no engineering release or real SW execution",
+  "source_sha256": "8eb41c0e99da7520318fcfb290c38ad1ed9974ae8d9e077bf7322a3dd5b1f319",
+  "files": [
+    {
+      "path": "cad-and-native-inputs.zip",
+      "bytes": 4870758,
+      "sha256": "25684c0812e991784fdd1a8e95003f19205eca7797366380a7d947f14e869f44"
+    },
+    {
+      "path": "kerosene_cooler.drawing.json",
+      "bytes": 38690,
+      "sha256": "1370e294cb0359e9dcf7b698e6234b23ea51f03bf6a4cab0158ba59b3f835914"
+    },
+    {
+      "path": "kerosene_cooler.dxf",
+      "bytes": 964931,
+      "sha256": "9ffcc5eb9e077106999041e674054c4fcc1a0ccf180af884e2ca8d5fe9661c6a"
+    },
+    {
+      "path": "kerosene_cooler.holes.csv",
+      "bytes": 5331,
+      "sha256": "b661d9e48bf90f9dc29fc05ad23f9bac43d50c5a1c27527b6999aa5c40a9803a"
+    },
+    {
+      "path": "kerosene_cooler.measurements.json",
+      "bytes": 57823,
+      "sha256": "ab1258bb2fef7a5f27cf69bc5a8689662e990c5c48680742b40c1b854ef9557f"
+    },
+    {
+      "path": "kerosene_cooler.pdf",
+      "bytes": 822895,
+      "sha256": "acb793d6eebe8109f724492640e35dcfa6bd54b9a6fa7980627375a76df11d52"
+    }
+  ],
+  "zip_entries": [
+    {
+      "path": "kerosene_cooler/kerosene_cooler.drawing.json",
+      "sha256": "1370e294cb0359e9dcf7b698e6234b23ea51f03bf6a4cab0158ba59b3f835914"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.dxf",
+      "sha256": "9ffcc5eb9e077106999041e674054c4fcc1a0ccf180af884e2ca8d5fe9661c6a"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.holes.csv",
+      "sha256": "b661d9e48bf90f9dc29fc05ad23f9bac43d50c5a1c27527b6999aa5c40a9803a"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.measurements.json",
+      "sha256": "ab1258bb2fef7a5f27cf69bc5a8689662e990c5c48680742b40c1b854ef9557f"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.pdf",
+      "sha256": "acb793d6eebe8109f724492640e35dcfa6bd54b9a6fa7980627375a76df11d52"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.run.json",
+      "sha256": "44d219f7d7241d27b6c653f83c3a14fa774525138433c72be26b77f35f0b8368"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.step",
+      "sha256": "d753f75492b97052f079ac113a1aa327f1d0c161307943751899124b32f0db19"
+    },
+    {
+      "path": "kerosene_cooler/kerosene_cooler.yaml",
+      "sha256": "afb481c2cc9538d26a42d29f090a7f994003b904c857a7153ffdd173e55f64da"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/baffle.step",
+      "sha256": "184fcf9a0d4381d332d0266d159e40663f72f6317f51b42714d152f81b17bce6"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/build.json",
+      "sha256": "2b161e55422575c2d193566b7a8cd8bc40d1f0744fac5c21ee489f8325391145"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/channel_front.step",
+      "sha256": "e6517830c87aaa87a8f98fc46c5f55603d6c575556479e9eda137ca967c77304"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/channel_rear.step",
+      "sha256": "179bc24e477886998315af4ffd94fb6fff48ae2ddc972acb6621221d334ccb99"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/divider.step",
+      "sha256": "953e5822e5c032a23d1c2ce5e9faebefa3c93fb4d9d379cc5563bab236c58dc4"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/flange.step",
+      "sha256": "dc8222977bd7d0b57dace14869631b5a0efcde359b375a549fa125c371582938"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/head.step",
+      "sha256": "f3b679a74c013aeb1473a96b10b4379ed1b40bf8cd6fbaf18d0817afeb975023"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/saddle_0.step",
+      "sha256": "025f9b0159547af9d2854faac4263f8182563b0073328b0daa768821f5fdf762"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/saddle_1.step",
+      "sha256": "3c2aa9a96ff75dec9505fd0825ccb0b324cc4d6c471290cadc5b8acc06d00073"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/shell.step",
+      "sha256": "c5233839127c0165149e7a4c521ef3cc480a16bcfb1ce87fbce6e2b12fafa7d4"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/shell_nozzle_0.step",
+      "sha256": "53f181c281c7210cdfff12d3059ef64ba41e823ee51fa4d753c8a6f74fea8a05"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/shell_nozzle_1.step",
+      "sha256": "2324acbb6b29b96ec022708a963e67ca45acda3698660c3abcc1f7151397740c"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/tube.step",
+      "sha256": "aeec4dd9abe192cfbdc2be50f975e07b2bbf813e21fd13db266c29490e1ed10d"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/tube_sheet.step",
+      "sha256": "ce1eb39309de575ad1dcb6f169e459df50caa29732a72ae1918fd65fcfda8864"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/validation.json",
+      "sha256": "e7c3d81ef4a51a02b413d07b645c19df8cdbdde3ae7ad25166ba2e336d46558c"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/water_nozzle_-1.step",
+      "sha256": "9b387b140706c7a945b956483b91ce44156a40bb590714ffcc6ede4bc7b5e5c0"
+    },
+    {
+      "path": "kerosene_cooler/solidworks-input/water_nozzle_1.step",
+      "sha256": "46aa27662d552334ac5f20bfeb0392a08e90c315a3eacbe172cead256aff78e8"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.drawing.json",
+      "sha256": "403e23a6c300876ede87f5927f369e0164448615d7bbdf575da89fa2e952cf22"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.dxf",
+      "sha256": "4e594a964449a30dde850b65de1b84a3a9ca665d2586d445f1f85feb0fd5b365"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.holes.csv",
+      "sha256": "abf08f8f608a17dd7204ca2da8126038e8eb98b3610d97e6bd19cf87c99dfa10"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.measurements.json",
+      "sha256": "d73bac594eb27cbd0046d3517b4deae8612405069a91004a0bcc25cd5488c11d"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.pdf",
+      "sha256": "4e4bbb28b5f728ffcf0b110fbecd3df43be77601f7b4d80f821165f782014c01"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.run.json",
+      "sha256": "fa381dce8948f3affc6bee16d7f5bcd5cb7dcbd50eaf07b0d76d35624eaa9a70"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.step",
+      "sha256": "6375685776f79070162de3e0128d78b975ea438d25f70b7dfafad30f9e8203d3"
+    },
+    {
+      "path": "kerosene_cooler_small/kerosene_cooler_small.yaml",
+      "sha256": "532ce5ee27c7b2c84810ae7c35046cdd5a6eb9b10ccb45776f2cffa1c8be72bb"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/baffle.step",
+      "sha256": "fa045accca36b205055ebd4dfa38e9c5fa35cf4fa297e6fbc9c13a6ed6d88057"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/build.json",
+      "sha256": "6b5ee5f6e7fb0afbeba1028424fed846b85a65e2ab2e1d287a39f197ce09b6df"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/channel_front.step",
+      "sha256": "d46aa199c85fb7d0c0891290f7699d0b4ec4db35c1ca1ed9acbe09f46615f701"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/channel_rear.step",
+      "sha256": "26ad8551c128de2f65cbe25d9b076cc20e5e8d57e89c99bd085467421eaa7f34"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/divider.step",
+      "sha256": "4d4ea5944826bfd52159374e7aae05abaae0e5f1e71d1d6ebdd1294c35746f5b"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/flange.step",
+      "sha256": "e5a841f67244e943ef2d3caa5db1f4ca083ebab77ec1aee3c523078984c7ea24"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/head.step",
+      "sha256": "0b52299c527647e8982920a2efc027a9def40ea9a8f73e412ce788e678907e19"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/saddle_0.step",
+      "sha256": "155830dd5ca63c883df6281592f9b5ddbeb0bbbd8c99607589e8ba9aa1b1fa7e"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/saddle_1.step",
+      "sha256": "666ca8a86477100de0184e59f63d77c390f1308a7f2282a56b51871459c69cfa"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/shell.step",
+      "sha256": "2861916d3b6f843537c7c67df07a293834e59074c38548bb96e3721368843174"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/shell_nozzle_0.step",
+      "sha256": "099b13e1ab43a45dcaf0b5a178df36198b11b00d164c988715ee312e8a852834"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/shell_nozzle_1.step",
+      "sha256": "286e066aa3898d49c4d5399a36ed6b32a6be054a0fa5b7b1f0e70dae20fba24a"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/tube.step",
+      "sha256": "37b663b56d63691821fe60bcf028c85a0feceb2386725e7b84af14e1f16939f8"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/tube_sheet.step",
+      "sha256": "656c21ae37d44f3599426290b9f361c85f55c889448711fb4679f8fdb6eb8b3d"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/validation.json",
+      "sha256": "470d1ddb002d148b2a093d720821d9a37af9bec80c5280eb0a01f4738e8aebf9"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/water_nozzle_-1.step",
+      "sha256": "eca1fb4ae686a0984a88653939ff75b4cdbe2433b8199415259013bf6f7376cd"
+    },
+    {
+      "path": "kerosene_cooler_small/solidworks-input/water_nozzle_1.step",
+      "sha256": "87b075d9c8f4eec51ee36dff36c8bb59bd22a177b7743acf168b8cb194192b25"
+    }
+  ]
+}
