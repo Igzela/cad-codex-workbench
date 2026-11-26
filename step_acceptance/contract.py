@@ -21,14 +21,18 @@ class ContractLoader(yaml.SafeLoader):
         return mapping
 
 
+BORE_SELECTOR = {
+    "position_mm", "axis", "search_radius_mm",
+    "diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg",
+}
 CHECK_FIELDS = {
     "solid_count": {"expected"},
     "solid_validity": set(),
     "bounding_box": {"min_mm", "max_mm", "tolerance_mm"},
     "volume": {"expected_mm3", "tolerance_mm3"},
-    "cylindrical_hole": {
-        "kind", "position_mm", "axis", "search_radius_mm",
-        "diameter_mm", "diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg",
+    "cylindrical_hole": BORE_SELECTOR | {"kind", "diameter_mm"},
+    "counterbored_hole": BORE_SELECTOR | {
+        "pilot_diameter_mm", "counterbore_diameter_mm", "counterbore_depth_mm", "depth_tolerance_mm",
     },
 }
 
@@ -60,6 +64,20 @@ def _vector(value: Any, key: str) -> tuple[float, float, float]:
     return tuple(as_number(item, key) for item in value)
 
 
+def _validate_bore_selector(check: dict) -> None:
+    for key in ("position_mm", "axis"):
+        check[key] = _vector(check[key], key)
+    if abs(norm(check["axis"]) - 1.0) > 1e-6:
+        raise ValueError("axis must be a unit vector")
+    for key in ("diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg"):
+        check[key] = _number(check, key)
+    check["search_radius_mm"] = _number(check, "search_radius_mm", positive=True)
+    if check["search_radius_mm"] < check["position_tolerance_mm"]:
+        raise ValueError("search_radius_mm must cover position_tolerance_mm")
+    if check["angle_tolerance_deg"] >= 90:
+        raise ValueError("angle_tolerance_deg must be less than 90")
+
+
 def _check_fields(check: dict) -> dict:
     kind = check["type"]
     if kind not in CHECK_FIELDS:
@@ -84,23 +102,20 @@ def _check_fields(check: dict) -> dict:
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")
-        for key in ("position_mm", "axis"):
-            check[key] = _vector(check[key], key)
-        if abs(norm(check["axis"]) - 1.0) > 1e-6:
-            raise ValueError("axis must be a unit vector")
-        for key in ("diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg"):
-            check[key] = _number(check, key)
-        for key in ("diameter_mm", "search_radius_mm"):
-            check[key] = _number(check, key, positive=True)
-        if check["search_radius_mm"] < check["position_tolerance_mm"]:
-            raise ValueError("search_radius_mm must cover position_tolerance_mm")
-        if check["angle_tolerance_deg"] >= 90:
-            raise ValueError("angle_tolerance_deg must be less than 90")
+        _validate_bore_selector(check)
+        check["diameter_mm"] = _number(check, "diameter_mm", positive=True)
         if ("length_mm" in check) != ("length_tolerance_mm" in check):
             raise ValueError("length_mm and length_tolerance_mm must be supplied together")
         if "length_mm" in check:
             check["length_mm"] = _number(check, "length_mm", positive=True)
             check["length_tolerance_mm"] = _number(check, "length_tolerance_mm")
+    elif kind == "counterbored_hole":
+        _validate_bore_selector(check)
+        for key in ("pilot_diameter_mm", "counterbore_diameter_mm", "counterbore_depth_mm"):
+            check[key] = _number(check, key, positive=True)
+        if check["counterbore_diameter_mm"] <= check["pilot_diameter_mm"]:
+            raise ValueError("counterbore diameter must exceed pilot diameter")
+        check["depth_tolerance_mm"] = _number(check, "depth_tolerance_mm")
     return check
 
 

@@ -49,20 +49,21 @@ def split_block(radius=3):
         return left.fuse(right)
 
 
+def counterbore_block():
+    body = box(20, 20, 10) - cylinder(3, 12, (10, 10, -1))
+    return body - cylinder(5, 6, (10, 10, 6))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", choices=("clevis", "sensor_block", "split_block"))
+    models = {"sensor_block": sensor_block, "split_block": split_block, "counterbore_block": counterbore_block}
+    parser.add_argument("model", choices=("clevis", *models))
     parser.add_argument("output", type=Path)
     parser.add_argument("--variant", choices=VARIANTS, default="nominal")
     args = parser.parse_args()
     if args.model != "clevis" and args.variant != "nominal":
         parser.error("defect variants are available for the clevis")
-    if args.model == "clevis":
-        part = clevis(args.variant)
-    elif args.model == "sensor_block":
-        part = sensor_block()
-    else:
-        part = split_block()
+    part = clevis(args.variant) if args.model == "clevis" else models[args.model]()
     if not export_step(part, args.output):
         raise RuntimeError("STEP export failed")
 

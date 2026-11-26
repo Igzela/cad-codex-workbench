@@ -95,8 +95,7 @@ def _axis_hits(solid, position: Vec3, axis: Vec3) -> list[float] | None:
     return [intersector.WParameter(index) for index in range(1, intersector.NbPnt() + 1)]
 
 
-def _bore_ends(solid, neighbors_by_edge, axes, wall, radius: float) -> tuple | None:
-    position, axis = axes[wall]
+def circular_wall_rims(wall, position: Vec3, axis: Vec3, radius: float) -> tuple | None:
     rims = [edge for edge in wall.edges() if not BRep_Tool.IsClosed_s(edge.wrapped, wall.wrapped)]
     if len(rims) != 2:
         return None
@@ -114,7 +113,15 @@ def _bore_ends(solid, neighbors_by_edge, axes, wall, radius: float) -> tuple | N
     length = stations[1] - stations[0]
     if length <= EPS_MM or abs(wall.area / (math.tau * radius) - length) > EPS_MM:
         return None
+    return rims, stations
 
+
+def _bore_ends(solid, neighbors_by_edge, axes, wall, radius: float) -> tuple | None:
+    position, axis = axes[wall]
+    measured = circular_wall_rims(wall, position, axis, radius)
+    if measured is None:
+        return None
+    rims, stations = measured
     ends = tuple(_end_role(rim, wall, neighbors_by_edge, axes) for rim in rims)
     if None in ends or "rim" not in ends:
         return None
@@ -224,7 +231,7 @@ def _split_through(solid, neighbors_by_edge, axes, walls, radius: float) -> tupl
     return None
 
 
-def inspect_bores(solid) -> tuple[list[Bore], bool]:
+def cylindrical_topology(solid) -> tuple:
     faces = list(solid.faces())
     neighbors_by_edge = defaultdict(list)
     for face in faces:
@@ -244,7 +251,11 @@ def inspect_bores(solid) -> tuple[list[Bore], bool]:
         radial = sub(offset, scale(axis, dot(offset, axis)))
         if dot(tuple(face.normal_at(sample)), radial) < 0:
             axes[face] = position, axis
+    return neighbors_by_edge, axes, has_other_surfaces
 
+
+def inspect_bores(solid) -> tuple[list[Bore], bool]:
+    neighbors_by_edge, axes, has_other_surfaces = cylindrical_topology(solid)
     bores = []
     for walls in _wall_groups(neighbors_by_edge, axes):
         first = walls[0]

@@ -75,6 +75,12 @@ class StepGeometry:
 
         return inspect_bores(self.solids[0])
 
+    @cached_property
+    def counterbores(self):
+        from step_acceptance.counterbores import inspect_counterbores
+
+        return inspect_counterbores(self.solids[0])
+
 
 def _bounding_box(shape) -> dict:
     from OCP.Bnd import Bnd_Box
@@ -131,6 +137,10 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
         }
     if len(model.solids) != 1:
         return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
+    if kind == "counterbored_hole":
+        from step_acceptance.counterbores import measure_counterbore
+
+        return measure_counterbore(check, model.counterbores)
 
     from step_acceptance.holes import measure_hole
 
