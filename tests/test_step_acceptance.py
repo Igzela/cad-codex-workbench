@@ -260,6 +260,60 @@ def test_counterbore_does_not_pass_plain_through_check(tmp_path):
     assert "length_mm" not in check["candidate"]
 
 
+@pytest.mark.parametrize("depth, status", [(12, "PASS"), (9, "FAIL")])
+def test_blind_hole_depth_and_end_locations(tmp_path, depth, status):
+    block = box(44, 30, 20) - cylinder(3.5, depth + 1, (20, -1, 10), (0, 1, 0))
+    artifact = _step(tmp_path, block)
+    socket = next(check for check in yaml.safe_load((EXAMPLES / "sensor_block.yaml").read_text())["checks"]
+                  if check["id"] == "sensor_socket")
+    # The old dimensional checks pass on the shallow part. Depth is opt-in.
+    assert verify(_contract(tmp_path, socket), artifact)["status"] == "PASS"
+    socket.update(length_mm=12, length_tolerance_mm=0.05)
+    report = verify(_contract(tmp_path, socket), artifact)
+    result = _checks(report)["sensor_socket"]
+    assert report["status"] == status, report
+    assert result["deviations"]["length_mm"] == pytest.approx(depth - 12)
+    assert result["failed_dimensions"] == ([] if status == "PASS" else ["length"])
+    opening, bottom = result["actual"]["ends"]
+    assert opening["role"] == "opening"
+    assert opening["position_mm"] == pytest.approx([20, 0, 10])
+    assert bottom["role"] == "bottom"
+    assert bottom["position_mm"] == pytest.approx([20, depth, 10])
+
+
+def test_through_hole_span_respects_datum_direction(tmp_path):
+    artifact = _step(tmp_path, clevis("nominal"))
+    contract = _contract(tmp_path, _mount_check(axis=[0, 0, -1], length_mm=8, length_tolerance_mm=0.01))
+    report = verify(contract, artifact)
+    assert report["status"] == "PASS", report
+    assert _checks(report)["base_mount"]["actual"]["ends"] == [
+        {"role": "opening", "position_mm": (5.0, 18.0, 8.0)},
+        {"role": "opening", "position_mm": (5.0, 18.0, 0.0)},
+    ]
+
+
+def test_unresolved_bore_never_reports_measured_length(tmp_path):
+    artifact = _step(tmp_path, clevis("chamfered"))
+    contract = _contract(tmp_path, _mount_check(length_mm=8, length_tolerance_mm=0.01))
+    report = verify(contract, artifact)
+    assert report["status"] == "UNKNOWN", report
+    candidate = _checks(report)["base_mount"]["candidate"]
+    assert "length_mm" not in candidate
+    assert "ends" not in candidate
+
+
+@pytest.mark.parametrize("length_fields", [
+    {"length_mm": 8}, {"length_tolerance_mm": 0.1},
+    {"length_mm": 0, "length_tolerance_mm": 0.1},
+    {"length_mm": 8, "length_tolerance_mm": -0.1},
+])
+def test_bore_length_requires_paired_valid_fields(tmp_path, length_fields):
+    contract = _contract(tmp_path, _mount_check(**length_fields))
+    report = verify(contract, tmp_path / "unused.step")
+    assert report["contract"]["status"] == "EXECUTION_ERROR"
+    assert "length" in report["contract"]["detail"]
+
+
 @pytest.mark.parametrize("defect", ["missing", "conflicting", "wrong_dimension", "child_missing"])
 def test_bad_step_length_units_block_acceptance(tmp_path, defect):
     shape = box(4, 4, 4)

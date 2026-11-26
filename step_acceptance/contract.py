@@ -64,7 +64,10 @@ def _check_fields(check: dict) -> dict:
     kind = check["type"]
     if kind not in CHECK_FIELDS:
         return check
-    _keys(check, {"id", "type"} | CHECK_FIELDS[kind], {"required"}, check["id"])
+    optional = {"required"}
+    if kind == "cylindrical_hole":
+        optional |= {"length_mm", "length_tolerance_mm"}
+    _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
         if type(check["expected"]) is not int or check["expected"] < 1:
@@ -93,6 +96,11 @@ def _check_fields(check: dict) -> dict:
             raise ValueError("search_radius_mm must cover position_tolerance_mm")
         if check["angle_tolerance_deg"] >= 90:
             raise ValueError("angle_tolerance_deg must be less than 90")
+        if ("length_mm" in check) != ("length_tolerance_mm" in check):
+            raise ValueError("length_mm and length_tolerance_mm must be supplied together")
+        if "length_mm" in check:
+            check["length_mm"] = _number(check, "length_mm", positive=True)
+            check["length_tolerance_mm"] = _number(check, "length_tolerance_mm")
     return check
 
 

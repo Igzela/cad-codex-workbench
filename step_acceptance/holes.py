@@ -25,6 +25,7 @@ class Bore:
     diameter: float
     span: tuple[float, float]
     kind: str | None
+    end_roles: tuple[str, ...] = ()
 
     def at_datum(self, datum: Vec3, normal: Vec3) -> dict | None:
         alignment = dot(self.axis, normal)
@@ -45,6 +46,11 @@ class Bore:
         }
         if self.kind is not None:
             result["length_mm"] = self.span[1] - self.span[0]
+            ends = [
+                {"role": role, "position_mm": add(self.position, scale(self.axis, station))}
+                for station, role in zip(self.span, self.end_roles)
+            ]
+            result["ends"] = ends if alignment > 0 else ends[::-1]
         return result
 
 
@@ -76,7 +82,7 @@ def _end_role(edge, wall, neighbors_by_edge, axes) -> str | None:
     return None
 
 
-def _bore_kind(solid, neighbors_by_edge, axes, wall, radius: float) -> str | None:
+def _bore_ends(solid, neighbors_by_edge, axes, wall, radius: float) -> tuple | None:
     position, axis = axes[wall]
     rims = [edge for edge in wall.edges() if not BRep_Tool.IsClosed_s(edge.wrapped, wall.wrapped)]
     if len(rims) != 2:
@@ -90,12 +96,13 @@ def _bore_kind(solid, neighbors_by_edge, axes, wall, radius: float) -> str | Non
         ):
             return None
 
-    stations = sorted(dot(sub(tuple(rim.arc_center), position), axis) for rim in rims)
+    rims.sort(key=lambda rim: dot(sub(tuple(rim.arc_center), position), axis))
+    stations = tuple(dot(sub(tuple(rim.arc_center), position), axis) for rim in rims)
     length = stations[1] - stations[0]
     if length <= EPS_MM or abs(wall.area / (math.tau * radius) - length) > EPS_MM:
         return None
 
-    ends = [_end_role(rim, wall, neighbors_by_edge, axes) for rim in rims]
+    ends = tuple(_end_role(rim, wall, neighbors_by_edge, axes) for rim in rims)
     if None in ends or "rim" not in ends:
         return None
 
@@ -108,13 +115,12 @@ def _bore_kind(solid, neighbors_by_edge, axes, wall, radius: float) -> str | Non
         return None
     hits = [intersector.WParameter(index) for index in range(1, intersector.NbPnt() + 1)]
     if ends.count("rim") == 2 and not hits:
-        return "through"
+        return "through", stations, ("opening", "opening")
     if ends.count("cap") == 1 and hits:
-        cap_at = dot(sub(tuple(rims[ends.index("cap")].arc_center), position), axis)
-        rim_at = dot(sub(tuple(rims[ends.index("rim")].arc_center), position), axis)
-        first_hit = min(hits) if rim_at < cap_at else max(hits)
-        if abs(first_hit - cap_at) <= EPS_MM:
-            return "blind"
+        bottom = ends.index("cap")
+        first_hit = min(hits) if bottom == 1 else max(hits)
+        if abs(first_hit - stations[bottom]) <= EPS_MM:
+            return "blind", stations, tuple("bottom" if role == "cap" else "opening" for role in ends)
     return None
 
 
@@ -141,6 +147,12 @@ def inspect_bores(solid) -> tuple[list[Bore], bool]:
 
     bores = []
     for face, (position, axis) in axes.items():
+        radius = float(face.radius)
+        resolved = _bore_ends(solid, neighbors_by_edge, axes, face, radius)
+        if resolved is not None:
+            kind, stations, roles = resolved
+            bores.append(Bore(position, axis, 2.0 * radius, stations, kind, roles))
+            continue
         # A simple bore has circular rims. For unsupported trimming, project the
         # whole face AABB so the selector can still report an unresolved feature.
         bounds = face.bounding_box()
@@ -150,14 +162,7 @@ def inspect_bores(solid) -> tuple[list[Bore], bool]:
             for y in (bounds.min.Y, bounds.max.Y)
             for z in (bounds.min.Z, bounds.max.Z)
         ]
-        radius = float(face.radius)
-        kind = _bore_kind(solid, neighbors_by_edge, axes, face, radius)
-        if kind is not None:
-            projected = [
-                dot(sub(tuple(edge.arc_center), position), axis)
-                for edge in face.edges() if edge.geom_type == GeomType.CIRCLE
-            ]
-        bores.append(Bore(position, axis, 2.0 * radius, (min(projected), max(projected)), kind))
+        bores.append(Bore(position, axis, 2.0 * radius, (min(projected), max(projected)), None))
     return bores, has_other_surfaces
 
 
@@ -169,6 +174,9 @@ def measure_hole(check: dict, inventory: tuple[list[Bore], bool]) -> dict:
     tolerances = {key: check[key] for key in (
         "position_tolerance_mm", "angle_tolerance_deg", "diameter_tolerance_mm", "search_radius_mm",
     )}
+    if "length_mm" in check:
+        expected["length_mm"] = check["length_mm"]
+        tolerances["length_tolerance_mm"] = check["length_tolerance_mm"]
     result = {
         "method": "analytic inward cylinder, circular rim topology and B-rep axis intersection",
         "expected": expected, "tolerances": tolerances,
@@ -202,5 +210,10 @@ def measure_hole(check: dict, inventory: tuple[list[Bore], bool]) -> dict:
         failed.append("position")
     if actual["angle_error_deg"] > check["angle_tolerance_deg"]:
         failed.append("axis")
+    if "length_mm" in expected:
+        length_error = actual["length_mm"] - expected["length_mm"]
+        deviations["length_mm"] = length_error
+        if abs(length_error) > check["length_tolerance_mm"]:
+            failed.append("length")
     return {**result, "status": "FAIL" if failed else "PASS", "actual": actual,
             "deviations": deviations, "failed_dimensions": failed}

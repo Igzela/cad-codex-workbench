@@ -76,9 +76,15 @@ a cylinder with an oblique mouth, can yield `UNKNOWN`. Counterbores and
 chamfers at the measured opening are unresolved. Split/spline cylinders,
 drill-tip bottoms, intersecting bores, and complex exit geometry have limited
 coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Acceptance
-compares measured checks against the contract tolerances. The report includes
-length for a resolved cylindrical wall. Version 1
-has no length or depth acceptance threshold.
+compares measured checks against the contract tolerances. A resolved bore
+reports its axial length and the world coordinates of both ends, ordered
+along the contract axis. The end roles identify openings and flat bottoms.
+
+Supply both `length_mm` and `length_tolerance_mm` on a cylindrical-hole
+check to grade that length. For the supported flat-bottom blind geometry it
+is the depth from the opening plane to the bottom. For a through bore it is
+the axial span between the two openings. A candidate with unresolved
+topology provides neither an authoritative length nor end locations.
 
 ### Results
 

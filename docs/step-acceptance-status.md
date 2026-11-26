@@ -25,14 +25,21 @@ The structured-family source fingerprint stays separate from this verifier.
   [OCCT reader](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPControl/STEPControl_Reader.cxx) ·
   [OCCT unit conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
 
+- **Bore length and end locations.** A short flat-bottom socket at 9 mm
+  satisfied its original diameter, axis and position checks. Adding a
+  12 ± 0.05 mm axial-length requirement correctly rejects it, reports
+  a −3 mm deviation, and locates the opening and bottom. The 12 mm
+  reference passes. Existing contracts continue to use their original
+  constraints. The focused suite passed 42 tests, including reversed
+  datum direction and an unresolved lip which supplies no length evidence.
+
 ## Current priorities
 
-1. Make measured bore length enforceable and identify both measured ends.
-2. Prove when several co-cylindrical faces form one intact wall. An exported
+1. Prove when several co-cylindrical faces form one intact wall. An exported
    fused block with a split Ø6 wall measured the same volume as the plain
    reference but produced three unresolved candidates. Keep close or
    intersecting bores and incomplete walls inconclusive without stronger evidence.
-3. Protect unmodified geometry during repair using directional B-rep
+2. Protect unmodified geometry during repair using directional B-rep
    comparisons, starting with a single solid and explicit world-frame scope.
    Study the exact operation diagnostics before accepting empty results.
 
