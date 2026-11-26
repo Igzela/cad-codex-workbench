@@ -66,6 +66,13 @@ The structured-family source fingerprint stays separate from this verifier.
   valid solids. A solid-angle assignment is outside this gate.
   [Degree fixture](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/data/tests/Step/as1-ac-214.stp)
 
+- **Hole center distance.** With overlapping search and position windows,
+  two individual checks passed against a single physical bore. The new
+  spacing check consumes their actual centers on one datum plane. It fails
+  the shared bore at 0 mm and a shifted pair at 3.25 mm against a
+  3 ± 0.05 mm requirement. Two separate 3 mm-spaced bores pass. The
+  focused tests also check invalid references and unresolved prerequisites.
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep

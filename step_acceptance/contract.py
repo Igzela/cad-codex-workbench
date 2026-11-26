@@ -7,7 +7,7 @@ from typing import Any
 import yaml
 
 from validators.common.fields import as_number, require_positive
-from validators.common.geometry import norm
+from validators.common.geometry import cross, dot, norm, sub, unit
 
 
 class ContractLoader(yaml.SafeLoader):
@@ -34,6 +34,7 @@ CHECK_FIELDS = {
     "counterbored_hole": BORE_SELECTOR | {
         "pilot_diameter_mm", "counterbore_diameter_mm", "counterbore_depth_mm", "depth_tolerance_mm",
     },
+    "hole_center_distance": {"first_id", "second_id", "expected_mm", "tolerance_mm"},
 }
 
 
@@ -116,7 +117,33 @@ def _check_fields(check: dict) -> dict:
         if check["counterbore_diameter_mm"] <= check["pilot_diameter_mm"]:
             raise ValueError("counterbore diameter must exceed pilot diameter")
         check["depth_tolerance_mm"] = _number(check, "depth_tolerance_mm")
+    elif kind == "hole_center_distance":
+        for key in ("first_id", "second_id"):
+            if not isinstance(check[key], str) or not check[key].strip():
+                raise ValueError(f"{key} must be a nonempty check id")
+        if check["first_id"] == check["second_id"]:
+            raise ValueError("center distance needs two different check ids")
+        check["expected_mm"] = _number(check, "expected_mm", positive=True)
+        check["tolerance_mm"] = _number(check, "tolerance_mm")
+        if check["tolerance_mm"] >= check["expected_mm"]:
+            raise ValueError("center distance tolerance must exclude zero spacing")
     return check
+
+
+def _validate_hole_references(checks: list[dict]) -> None:
+    holes = {check["id"]: check for check in checks
+             if check["type"] in ("cylindrical_hole", "counterbored_hole")}
+    for check in checks:
+        if check["type"] != "hole_center_distance":
+            continue
+        first, second = (holes.get(check[key]) for key in ("first_id", "second_id"))
+        if first is None or second is None:
+            raise ValueError(f"{check['id']}: center distance needs two existing hole checks")
+        normal = unit(first["axis"])
+        if norm(cross(normal, unit(second["axis"]))) > 1e-10 or abs(
+            dot(sub(second["position_mm"], first["position_mm"]), normal)
+        ) > 1e-6:
+            raise ValueError(f"{check['id']}: the referred hole checks must use the same datum plane")
 
 
 def parse_contract(source: bytes) -> list[dict]:
@@ -150,6 +177,7 @@ def parse_contract(source: bytes) -> list[dict]:
                 raise ValueError(f"{check_id}: {exc}") from exc
         if not any(check["required"] for check in checks):
             raise ValueError("at least one check must be required")
+        _validate_hole_references(checks)
         return checks
     except (yaml.YAMLError, UnicodeError, RecursionError) as exc:
         raise ValueError(str(exc)) from exc

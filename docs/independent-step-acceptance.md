@@ -50,6 +50,7 @@ check types reject unrecognized fields and non-finite numbers.
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
 | `counterbored_hole` | Dimensions, shoulder and opening direction of a round counterbore with a through pilot. |
+| `hole_center_distance` | In-plane spacing between two successful hole measurements. |
 
 ### Bore selection and evidence
 
@@ -90,6 +91,27 @@ check to grade that length. For the supported flat-bottom blind geometry it
 is the depth from the opening plane to the bottom. For a through bore it is
 the axial span between the two openings. A candidate with unresolved
 topology provides neither an authoritative length nor end locations.
+
+### Hole center distance
+
+A spacing check can refer to two `cylindrical_hole` or `counterbored_hole`
+checks anywhere in the same contract. The source checks must use the same
+datum plane and both must pass. The normal can face either way. The verifier
+measures the in-plane distance between the actual bore centers. A failed or
+unresolved prerequisite leaves spacing `NOT_TESTED`.
+
+```yaml
+- id: mounting_pitch
+  type: hole_center_distance
+  first_id: left_mount
+  second_id: right_mount
+  expected_mm: 3
+  tolerance_mm: 0.05
+```
+
+The tolerance must exclude zero spacing. If a single physical bore is
+selected by both individual checks, its measured pitch is zero and the
+spacing requirement fails.
 
 ### Results
 
