@@ -1,16 +1,31 @@
 # CAD Codex Workbench
 
-A small, spec-driven CAD automation project: one YAML file describes an electronics enclosure, Python builds the 2D drawing and the 3D solid, and tests check the solid against that file. The pictures below are generated from `specs/examples/housing_v1.yaml` and from a second spec, `specs/examples/housing_v2.yaml`.
+CAD Codex Workbench runs headless CAD generation and verifies delivered geometry.
+It supports two workflows.
 
-The loop is:
-
-requirement → structured YAML spec → generator → CAD output → validator → repair.
+- **External STEP acceptance.** Supply an independently reviewed YAML contract and a STEP exported by your CAD tool. The verifier re-imports the file and reports measured geometry, failed dimensions and unresolved checks as JSON.
+- **Structured part families.** Compile a requirement into a family-specific spec, generate the CAD and drawings, validate the outputs and use the repair note for the next edit. The enclosure images below come from `housing_v1.yaml` and `housing_v2.yaml`.
 
 `python scripts/run_requirement.py requirements/examples/housing_v1.yaml` compiles that requirement into the housing spec and runs the loop. The same command runs for every requirement file under `requirements/`, including the benchmark parts and the assemblies. Each file compiles to a spec that already exists. GitHub Actions fails the job if any of those commands fails. pytest still runs. A pass is a geometry check, not a shop release.
 
 A failed run writes `outputs/<spec>-repair.md`. `python scripts/next_edit.py outputs/<spec>-repair.md` reads that note and prints the spec path, the failed checks, and the allowed next edit. The allowed next edit is the spec or the generator. The command refuses a missing note and a note that does not name a spec. It does not edit the CAD or the spec. Both the requirement and loop commands refuse to retry until the spec or generator source is strictly newer than the note, and point to `next_edit.py`. Recompiling an unchanged requirement preserves the spec timestamp. After editing the spec or generator, retry; a validation pass deletes the note, while another failure refreshes it.
 
 This repository runs on Linux with free tools (`ezdxf`, build123d, VTK, pytest). It is a portfolio of that loop. The geometry checks passed. A human manufacturing review has not been done, so the enclosure is not a production part.
+
+## Verify an external STEP
+
+```bash
+python -m pip install -r requirements.txt
+python examples/step_acceptance/build123d_models.py clevis outputs/clevis.step
+python scripts/verify_step.py examples/step_acceptance/clevis.yaml outputs/clevis.step > outputs/clevis.report.json
+```
+
+Pass your own STEP and contract to use the same CLI for a different design or
+authoring tool. The verifier checks solid integrity and supports composable
+checks for solid count, world-coordinate bounds, volume, and plain through or
+blind bores. A required inconclusive or unsupported check blocks acceptance.
+See the [contract reference and reproduction commands](docs/independent-step-acceptance.md),
+[architecture](docs/01-architecture.md), and [agent workflow](docs/03-agent-operations.md).
 
 ## Views
 
@@ -67,7 +82,7 @@ python cadquery/scripts/generate_step.py
 python validators/step/check_step.py
 ```
 
-## Architecture
+## Structured part-family architecture
 
 ```mermaid
 flowchart LR
@@ -95,7 +110,7 @@ flowchart LR
 | `scripts/exercise_mcp.py` | Talks to build123d-mcp over stdio. |
 | `portfolio/` | Committed STEP, DXF, PNG, and the measurement record. |
 
-build123d is the solid kernel because [build123d-mcp](https://github.com/pzfreo/build123d-mcp) executes build123d and can import the STEP this repo writes. `cadquery/scripts/generate_step.py` is still the STEP entry point. It used to emit a plain box. It now builds the enclosure and still writes `outputs/housing_v1.step`.
+The structured generators use build123d on the OpenCascade kernel. The optional [build123d-mcp](https://github.com/pzfreo/build123d-mcp) server executes build123d and can import the STEP this repo writes. `cadquery/scripts/generate_step.py` is still the STEP entry point. It used to emit a plain box. It now builds the enclosure and still writes `outputs/housing_v1.step`.
 
 ## Spec
 
@@ -153,7 +168,7 @@ The analytical volume treats the part as a filleted rectangular shell, minus cyl
 
 `pytest` generates a fresh STEP in a temp directory and checks it, and it also checks the committed `portfolio/` STEP so the gallery cannot drift away from the spec. The enclosure DXF tests check millimetre units, one closed bulge polyline each for the outline and the wall, the wall inset, the PCB rectangle, and hole and standoff centres and diameters at ±0.05 mm. A hole moved by 1 mm, or corner arcs drawn as separate `ARC` entities, fails that check.
 
-GitHub Actions (`.github/workflows/cad.yml`) installs the apt libraries and `requirements.txt`, runs `python scripts/generate_all.py`, runs `python scripts/run_requirement.py requirements/examples/housing_v1.yaml`, runs pytest, and uploads the STEP, DXF, and PNG files. A pass printed by that requirement command is a geometry check, not a shop release. The job fails if the command exits non-zero.
+GitHub Actions (`.github/workflows/cad.yml`) generates the enclosure portfolio, runs every existing requirement and runs pytest, including the independent STEP checks. It also builds the Linux-compatible SolidWorks input client, checks its input contract and packages the geometry-validated cooler outputs.
 
 ## MCP
 
@@ -245,7 +260,7 @@ These are Windows-only and are not implemented. The directories are notes for la
 - AutoCAD COM automation (`docs/06-autocad-automation.md`)
 - AutoLISP (`autocad/lisp/`)
 
-Also later, and not in this tree as code: a lid, tapped holes, drawings with dimensions, and a human manufacturing review.
+For the enclosure, remaining work includes a lid, tapped holes, dimensioned drawings and a human manufacturing review.
 
 ## Limitations
 

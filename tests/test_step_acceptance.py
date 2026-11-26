@@ -1,0 +1,248 @@
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import pytest
+import yaml
+from build123d import Axis, Compound, Plane, Unit, Vector, export_step
+
+from examples.step_acceptance.build123d_models import box, clevis, cylinder, sensor_block
+from step_acceptance.verify import verify
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = ROOT / "examples/step_acceptance"
+
+
+def _step(tmp_path, shape, **kwargs):
+    artifact = tmp_path / "candidate.step"
+    assert export_step(shape, artifact, **kwargs)
+    return artifact
+
+
+def _contract(tmp_path, *checks):
+    path = tmp_path / "contract.yaml"
+    path.write_text(yaml.safe_dump({
+        "version": 1, "artifact": {"format": "step", "units": "mm", "frame": "step_world"},
+        "checks": list(checks),
+    }))
+    return path
+
+
+def _checks(report):
+    return {check["id"]: check for check in report["checks"]}
+
+
+def _mount_check(**updates):
+    checks = yaml.safe_load((EXAMPLES / "clevis.yaml").read_text())["checks"]
+    return {**checks[-1], **updates}
+
+
+@pytest.mark.parametrize("name, make", [("clevis", lambda: clevis("nominal")), ("sensor_block", sensor_block)])
+def test_external_families(tmp_path, name, make):
+    artifact = _step(tmp_path, make())
+    contract = EXAMPLES / f"{name}.yaml"
+    report = verify(contract, artifact)
+    assert report["status"] == "PASS", report
+    assert report["artifact"]["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
+    assert report["contract"]["sha256"] == hashlib.sha256(contract.read_bytes()).hexdigest()
+    assert not report["feedback"]["attention"]
+    if name == "sensor_block":
+        socket = _checks(report)["sensor_socket"]["actual"]
+        assert socket["kind"] == "blind"
+        assert socket["length_mm"] == pytest.approx(12)
+
+
+@pytest.mark.parametrize(
+    "variant, check_id, status, reason",
+    [
+        ("wrong-diameter", "base_mount", "FAIL", None),
+        ("wrong-position", "base_mount", "FAIL", None),
+        ("oversize", "envelope", "FAIL", None),
+        ("missing", "base_mount", "FAIL", "bore_missing_from_search_region"),
+        ("ambiguous", "base_mount", "UNKNOWN", "ambiguous_bore"),
+        ("chamfered", "base_mount", "UNKNOWN", "unresolved_bore_topology"),
+    ],
+)
+def test_negative_geometry(tmp_path, variant, check_id, status, reason):
+    report = verify(EXAMPLES / "clevis.yaml", _step(tmp_path, clevis(variant)))
+    check = _checks(report)[check_id]
+    assert report["status"] == "FAIL"  # At least the target or volume is out of band.
+    assert check["status"] == status, check
+    assert check.get("reason") == reason
+    assert "front_pin_bore" in report["feedback"]["passed"]
+    assert check_id in report["feedback"]["attention"]
+    if variant == "wrong-position":
+        assert check["deviations"]["position_mm"] == pytest.approx([0, 1, 0])
+        assert _checks(report)["material"]["status"] == "PASS"
+    elif variant == "wrong-diameter":
+        assert check["actual"]["diameter_mm"] == pytest.approx(5)
+        assert check["deviations"]["diameter_mm"] == pytest.approx(-1)
+    elif variant == "oversize":
+        assert check["deviation"]["max_mm"] == pytest.approx([1, 0, 0])
+    elif variant == "ambiguous":
+        assert check["candidate_count"] == 2
+
+
+@pytest.mark.parametrize("variant", ["ambiguous", "chamfered"])
+def test_required_unknown_blocks_pass(tmp_path, variant):
+    contract = _contract(tmp_path, _mount_check())
+    report = verify(contract, _step(tmp_path, clevis(variant)))
+    assert report["status"] == "UNKNOWN", report
+
+
+def test_blind_rejected_for_through_requirement(tmp_path):
+    block = box(12, 40, 10) - cylinder(3, 7, (5, 18, 3))
+    report = verify(_contract(tmp_path, _mount_check()), _step(tmp_path, block))
+    result = _checks(report)["base_mount"]
+    assert result["status"] == "FAIL"
+    assert result["actual"]["kind"] == "blind"
+    assert result["failed_dimensions"] == ["kind"]
+
+
+def test_convex_cylinder_is_not_a_bore(tmp_path):
+    boss = cylinder(3, 8, (5, 18, 0))
+    report = verify(_contract(tmp_path, _mount_check()), _step(tmp_path, boss))
+    assert report["status"] == "FAIL"
+    assert _checks(report)["base_mount"]["reason"] == "bore_missing_from_search_region"
+
+
+def test_enclosed_cylindrical_void_is_unresolved(tmp_path):
+    block = box(14, 35, 10) - cylinder(3, 5, (5, 18, 2))
+    report = verify(_contract(tmp_path, _mount_check()), _step(tmp_path, block))
+    assert report["status"] == "UNKNOWN"
+    assert _checks(report)["base_mount"]["reason"] == "unresolved_bore_topology"
+
+
+def test_oblique_openings_are_unresolved(tmp_path):
+    block = box(15, 35, 8)
+    # An oblique cylindrical cutter fails the circular rim condition.
+    block -= cylinder(2, 12, (5, 18, -1), (0, 0.1, 1))
+    report = verify(_contract(tmp_path, _mount_check()), _step(tmp_path, block))
+    assert report["status"] == "UNKNOWN"
+    assert _checks(report)["base_mount"]["reason"] == "unresolved_bore_topology"
+
+
+def test_non_axis_aligned_bore_and_angle_deviation(tmp_path):
+    rotation = Axis.X
+    block = clevis("nominal").rotate(rotation, 25)
+    position = tuple(Vector(5, 18, 4).rotate(rotation, 25))
+    direction = tuple(Vector(0, 0, 1).rotate(rotation, 25))
+    artifact = _step(tmp_path, block)
+    contract = _contract(tmp_path, _mount_check(position_mm=position, axis=direction))
+    report = verify(contract, artifact)
+    assert report["status"] == "PASS", report
+    direction = tuple(Vector(0, 0, 1).rotate(rotation, 26))
+    contract = _contract(tmp_path, _mount_check(position_mm=position, axis=direction))
+    report = verify(contract, artifact)
+    assert report["status"] == "FAIL"
+    check = _checks(report)["base_mount"]
+    assert check["failed_dimensions"] == ["axis"]
+    assert check["deviations"]["angle_deg"] == pytest.approx(1)
+
+
+def test_step_inches_are_normalized_to_mm(tmp_path):
+    box_in_inches = box(2, 3, 4, (1, 0, 0))
+    # build123d uses its chosen unit for model coordinates when exporting.
+    artifact = _step(tmp_path, box_in_inches, unit=Unit.IN)
+    contract = _contract(tmp_path, {
+        "id": "box", "type": "bounding_box", "min_mm": [25.4, 0, 0],
+        "max_mm": [76.2, 76.2, 101.6], "tolerance_mm": 0.001,
+    })
+    report = verify(contract, artifact)
+    assert report["status"] == "PASS", report
+
+
+def test_two_solids_keep_count_and_gate_hole_selection(tmp_path):
+    artifact = _step(tmp_path, Compound(children=[clevis("nominal"), box(4, 4, 4, (70, 0, 0))]))
+    count = {"id": "body", "type": "solid_count", "expected": 1}
+    report = verify(_contract(tmp_path, count, _mount_check()), artifact)
+    checks = _checks(report)
+    assert report["status"] == "FAIL"
+    assert checks["body"]["actual"] == 2
+    assert checks["base_mount"]["status"] == "UNSUPPORTED"
+
+
+def test_only_surface_cannot_pass_integrity(tmp_path):
+    from build123d import Face
+
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"}, _mount_check())
+    artifact = _step(tmp_path, Face.make_rect(10, 20, Plane.XY))
+    report = verify(contract, artifact)
+    assert report["status"] == "FAIL"
+    assert _checks(report)["valid"]["actual"]["solid_count"] == 0
+    assert _checks(report)["base_mount"]["status"] == "NOT_TESTED"
+
+
+def test_required_unsupported_blocks_pass(tmp_path):
+    artifact = _step(tmp_path, box(4, 4, 4))
+    unsupported = {"id": "strength", "type": "yield_strength"}
+    valid = {"id": "valid", "type": "solid_validity"}
+    for required, status in ((True, "UNSUPPORTED"), (False, "PASS")):
+        report = verify(_contract(tmp_path, valid, {**unsupported, "required": required}), artifact)
+        assert report["status"] == status
+        assert _checks(report)["strength"]["status"] == "UNSUPPORTED"
+
+
+@pytest.mark.parametrize("defect", ["garbage", "truncated", "missing", "invalid_reference"])
+def test_unreadable_step_cli_keeps_json_and_skips_checks(tmp_path, defect):
+    if defect == "garbage":
+        artifact = tmp_path / "garbage.step"
+        artifact.write_bytes(b"not a STEP")
+    elif defect == "missing":
+        artifact = tmp_path / "missing.step"
+    else:
+        artifact = _step(tmp_path, box(4, 4, 4))
+        content = artifact.read_bytes()
+        if defect == "truncated":
+            content = content[:len(content) // 2]
+        else:
+            content = re.sub(rb"(ADVANCED_FACE\('[^']*',\(#)\d+", rb"\g<1>999999", content, count=1)
+            assert content != artifact.read_bytes()
+        artifact.write_bytes(content)
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/verify_step.py"), str(EXAMPLES / "clevis.yaml"), str(artifact)],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert result.returncode == 2, result
+    report = json.loads(result.stdout)
+    assert report["status"] == "EXECUTION_ERROR"
+    assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
+@pytest.mark.parametrize("bad_check", [
+    {"type": "volume", "expected_mm3": math.nan, "tolerance_mm3": 1},
+    {"type": "solid_count", "expected": True},
+    {"type": "solid_validity", "requird": False},
+    {"type": "solid_validity", "required": False},
+    _mount_check(axis=[0, 0, 0]),
+])
+def test_contract_errors_are_explicit(tmp_path, bad_check):
+    contract = _contract(tmp_path, {"id": "bad", **bad_check})
+    report = verify(contract, tmp_path / "missing.step")
+    assert report["status"] == "EXECUTION_ERROR"
+    assert report["contract"]["reason"] == "invalid_or_unreadable_contract"
+    assert report["artifact"]["status"] == "NOT_TESTED"
+
+
+def test_duplicate_yaml_key_rejected(tmp_path):
+    contract = tmp_path / "bad.yaml"
+    contract.write_text((EXAMPLES / "clevis.yaml").read_text().replace(
+        "    diameter_mm: 10", "    diameter_mm: 10\n    diameter_mm: 9", 1,
+    ))
+    report = verify(contract, tmp_path / "missing.step")
+    assert report["status"] == "EXECUTION_ERROR"
+    assert "unique strings" in report["contract"]["detail"]
+
+
+def test_counterbore_does_not_pass_plain_through_check(tmp_path):
+    block = clevis("nominal") - cylinder(4, 3, (5, 18, 6))
+    report = verify(_contract(tmp_path, _mount_check()), _step(tmp_path, block))
+    assert report["status"] == "UNKNOWN"
+    check = _checks(report)["base_mount"]
+    assert check["reason"] == "unresolved_bore_topology"
+    assert "length_mm" not in check["candidate"]

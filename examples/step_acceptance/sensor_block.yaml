@@ -1,0 +1,31 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - {id: body, type: solid_count, expected: 1}
+  - {id: watertight_body, type: solid_validity}
+  - id: envelope
+    type: bounding_box
+    min_mm: [0, 0, 0]
+    max_mm: [44, 30, 20]
+    tolerance_mm: 0.05
+  - {id: material, type: volume, expected_mm3: 24905.486798223574, tolerance_mm3: 0.1}
+  - id: sensor_socket
+    type: cylindrical_hole
+    kind: blind
+    position_mm: [20, 6, 10]
+    axis: [0, 1, 0]
+    diameter_mm: 7
+    diameter_tolerance_mm: 0.05
+    position_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    search_radius_mm: 4
+  - id: fixture_bore
+    type: cylindrical_hole
+    kind: through
+    position_mm: [34, 19, 10]
+    axis: [0, 0, 1]
+    diameter_mm: 5
+    diameter_tolerance_mm: 0.05
+    position_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    search_radius_mm: 4
