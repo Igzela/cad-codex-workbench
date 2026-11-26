@@ -116,7 +116,7 @@ This entry point covers self-contained STEP solid geometry. Its results
 leave strength, thermal performance, manufacturing quality, drawing
 compliance and engineering release to their own acceptance processes.
 
-## Reproduce the two authoring backends
+## Reproduce the authoring backends
 
 Install the main requirements in a Python 3.12 environment first. CadQuery
 uses another OCP wheel, so install it in a separate virtual environment.
@@ -154,3 +154,25 @@ The misplaced bore preserves overall volume and moves the measured center by
 [acceptance evidence](independent-step-results.md) records the measured variants
 and the [agent experiment protocol](step-acceptance-experiment.md) describes how
 to evaluate repair outcomes separately.
+
+### FreeCAD headless authoring
+
+With the FreeCAD `Part` extension installed for Debian's system Python,
+use a separate authoring process. This was exercised with FreeCAD 1.0.0,
+OCCT 7.8.1 and Python 3.13.5. Adjust the module directory for other
+FreeCAD distributions.
+
+```bash
+mkdir -p outputs/external-freecad
+for model in clevis sensor_block split_block; do
+  PYTHONPATH=/usr/lib/freecad/lib /usr/bin/python3 \
+    examples/step_acceptance/freecad_models.py "$model" "outputs/external-freecad/$model.step"
+  python scripts/verify_step.py "examples/step_acceptance/$model.yaml" "outputs/external-freecad/$model.step" \
+    > "outputs/external-freecad/$model.report.json"
+done
+python docs/acceptance-evidence/compare_geometry.py outputs/external-build123d outputs/external-freecad
+```
+
+Add `--move-mount` to the FreeCAD clevis command to shift the mounting bore
+1 mm. The independent position check then fails while total volume passes.
+[Three-backend replay evidence](acceptance-evidence/step-backend-replay.json)

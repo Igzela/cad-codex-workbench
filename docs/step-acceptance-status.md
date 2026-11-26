@@ -46,6 +46,17 @@ The structured-family source fingerprint stays separate from this verifier.
   [Example contract](../examples/step_acceptance/split_block.yaml) ·
   [OCCT merging](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.hxx)
 
+- **Third authoring backend.** FreeCAD 1.0.0 on Debian, using the headless
+  `Part` API and OCCT 7.8.1, exported the same three parts. All FreeCAD
+  outputs passed their contracts. The split wall retained three patches.
+  The real `--move-mount` export failed position at +1 mm and passed volume.
+  The three-way replay passed 51 nominal checks on nine STEP files.
+  Whole-model material comparison against build123d measured 0 mm³ for
+  each FreeCAD nominal export. The FreeCAD process stays optional and
+  outside the verification environment.
+  [Replay evidence](acceptance-evidence/step-backend-replay.json) ·
+  [FreeCAD export source](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/src/Mod/Part/App/TopoShapePyImp.cpp)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep
@@ -57,6 +68,6 @@ The structured-family source fingerprint stays separate from this verifier.
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing
 Linux pipeline and full tests. The paired Agent trial needs authorized model
-access. The recorded HTTP 401 still blocks it. FreeCAD authoring and real
-Windows/SolidWorks execution need their own evidence.
+access. The recorded HTTP 401 still blocks it. Real Windows/SolidWorks execution
+needs its own evidence.
 [Agent trial protocol](step-acceptance-experiment.md)
