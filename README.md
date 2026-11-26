@@ -27,6 +27,8 @@ blind bores. A required inconclusive or unsupported check blocks acceptance.
 See the [contract reference and reproduction commands](docs/independent-step-acceptance.md),
 [architecture](docs/01-architecture.md), [agent workflow](docs/03-agent-operations.md), and
 [research status](docs/step-acceptance-status.md).
+Use the [STEP repair comparison](docs/step-repair-regression.md) to grade material
+added or removed outside a reviewed repair box.
 
 ## Views
 

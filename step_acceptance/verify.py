@@ -76,7 +76,7 @@ class StepGeometry:
         return inspect_bores(self.solids[0])
 
 
-def _bounding_box(shape) -> dict:
+def bounds_mm(shape) -> dict:
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
@@ -107,7 +107,7 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
     if integrity["status"] != "PASS":
         return {"status": "NOT_TESTED", "reason": "artifact_integrity_check_did_not_pass"}
     if kind == "bounding_box":
-        actual = _bounding_box(model.shape)
+        actual = bounds_mm(model.shape)
         expected = {key: check[key] for key in ("min_mm", "max_mm")}
         deviation = {key: sub(actual[key], expected[key]) for key in expected}
         tolerance = check["tolerance_mm"]

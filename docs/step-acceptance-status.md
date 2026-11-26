@@ -57,13 +57,24 @@ The structured-family source fingerprint stays separate from this verifier.
   [Replay evidence](acceptance-evidence/step-backend-replay.json) ·
   [FreeCAD export source](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/src/Mod/Part/App/TopoShapePyImp.cpp)
 
+- **Protected repair region.** Two independent STEP imports feed one
+  OCCT CellsBuilder partition. The prototype and tests showed a same-volume
+  hole move at 95.553685 mm³ total directional change and 0 mm³ outside the
+  approved repair box. A collateral Ø4 cut gave 100.530965 mm³ outside the
+  box. The comparator uses valid solid cells, kernel alerts and volume
+  balance checks. AgentCAD's tests demonstrated the value of directional
+  cells and explicit kernel diagnostics. Workbench uses the existing OCP
+  wheel and reports uncertainty on any alert.
+  [Regression workflow](step-repair-regression.md) ·
+  [AgentCAD partition tests](https://github.com/jdilla1277/agentcad/blob/4d528ed42e7a7a846c05c40175927a73e2087127/tests/test_solid_compare.py)
+
 ## Current priorities
 
-1. Protect unmodified geometry during repair using directional B-rep
-   comparisons, starting with a single solid and explicit world-frame scope.
-   Study the exact operation diagnostics before accepting empty results.
-2. Extend bore coverage to unambiguous counterbores and export real fixtures
+1. Extend bore coverage to unambiguous counterbores and export real fixtures
    with FreeCAD. Preserve unknown results for ambiguous or interrupted walls.
+2. Build assembly instance selectors and run gap or interference tests on
+   known placements. Multi-solid comparison requires occupied-volume and
+   instance semantics before it can be graded.
 
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing
