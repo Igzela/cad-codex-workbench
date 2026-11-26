@@ -23,12 +23,15 @@ class StepGeometry:
         from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID
         from OCP.TopoDS import TopoDS_Iterator
 
+        from step_acceptance.units import validate_length_units
+
         reader = STEPControl_Reader()
         if reader.ReadStream("artifact.step", BytesIO(content)) != IFSelect_RetDone:
             raise ValueError("OCCT could not read the STEP stream")
         session = reader.WS()
         if not session.ModelCheckList().IsEmpty(True):
             raise ValueError("STEP contains OCCT model errors")
+        validate_length_units(reader.StepModel())
         reader.SetSystemLengthUnit(1.0)  # millimetres, including files authored in other units
         roots = reader.NbRootsForTransfer()
         if roots == 0 or reader.TransferRoots() != roots or reader.NbShapes() == 0:

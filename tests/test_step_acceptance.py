@@ -8,7 +8,7 @@ import sys
 
 import pytest
 import yaml
-from build123d import Axis, Compound, Plane, Unit, Vector, export_step
+from build123d import Axis, Compound, Plane, Vector, export_step
 
 from examples.step_acceptance.build123d_models import box, clevis, cylinder, sensor_block
 from step_acceptance.verify import verify
@@ -146,9 +146,21 @@ def test_non_axis_aligned_bore_and_angle_deviation(tmp_path):
 
 
 def test_step_inches_are_normalized_to_mm(tmp_path):
-    box_in_inches = box(2, 3, 4, (1, 0, 0))
-    # build123d uses its chosen unit for model coordinates when exporting.
-    artifact = _step(tmp_path, box_in_inches, unit=Unit.IN)
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.Interface import Interface_Static
+    from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+
+    artifact = tmp_path / "inches.step"
+    writer = STEPControl_Writer()
+    previous = Interface_Static.CVal_s("write.step.unit")
+    assert Interface_Static.SetCVal_s("write.step.unit", "INCH")
+    try:
+        shape = box(50.8, 76.2, 101.6, (25.4, 0, 0))
+        assert writer.Transfer(shape.wrapped, STEPControl_AsIs) == IFSelect_RetDone
+        assert writer.Write(str(artifact)) == IFSelect_RetDone
+    finally:
+        Interface_Static.SetCVal_s("write.step.unit", previous)
+    assert b"CONVERSION_BASED_UNIT('INCH'" in artifact.read_bytes()
     contract = _contract(tmp_path, {
         "id": "box", "type": "bounding_box", "min_mm": [25.4, 0, 0],
         "max_mm": [76.2, 76.2, 101.6], "tolerance_mm": 0.001,
@@ -246,3 +258,43 @@ def test_counterbore_does_not_pass_plain_through_check(tmp_path):
     check = _checks(report)["base_mount"]
     assert check["reason"] == "unresolved_bore_topology"
     assert "length_mm" not in check["candidate"]
+
+
+@pytest.mark.parametrize("defect", ["missing", "conflicting", "wrong_dimension", "child_missing"])
+def test_bad_step_length_units_block_acceptance(tmp_path, defect):
+    shape = box(4, 4, 4)
+    if defect == "child_missing":
+        shape = Compound(children=[shape, box(4, 4, 4, (8, 0, 0))])
+    artifact = _step(tmp_path, shape)
+    content = artifact.read_bytes()
+    count = 2 if defect == "child_missing" else 1
+    control = _contract(
+        tmp_path,
+        {"id": "solids", "type": "solid_count", "expected": count},
+        {
+            "id": "bounds", "type": "bounding_box", "min_mm": [0, 0, 0],
+            "max_mm": [12 if count == 2 else 4, 4, 4], "tolerance_mm": 0.01,
+        },
+    )
+    assert verify(control, artifact)["status"] == "PASS"
+    if defect == "wrong_dimension":
+        content = content.replace(b"SI_UNIT(.MILLI.,.METRE.)", b"SI_UNIT(.MILLI.,.SECOND.)", 1)
+    else:
+        contexts = list(re.finditer(rb"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\((#\d+),", content))
+        if defect == "child_missing":
+            assert len(contexts) >= 3
+        target = contexts[-1] if defect == "child_missing" else contexts[0]
+        if defect == "conflicting":
+            content = content[:target.start(1)] + b"#999999," + content[target.start(1):]
+            content = content.replace(
+                b"ENDSEC;\nEND-ISO",
+                b"#999999 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) );\nENDSEC;\nEND-ISO",
+            )
+        else:
+            content = content[:target.start(1)] + content[target.end():]
+    assert content != artifact.read_bytes()
+    artifact.write_bytes(content)
+    report = verify(control, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "length unit" in report["artifact"]["detail"]
+    assert _checks(report)["solids"]["status"] == "NOT_TESTED"
