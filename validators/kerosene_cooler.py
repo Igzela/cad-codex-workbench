@@ -507,12 +507,38 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             nozzle_id=p["nozzle_od"] - 2 * p["nozzle_wall"],
         )
         dimensions = data.get("dimensions", [])
-        if len(dimensions) < 8:
-            errors.append("drawing lacks principal measured dimensions")
+        required_dimensions = Counter(
+            (sheet, field)
+            for sheet, fields in {
+                "01-assembly": ("overall_length", "tube_length"),
+                "02-bundle": ("flange_od", "tube_sheet_thickness", "baffle_thickness",
+                              "baffle_od", "tube_od", "tube_id"),
+                "03-parts": ("shell_length", "channel_length", "flange_od", "flange_thickness",
+                             "shell_od", "shell_od", "nozzle_od", "nozzle_id", "nozzle_length",
+                             "cover_thickness", "support_width"),
+            }.items()
+            for field in fields
+        )
+        if bolt_positions(p):
+            required_dimensions.update(
+                ("02-bundle", field) for field in ("flange_bolt_circle", "flange_bolt_hole")
+            )
+        listed_dimensions = Counter((dim["sheet"], dim["field"]) for dim in dimensions)
+        for (sheet, field), count in (required_dimensions - listed_dimensions).items():
+            errors.append(f"{sheet}: missing {count} required dimension(s) for {field}")
+        handles = set()
         for dim in dimensions:
+            if dim["handle"] in handles:
+                errors.append(f"duplicate dimension handle: {dim['handle']}")
+                continue
+            handles.add(dim["handle"])
             entity = doc.entitydb.get(dim["handle"])
             if entity is None or entity.dxftype() != "DIMENSION":
                 errors.append("missing dimension entity: " + dim["field"])
+                continue
+            layout = entity.get_layout()
+            if layout is None or layout.name != dim["sheet"] or entity.dxf.layer != "DIMENSIONS":
+                errors.append(f"{dim['field']}: dimension is outside the declared sheet or layer")
                 continue
             _close(
                 errors,

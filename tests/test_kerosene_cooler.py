@@ -357,3 +357,37 @@ def test_package_refuses_changed_artifact_after_validation(generated, tmp_path):
     with pytest.raises(ValueError, match="artifact SHA mismatch"):
         package(source, tmp_path / "package", names=("kerosene_cooler_small",))
     assert not (tmp_path / "package").exists()
+
+
+@pytest.mark.parametrize("change, message", [
+    ("remove", "required dimension(s) for nozzle_id"),
+    ("move", "nozzle_id: dimension is outside the declared sheet or layer"),
+    ("duplicate", "duplicate dimension handle"),
+])
+def test_drawing_requires_actual_dimensions_on_their_sheets(generated, tmp_path, change, message):
+    import json
+    import shutil
+
+    import ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    evidence_path = dxf.with_suffix(".drawing.json")
+    evidence = json.loads(evidence_path.read_text())
+    dim = next(row for row in evidence["dimensions"] if row["field"] == "nozzle_id")
+    doc = ezdxf.readfile(dxf)
+    entity = doc.entitydb[dim["handle"]]
+    if change == "remove":
+        entity.get_layout().delete_entity(entity)
+        evidence["dimensions"].remove(dim)
+    elif change == "move":
+        entity.get_layout().move_to_layout(entity, doc.layouts.get("02-bundle"))
+    else:
+        evidence["dimensions"].append(dim.copy())
+    doc.saveas(dxf)
+    evidence_path.write_text(json.dumps(evidence))
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any(message in error for error in errors), errors
