@@ -3,10 +3,15 @@
 import math
 
 from OCP.StepBasic import (
+    StepBasic_ConversionBasedUnit,
     StepBasic_ConversionBasedUnitAndLengthUnit,
+    StepBasic_ConversionBasedUnitAndPlaneAngleUnit,
     StepBasic_LengthUnit,
+    StepBasic_PlaneAngleUnit,
     StepBasic_SiUnitAndLengthUnit,
+    StepBasic_SiUnitAndPlaneAngleUnit,
     StepBasic_sunMetre,
+    StepBasic_sunRadian,
 )
 from OCP.StepData import StepData_Factors
 from OCP.StepGeom import (
@@ -22,32 +27,34 @@ UNIT_CONTEXTS = (
     StepGeom_GeometricRepresentationContextAndGlobalUnitAssignedContext,
     StepGeom_GeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx,
 )
-LENGTH_UNITS = (
-    StepBasic_SiUnitAndLengthUnit,
-    StepBasic_ConversionBasedUnitAndLengthUnit,
-    StepBasic_LengthUnit,
+UNIT_REQUIREMENTS = (
+    ("length", (StepBasic_SiUnitAndLengthUnit, StepBasic_ConversionBasedUnitAndLengthUnit, StepBasic_LengthUnit),
+     StepBasic_SiUnitAndLengthUnit, StepBasic_sunMetre, STEPConstruct_UnitContext.LengthFactor),
+    ("plane angle",
+     (StepBasic_SiUnitAndPlaneAngleUnit, StepBasic_ConversionBasedUnitAndPlaneAngleUnit, StepBasic_PlaneAngleUnit),
+     StepBasic_SiUnitAndPlaneAngleUnit, StepBasic_sunRadian, STEPConstruct_UnitContext.PlaneAngleFactor),
 )
 
 
-def _supported_length_unit(unit) -> bool:
+def _supported_unit(unit, si_type, si_name, get_factor) -> bool:
     base = unit
-    if isinstance(unit, StepBasic_ConversionBasedUnitAndLengthUnit):
+    if isinstance(unit, StepBasic_ConversionBasedUnit):
         measure = unit.ConversionFactor()
         if isinstance(measure, StepRepr_ReprItemAndMeasureWithUnit):
             measure = measure.GetMeasureWithUnit()
         if measure is None:
             return False
         base = measure.UnitComponent().NamedUnit()
-    if not isinstance(base, StepBasic_SiUnitAndLengthUnit) or base.Name() != StepBasic_sunMetre:
+    if not isinstance(base, si_type) or base.Name() != si_name:
         return False
     conversion = STEPConstruct_UnitContext()
     status = conversion.ComputeFactors(unit, StepData_Factors())
-    factor = conversion.LengthFactor()
+    factor = get_factor(conversion)
     return status == 0 and math.isfinite(factor) and factor > 0
 
 
-def validate_length_units(model) -> None:
-    """Require one supported length unit per shape context, including assembly children."""
+def validate_shape_units(model) -> None:
+    """Require unambiguous length and plane-angle units in every shape context."""
     checked = set()
     for index in range(1, model.NbEntities() + 1):
         representation = model.Value(index)
@@ -60,12 +67,13 @@ def validate_length_units(model) -> None:
             continue
         context_index = model.Number(context)
         units = [context.UnitsValue(slot) for slot in range(1, context.NbUnits() + 1)]
-        lengths = [unit for unit in units if isinstance(unit, LENGTH_UNITS)]
-        if len(lengths) != 1:
-            raise ValueError(
-                f"STEP unit context {context_index} must assign exactly one length unit "
-                f"(found {len(lengths)})"
-            )
-        if not _supported_length_unit(lengths[0]):
-            raise ValueError(f"STEP unit context {context_index} has an unsupported or invalid length unit")
+        for name, unit_types, si_type, si_name, get_factor in UNIT_REQUIREMENTS:
+            found = [unit for unit in units if isinstance(unit, unit_types)]
+            if len(found) != 1:
+                raise ValueError(
+                    f"STEP unit context {context_index} must assign exactly one {name} unit "
+                    f"(found {len(found)})"
+                )
+            if not _supported_unit(found[0], si_type, si_name, get_factor):
+                raise ValueError(f"STEP unit context {context_index} has an unsupported or invalid {name} unit")
         checked.add(context)

@@ -57,6 +57,15 @@ The structured-family source fingerprint stays separate from this verifier.
   [Replay evidence](acceptance-evidence/step-backend-replay.json) ·
   [FreeCAD export source](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/src/Mod/Part/App/TopoShapePyImp.cpp)
 
+- **Plane-angle context.** Removing the plane-angle assignment or replacing
+  the underlying radian by steradian previously let both clevis and sensor
+  block pass. OCCT used a default. The shape context gate now requires one
+  supported plane-angle scale. Missing, conflicting, wrong-dimension and
+  negative-scale cases fail before transfer. An explicit degree conversion
+  passed, and FreeCAD's upstream `as1-ac-214.stp` degree fixture imported 18
+  valid solids. A solid-angle assignment is outside this gate.
+  [Degree fixture](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/data/tests/Step/as1-ac-214.stp)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep
