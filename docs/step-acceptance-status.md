@@ -73,6 +73,14 @@ The structured-family source fingerprint stays separate from this verifier.
   3 ± 0.05 mm requirement. Two separate 3 mm-spaced bores pass. The
   focused tests also check invalid references and unresolved prerequisites.
 
+- **Offline backend regression.** Three original STEP exports are frozen
+  for CI replay without installing authoring tools. The CadQuery split wall
+  and FreeCAD counterbore pass. The FreeCAD moved bore fails position with
+  preserved volume. The manifest binds the export bytes, source versions
+  and expected check outcomes. Every replay independently re-imports the
+  B-rep and remeasures it.
+  [Replay instructions](../tests/fixtures/step_backend/README.md)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep
