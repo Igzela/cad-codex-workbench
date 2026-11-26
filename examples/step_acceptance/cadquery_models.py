@@ -24,12 +24,20 @@ def sensor_block():
     return body.cut(cq.Workplane("XY", origin=(34, 19, -1)).circle(2.5).extrude(22))
 
 
+def split_block():
+    cutter = cq.Workplane("XY", origin=(10, 10, -2)).circle(3).extrude(12)
+    left = cq.Workplane("XY").box(10, 20, 8, centered=False).cut(cutter, clean=False)
+    right = cq.Workplane("XY", origin=(10, 0, 0)).box(10, 20, 8, centered=False).cut(cutter, clean=False)
+    return left.union(right, clean=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", choices=("clevis", "sensor_block"))
+    models = {"clevis": clevis, "sensor_block": sensor_block, "split_block": split_block}
+    parser.add_argument("model", choices=models)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    cq.exporters.export(clevis() if args.model == "clevis" else sensor_block(), str(args.output), "STEP")
+    cq.exporters.export(models[args.model](), str(args.output), "STEP")
 
 
 if __name__ == "__main__":

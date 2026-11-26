@@ -67,13 +67,16 @@ selection. The position tolerance controls acceptance. Allow enough search
 room to diagnose likely misplacements while excluding neighboring holes.
 Multiple candidates produce `UNKNOWN`.
 
-The supported wall wraps fully around the axis and has two full circular
-edges. A through bore has two planar open rims and a clear axial line through
-the solid. A blind bore has a planar open rim and flat circular bottom. The
+A supported wall wraps fully around its axis. A through bore has two planar
+open rims and a clear axial line through the solid. Connected analytic
+patches of the same cylinder can form one through wall when their area and
+both rings prove full coverage. The verifier checks the arcs for gaps and
+overlap and measures the original imported geometry. `wall_face_count`
+reports the number of contributing faces. A blind bore has a planar open rim and flat circular bottom. The
 first axial boundary in the drilling direction must be that bottom. A
 convex external cylinder is excluded. A nearby incomplete cylinder, including
 a cylinder with an oblique mouth, can yield `UNKNOWN`. Counterbores and
-chamfers at the measured opening are unresolved. Split/spline cylinders,
+chamfers at the measured opening are unresolved. Split blind sockets, spline cylinders,
 drill-tip bottoms, intersecting bores, and complex exit geometry have limited
 coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Acceptance
 compares measured checks against the contract tolerances. A resolved bore
@@ -124,7 +127,7 @@ that `uv` is installed.
 uv venv --python 3.12 /tmp/workbench-cadquery
 uv pip install --python /tmp/workbench-cadquery/bin/python 'cadquery==2.7.0'
 mkdir -p outputs/external-build123d outputs/external-cadquery
-for model in clevis sensor_block; do
+for model in clevis sensor_block split_block; do
   python examples/step_acceptance/build123d_models.py "$model" "outputs/external-build123d/$model.step"
   /tmp/workbench-cadquery/bin/python examples/step_acceptance/cadquery_models.py "$model" "outputs/external-cadquery/$model.step"
   for backend in build123d cadquery; do

@@ -10,7 +10,7 @@ import pytest
 import yaml
 from build123d import Axis, Compound, Plane, Vector, export_step
 
-from examples.step_acceptance.build123d_models import box, clevis, cylinder, sensor_block
+from examples.step_acceptance.build123d_models import box, clevis, cylinder, sensor_block, split_block
 from step_acceptance.verify import verify
 
 
@@ -312,6 +312,35 @@ def test_bore_length_requires_paired_valid_fields(tmp_path, length_fields):
     report = verify(contract, tmp_path / "unused.step")
     assert report["contract"]["status"] == "EXECUTION_ERROR"
     assert "length" in report["contract"]["detail"]
+
+
+@pytest.mark.parametrize("radius, status", [(3, "PASS"), (2.5, "FAIL")])
+def test_split_cylindrical_wall_measured_as_one_bore(tmp_path, radius, status):
+    artifact = _step(tmp_path, split_block(radius))
+    report = verify(EXAMPLES / "split_block.yaml", artifact)
+    bore = _checks(report)["bore"]
+    assert bore["status"] == status, bore
+    assert bore["actual"]["wall_face_count"] >= 2
+    assert bore["actual"]["diameter_mm"] == pytest.approx(2 * radius)
+    assert bore["actual"]["length_mm"] == pytest.approx(8)
+    assert bore["failed_dimensions"] == ([] if status == "PASS" else ["diameter"])
+
+
+@pytest.mark.parametrize("defect", ["step", "interruption"])
+def test_split_wall_with_changed_boundary_remains_unresolved(tmp_path, defect):
+    from build123d.topology import SkipClean
+
+    part = split_block()
+    with SkipClean():
+        if defect == "step":
+            part -= cylinder(4, 4, (10, 10, 6))
+        else:
+            part -= box(11, 2, 2, (10, 9, 3))
+    source = yaml.safe_load((EXAMPLES / "split_block.yaml").read_text())
+    report = verify(_contract(tmp_path, source["checks"][-1]), _step(tmp_path, part))
+    bore = _checks(report)["bore"]
+    assert report["status"] == "UNKNOWN", report
+    assert "actual" not in bore
 
 
 @pytest.mark.parametrize("defect", ["missing", "conflicting", "wrong_dimension", "child_missing"])

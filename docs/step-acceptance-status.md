@@ -33,15 +33,26 @@ The structured-family source fingerprint stays separate from this verifier.
   constraints. The focused suite passed 42 tests, including reversed
   datum direction and an unresolved lip which supplies no length evidence.
 
+- **Split through wall.** A valid block exported as three cylindrical patches
+  previously reported three ambiguous candidates. The verifier now groups
+  only topologically adjacent walls with the same measured cylinder and
+  checks the two planar rings, their full angular coverage, total wall area,
+  and the original solid's clear axis. Both build123d 0.13.0 and CadQuery
+  2.7.0 passed the same Ø6 × 8 mm contract with three wall faces. Their
+  symmetric difference measured 0 mm³. The Ø5 variant fails and a stepped
+  or interrupted rim stays `UNKNOWN`. The focused suite passed 46 tests.
+  OCCT same-domain healing uses merge tolerances, so the recognizer
+  verifies the unmodified input directly. Split blind walls remain unresolved.
+  [Example contract](../examples/step_acceptance/split_block.yaml) ·
+  [OCCT merging](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.hxx)
+
 ## Current priorities
 
-1. Prove when several co-cylindrical faces form one intact wall. An exported
-   fused block with a split Ø6 wall measured the same volume as the plain
-   reference but produced three unresolved candidates. Keep close or
-   intersecting bores and incomplete walls inconclusive without stronger evidence.
-2. Protect unmodified geometry during repair using directional B-rep
+1. Protect unmodified geometry during repair using directional B-rep
    comparisons, starting with a single solid and explicit world-frame scope.
    Study the exact operation diagnostics before accepting empty results.
+2. Extend bore coverage to unambiguous counterbores and export real fixtures
+   with FreeCAD. Preserve unknown results for ambiguous or interrupted walls.
 
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing
