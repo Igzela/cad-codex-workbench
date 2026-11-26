@@ -34,10 +34,10 @@ checks:
 The CLI supplies the artifact path so a reviewed contract can grade multiple
 exports. STEP coordinates and placements define `step_world`. OCCT converts
 declared STEP lengths to millimetres. Each shape context, including assembly
-children, needs exactly one supported length unit. Missing, conflicting, or
-invalid unit assignments block transfer. Supported assignments include SI
-metre with a prefix and conversion units such as inch based on a length SI
-unit. Each check needs a unique `id` and a
+children, needs exactly one supported length unit and one plane-angle unit.
+Missing, conflicting or dimensionally invalid assignments block transfer.
+Supported assignments include metres, radians and positive conversion units
+such as inch and degree based on the corresponding SI units. Each check needs a unique `id` and a
 `type`. Checks are required by default. Use `required: false` for an
 informational check. A contract needs at least one required check. Known
 check types reject unrecognized fields and non-finite numbers.
