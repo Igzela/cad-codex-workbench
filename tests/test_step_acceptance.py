@@ -381,3 +381,43 @@ def test_bad_step_length_units_block_acceptance(tmp_path, defect):
     assert report["status"] == "EXECUTION_ERROR", report
     assert "length unit" in report["artifact"]["detail"]
     assert _checks(report)["solids"]["status"] == "NOT_TESTED"
+
+
+@pytest.mark.parametrize("assignment, status", [
+    ("missing", "EXECUTION_ERROR"),
+    ("conflicting", "EXECUTION_ERROR"),
+    ("wrong_dimension", "EXECUTION_ERROR"),
+    ("negative_scale", "EXECUTION_ERROR"),
+    ("degree", "PASS"),
+])
+def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, assignment, status):
+    artifact = _step(tmp_path, clevis("nominal"))
+    contract = EXAMPLES / "clevis.yaml"
+    content = artifact.read_bytes()
+    assert verify(contract, artifact)["status"] == "PASS"
+    context = re.search(rb"GLOBAL_UNIT_ASSIGNED_CONTEXT\s*\(\s*\(#\d+,\s*(#\d+),", content)
+    assert context
+    radian = context[1]
+    if assignment == "missing":
+        replacement = b""
+    elif assignment == "wrong_dimension":
+        assert b"SI_UNIT($,.RADIAN.)" in content
+        artifact.write_bytes(content.replace(b"SI_UNIT($,.RADIAN.)", b"SI_UNIT($,.STERADIAN.)", 1))
+    else:
+        conversion = b"-0.0174532925199433" if assignment == "negative_scale" else b"0.0174532925199433"
+        degree = (
+            b"#999997=(CONVERSION_BASED_UNIT('DEGREE',#999998)NAMED_UNIT(#999999)PLANE_ANGLE_UNIT());\n"
+            b"#999998=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(" + conversion + b")," + radian + b");\n"
+            b"#999999=DIMENSIONAL_EXPONENTS(0.,0.,0.,0.,0.,0.,0.);\n"
+        )
+        replacement = b"#999997," + (radian + b"," if assignment == "conflicting" else b"")
+    if assignment != "wrong_dimension":
+        content = content[:context.start(1)] + replacement + content[context.end():]
+        if assignment != "missing":
+            content = content.replace(b"ENDSEC;\nEND-ISO", degree + b"ENDSEC;\nEND-ISO")
+        artifact.write_bytes(content)
+    report = verify(contract, artifact)
+    assert report["status"] == status, report
+    if status == "EXECUTION_ERROR":
+        assert "plane angle unit" in report["artifact"]["detail"]
+        assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
