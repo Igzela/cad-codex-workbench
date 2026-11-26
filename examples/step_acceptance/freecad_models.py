@@ -38,17 +38,42 @@ def split_block():
     return left.fuse(right)
 
 
+def export_shaft_clearance(output, shaft_offset_mm):
+    from FreeCAD import closeDocument, newDocument
+    from Import import export
+
+    bushing = box(20, 20, 8).cut(cylinder(5, 12, (10, 10, -2)))
+    shaft = cylinder(4, 14, (10 + shaft_offset_mm, 10, -3))
+    document = newDocument("ShaftClearance")
+    try:
+        parts = []
+        for name, shape in (("Bushing", bushing), ("Shaft", shaft)):
+            feature = document.addObject("Part::Feature", name)
+            feature.Shape = shape
+            parts.append(feature)
+        document.recompute()
+        export(parts, str(output))
+    finally:
+        closeDocument(document.Name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     models = {"clevis": clevis, "sensor_block": sensor_block, "split_block": split_block}
-    parser.add_argument("model", choices=models)
+    parser.add_argument("model", choices=(*models, "shaft_clearance"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--move-mount", action="store_true", help="move the clevis mounting bore by 1 mm")
+    parser.add_argument("--shaft-offset-mm", type=float)
     args = parser.parse_args()
     if args.move_mount and args.model != "clevis":
         parser.error("--move-mount applies to clevis")
-    part = clevis(moved=True) if args.move_mount else models[args.model]()
-    part.exportStep(str(args.output))
+    if args.shaft_offset_mm is not None and args.model != "shaft_clearance":
+        parser.error("--shaft-offset-mm applies to shaft_clearance")
+    if args.model == "shaft_clearance":
+        export_shaft_clearance(args.output, args.shaft_offset_mm or 0)
+    else:
+        part = clevis(moved=True) if args.move_mount else models[args.model]()
+        part.exportStep(str(args.output))
 
 
 if __name__ == "__main__":

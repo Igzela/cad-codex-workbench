@@ -26,6 +26,7 @@ CHECK_FIELDS = {
     "solid_validity": set(),
     "bounding_box": {"min_mm", "max_mm", "tolerance_mm"},
     "volume": {"expected_mm3", "tolerance_mm3"},
+    "solid_clearance": {"first_inside_mm", "second_inside_mm", "minimum_mm"},
     "cylindrical_hole": {
         "kind", "position_mm", "axis", "search_radius_mm",
         "diameter_mm", "diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg",
@@ -81,6 +82,10 @@ def _check_fields(check: dict) -> dict:
     elif kind == "volume":
         check["expected_mm3"] = _number(check, "expected_mm3", positive=True)
         check["tolerance_mm3"] = _number(check, "tolerance_mm3")
+    elif kind == "solid_clearance":
+        for key in ("first_inside_mm", "second_inside_mm"):
+            check[key] = _vector(check[key], key)
+        check["minimum_mm"] = _number(check, "minimum_mm", positive=True)
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")

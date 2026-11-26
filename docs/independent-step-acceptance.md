@@ -48,6 +48,7 @@ check types reject unrecognized fields and non-finite numbers.
 | `solid_validity` | B-rep validity of every solid and absence of loose non-solid topology. This integrity gate applies to every contract. |
 | `bounding_box` | Minimum and maximum corners of the optimal world-axis-aligned B-rep box. The absolute tolerance applies to each coordinate. |
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
+| `solid_clearance` | Minimum geometric gap between two solids selected by world-coordinate interior points. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
 
 ### Bore selection and evidence
@@ -88,6 +89,41 @@ check to grade that length. For the supported flat-bottom blind geometry it
 is the depth from the opening plane to the bottom. For a through bore it is
 the axial span between the two openings. A candidate with unresolved
 topology provides neither an authoritative length nor end locations.
+
+### Assembly clearance
+
+`solid_clearance` compares two distinct solids selected by explicit world-frame
+material witnesses. Each point must be strictly inside exactly one imported
+solid. Choose witnesses away from contact faces and deliberate overlap zones.
+A source with coincident, ambiguous or boundary witnesses returns
+`UNKNOWN`. A missing witness or a pair selecting the same solid returns
+`FAIL`. The selectors do not use STEP instance order or names.
+
+```yaml
+- id: shaft_to_bushing
+  type: solid_clearance
+  first_inside_mm: [2, 2, 4]
+  second_inside_mm: [10, 10, 4]
+  minimum_mm: 0.8
+```
+
+The check measures the B-rep minimum distance, computes an independent
+occupied-volume partition of the selected pair, and reports their clearance,
+closest points when separated, and overlap volume and bounds when available.
+Contact and interference both fail a positive clearance. A positive result
+within the kernel resolution of the declared minimum is inconclusive.
+This check validates the selected pair in the exported positions. Other pairs,
+assembly mates and manufactured clearance need their own evidence.
+
+```bash
+python examples/step_acceptance/build123d_models.py shaft_clearance outputs/shaft.step
+python scripts/verify_step.py examples/step_acceptance/shaft_clearance.yaml outputs/shaft.step
+python -m pytest -q tests/test_step_assembly.py
+```
+
+The fixture also supports `--shaft-offset-mm` with the headless FreeCAD
+example. Offsets 0, 0.75, 1 and 1.5 mm respectively produce a 1 mm gap,
+0.25 mm gap, contact and measurable interference.
 
 ### Results
 

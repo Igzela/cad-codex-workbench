@@ -1,0 +1,9 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - {id: instances, type: solid_count, expected: 2}
+  - id: shaft_to_bushing
+    type: solid_clearance
+    first_inside_mm: [2, 2, 4]
+    second_inside_mm: [10, 10, 4]
+    minimum_mm: 0.8

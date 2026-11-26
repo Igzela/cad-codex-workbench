@@ -68,13 +68,25 @@ The structured-family source fingerprint stays separate from this verifier.
   [Regression workflow](step-repair-regression.md) ·
   [AgentCAD partition tests](https://github.com/jdilla1277/agentcad/blob/4d528ed42e7a7a846c05c40175927a73e2087127/tests/test_solid_compare.py)
 
+- **Assembly clearance.** A material witness selects each solid without
+  instance names or ordering. The verifier uses OCCT minimum distance and
+  checks occupied-volume overlap using the same partition as repair regression.
+  build123d and FreeCAD both passed the 1 mm nominal gap against a 0.8 mm
+  minimum. The 0.25 mm variant and touching shaft failed. Interference
+  measured 19.733329 mm³, localized in world coordinates. Ambiguous witnesses
+  and results within kernel resolution of the threshold stay `UNKNOWN`.
+  FreeCAD's raw compound `Part` export exited without an artifact for this
+  assembly. Document objects exported successfully through headless `Import`.
+  [Example contract](../examples/step_acceptance/shaft_clearance.yaml) ·
+  [OCCT distance](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistShapeShape.hxx)
+
 ## Current priorities
 
 1. Extend bore coverage to unambiguous counterbores and export real fixtures
    with FreeCAD. Preserve unknown results for ambiguous or interrupted walls.
-2. Build assembly instance selectors and run gap or interference tests on
-   known placements. Multi-solid comparison requires occupied-volume and
-   instance semantics before it can be graded.
+2. Generalize the assembly corpus to repeated and positioned components.
+   Assembly identity, allowed contacts and multi-solid repair regression
+   need explicit semantics before they can be graded.
 
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing
