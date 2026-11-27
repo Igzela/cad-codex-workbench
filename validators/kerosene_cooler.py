@@ -13,11 +13,12 @@ from cadquery.scripts.kerosene_cooler import (
     model_version,
 )
 from validators.common.spec_loader import load_spec
+from validators.common.reporting import measurement_within_tolerance
 from validators.common.step_faces import cylindrical_faces
 
 
 def _close(errors, label, value, expected, tol=0.02):
-    if abs(value - expected) > tol:
+    if not measurement_within_tolerance(value, expected, tol):
         errors.append(
             f"{label}: measured {value:.6f}, expected {expected:.6f}, tolerance {tol:g}"
         )

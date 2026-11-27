@@ -98,12 +98,24 @@ def test_board_outline_is_dxf_only(tmp_path: Path):
 
     with pytest.raises(ValueError, match="DXF only"):
         generate_step(spec_path, step_path)
-
     assert not step_path.exists()
     errors = validate_step(spec_path, step_path)
     assert errors
     assert any("DXF only" in error for error in errors)
 
+
+def test_dxf_nonfinite_hole_diameter_and_area_fail(tmp_path: Path):
+    spec = _spec("bc-03")
+    artifact = tmp_path / "board.dxf"
+    generate_dxf(spec, artifact)
+    doc = ezdxf.readfile(artifact)
+    circle = next(iter(doc.modelspace().query('CIRCLE[layer=="HOLES"]')))
+    circle.dxf.unprotected_set("radius", math.nan)
+    doc.saveas(artifact)
+    assert math.isnan(ezdxf.readfile(artifact).entitydb[circle.dxf.handle].dxf.radius)
+    issues = validate_dxf(spec, artifact)
+    assert any("diameter" in error and "measured nan" in error for error in issues)
+    assert any("net area" in error and "measured nan" in error for error in issues)
 
 def test_shaft_has_no_dxf(tmp_path: Path):
     with pytest.raises(ValueError, match="no DXF"):

@@ -363,6 +363,7 @@ def test_package_refuses_changed_artifact_after_validation(generated, tmp_path):
     ("remove", "required dimension(s) for nozzle_id"),
     ("move", "nozzle_id: dimension is outside the declared sheet or layer"),
     ("duplicate", "duplicate dimension handle"),
+    ("nonfinite", "nozzle_id dimension: measured nan"),
 ])
 def test_drawing_requires_actual_dimensions_on_their_sheets(generated, tmp_path, change, message):
     import json
@@ -385,8 +386,11 @@ def test_drawing_requires_actual_dimensions_on_their_sheets(generated, tmp_path,
         evidence["dimensions"].remove(dim)
     elif change == "move":
         entity.get_layout().move_to_layout(entity, doc.layouts.get("02-bundle"))
-    else:
+    elif change == "duplicate":
         evidence["dimensions"].append(dim.copy())
+    else:
+        point = entity.dxf.defpoint2
+        entity.dxf.defpoint2 = (math.nan, point.y, point.z)
     doc.saveas(dxf)
     evidence_path.write_text(json.dumps(evidence))
     errors = validate_cooler_dxf(spec, dxf)
