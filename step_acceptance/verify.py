@@ -75,6 +75,11 @@ class StepGeometry:
 
         return inspect_bores(self.solids[0])
 
+    @cached_property
+    def drilled_bores(self):
+        from step_acceptance.holes import inspect_bores
+
+        return inspect_bores(self.solids[0], prove_drill_tips=True)
 
 def _bounding_box(shape) -> dict:
     from OCP.Bnd import Bnd_Box
@@ -134,7 +139,7 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
 
     from step_acceptance.holes import measure_hole
 
-    return measure_hole(check, model.bores)
+    return measure_hole(check, model.drilled_bores if "tip_angle_deg" in check else model.bores)
 
 
 STATUS_ORDER = ("PASS", "NOT_TESTED", "UNSUPPORTED", "UNKNOWN", "FAIL", "EXECUTION_ERROR")

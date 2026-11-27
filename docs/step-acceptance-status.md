@@ -75,6 +75,16 @@ The structured-family source fingerprint stays separate from this verifier.
   length still pass. Degree conversions receive the same check.
   [OCCT conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
 
+- **Conical drill tips.** build123d and headless FreeCAD exported a Ø6 mm
+  cylindrical socket with a 6 mm straight depth and a 118° drill tip.
+  The original cylindrical proof could only return `UNKNOWN`. An explicit
+  tip requirement now checks the full circular joint, conical surface and
+  apex. Both backends measured a 1.802582 mm conical depth and apex
+  [10, 9, 4.197418] mm. A genuine 90° cutter fails by −28°. Truncated
+  tips remain inconclusive, and a proven flat bottom fails the added tip
+  requirement. The original contract behavior applies without the opt-in.
+  [Example](../examples/step_acceptance/drilled_socket.yaml)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep

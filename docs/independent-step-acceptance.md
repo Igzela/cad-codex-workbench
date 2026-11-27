@@ -74,12 +74,13 @@ open rims and a clear axial line through the solid. Connected analytic
 patches of the same cylinder can form one through wall when their area and
 both rings prove full coverage. The verifier checks the arcs for gaps and
 overlap and measures the original imported geometry. `wall_face_count`
-reports the number of contributing faces. A blind bore has a planar open rim and flat circular bottom. The
+reports the number of contributing faces. By default, a blind bore has a
+planar open rim and flat circular bottom. The
 first axial boundary in the drilling direction must be that bottom. A
 convex external cylinder is excluded. A nearby incomplete cylinder, including
 a cylinder with an oblique mouth, can yield `UNKNOWN`. Counterbores and
 chamfers at the measured opening are unresolved. Split blind sockets, spline cylinders,
-drill-tip bottoms, intersecting bores, and complex exit geometry have limited
+intersecting bores, and complex exit geometry have limited
 coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Acceptance
 compares measured checks against the contract tolerances. A resolved bore
 reports its axial length and the world coordinates of both ends, ordered
@@ -90,6 +91,21 @@ check to grade that length. For the supported flat-bottom blind geometry it
 is the depth from the opening plane to the bottom. For a through bore it is
 the axial span between the two openings. A candidate with unresolved
 topology provides neither an authoritative length nor end locations.
+
+For a drilled blind socket, specify both `tip_angle_deg` and
+`tip_angle_tolerance_deg` to require and measure a coaxial conical tip. The
+angle is the full included angle. The verifier uses the actual closed
+analytic cone, circular joint and apex, including an independent axial
+intersection. Here `length_mm` measures only the straight cylinder from
+the opening to the tip start. The report also gives the conical depth and
+apex position in world coordinates. A measured flat bottom fails a tip
+requirement. Truncated, off-axis or otherwise unresolved tips cannot pass.
+
+```bash
+# Use the Python runtime that can import FreeCAD for the export.
+python examples/step_acceptance/freecad_models.py drilled_socket outputs/drilled_socket.step
+python scripts/verify_step.py examples/step_acceptance/drilled_socket.yaml outputs/drilled_socket.step
+```
 
 ### Results
 

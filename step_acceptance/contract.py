@@ -66,7 +66,7 @@ def _check_fields(check: dict) -> dict:
         return check
     optional = {"required"}
     if kind == "cylindrical_hole":
-        optional |= {"length_mm", "length_tolerance_mm"}
+        optional |= {"length_mm", "length_tolerance_mm", "tip_angle_deg", "tip_angle_tolerance_deg"}
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
@@ -101,6 +101,13 @@ def _check_fields(check: dict) -> dict:
         if "length_mm" in check:
             check["length_mm"] = _number(check, "length_mm", positive=True)
             check["length_tolerance_mm"] = _number(check, "length_tolerance_mm")
+        if ("tip_angle_deg" in check) != ("tip_angle_tolerance_deg" in check):
+            raise ValueError("tip_angle_deg and tip_angle_tolerance_deg must be supplied together")
+        if "tip_angle_deg" in check:
+            check["tip_angle_deg"] = _number(check, "tip_angle_deg", positive=True)
+            check["tip_angle_tolerance_deg"] = _number(check, "tip_angle_tolerance_deg")
+            if check["kind"] != "blind" or check["tip_angle_deg"] >= 180:
+                raise ValueError("tip angle must be below 180 degrees and requires a blind bore")
     return check
 
 

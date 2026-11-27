@@ -8,7 +8,7 @@ import sys
 
 import pytest
 import yaml
-from build123d import Axis, Compound, Plane, Vector, export_step
+from build123d import Axis, Compound, Plane, Solid, Vector, export_step
 
 from examples.step_acceptance.build123d_models import box, clevis, cylinder, sensor_block, split_block
 from step_acceptance.verify import verify
@@ -40,6 +40,64 @@ def _checks(report):
 def _mount_check(**updates):
     checks = yaml.safe_load((EXAMPLES / "clevis.yaml").read_text())["checks"]
     return {**checks[-1], **updates}
+
+
+@pytest.mark.parametrize("variant, status", [
+    ("nominal", "PASS"),
+    ("opposite_opening", "PASS"),
+    ("wrong_angle", "FAIL"),
+    ("flat_bottom", "FAIL"),
+    ("truncated_tip", "UNKNOWN"),
+    ("offset_tip", "UNKNOWN"),
+    ("ungraded_tip", "UNKNOWN"),
+])
+def test_conical_blind_socket_from_exported_step(tmp_path, variant, status):
+    opening = -1 if variant == "opposite_opening" else 1
+    angle = 90 if variant == "wrong_angle" else 118
+    cutter = cylinder(3, 7, (10, 9, 6), (0, 0, opening))
+    if variant != "flat_bottom":
+        small_radius = 0.3 if variant == "truncated_tip" else 0
+        cone_x = 10.2 if variant == "offset_tip" else 10
+        depth = (3 - small_radius) / math.tan(math.radians(angle / 2))
+        cutter += Solid.make_cone(
+            3, small_radius, depth, Plane(origin=(cone_x, 9, 6), z_dir=(0, 0, -opening)),
+        )
+    artifact = _step(tmp_path, box(24, 20, 12) - cutter)
+    check = yaml.safe_load((EXAMPLES / "drilled_socket.yaml").read_text())["checks"][0]
+    if opening == -1:
+        check["position_mm"][2] = 2
+    if variant == "ungraded_tip":
+        del check["tip_angle_deg"], check["tip_angle_tolerance_deg"]
+    contract = _contract(tmp_path, check)
+    report = verify(contract, artifact)
+    row = _checks(report)[check["id"]]
+    assert report["status"] == status, report
+    if status == "UNKNOWN":
+        assert row["reason"] == "unresolved_bore_topology"
+        assert "drill_tip" not in row["candidate"]
+    elif variant == "flat_bottom":
+        assert row["failed_dimensions"] == ["drill_tip"]
+    else:
+        assert row["actual"]["drill_tip"]["angle_deg"] == pytest.approx(angle)
+        assert row["actual"]["drill_tip"]["depth_mm"] == pytest.approx(depth)
+        assert row["actual"]["drill_tip"]["apex_mm"] == pytest.approx((10, 9, 6 - opening * depth))
+        assert row["actual"]["length_mm"] == pytest.approx(6)
+        assert set(end["role"] for end in row["actual"]["ends"]) == {"tip_start", "opening"}
+        if variant == "wrong_angle":
+            assert row["failed_dimensions"] == ["tip_angle"]
+            assert row["deviations"]["tip_angle_deg"] == pytest.approx(-28)
+
+
+@pytest.mark.parametrize("fields", [
+    {"tip_angle_deg": 118},
+    {"tip_angle_deg": 180, "tip_angle_tolerance_deg": 0.5, "kind": "blind"},
+    {"tip_angle_deg": 118, "tip_angle_tolerance_deg": 0.5, "kind": "through"},
+])
+def test_contract_rejects_invalid_tip_angle(tmp_path, fields):
+    report = verify(_contract(tmp_path, _mount_check(**fields)), tmp_path / "unopened.step")
+    assert report["status"] == "EXECUTION_ERROR"
+    assert report["contract"]["reason"] == "invalid_or_unreadable_contract"
+    assert report["artifact"]["status"] == "NOT_TESTED"
 
 
 @pytest.mark.parametrize("name, make", [("clevis", lambda: clevis("nominal")), ("sensor_block", sensor_block)])
