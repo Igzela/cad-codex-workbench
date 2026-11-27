@@ -75,6 +75,15 @@ The structured-family source fingerprint stays separate from this verifier.
   length still pass. Degree conversions receive the same check.
   [OCCT conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
 
+- **Volume centroid.** An off-center pocket can move 10 mm with no
+  change to the solid's envelope or 7,632 mm³ volume. The optional
+  `center_of_volume` check makes this visible without a reference model:
+  the X centroid shifts by −0.062893 mm against a 0.02 mm tolerance.
+  build123d and headless FreeCAD both produced the passing nominal and
+  failing shifted STEP. The focused suite passed 60 cases. A multi-solid
+  centroid currently requires separate physical semantics.
+  [Independent pocket contract](../examples/step_acceptance/key_pocket.yaml)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep

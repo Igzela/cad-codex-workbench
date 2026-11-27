@@ -50,7 +50,16 @@ check types reject unrecognized fields and non-finite numbers.
 | `solid_validity` | B-rep validity of every solid and absence of loose non-solid topology. This integrity gate applies to every contract. |
 | `bounding_box` | Minimum and maximum corners of the optimal world-axis-aligned B-rep box. The absolute tolerance applies to each coordinate. |
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
+| `center_of_volume` | Centroid of one solid at uniform density. Grade each world coordinate against the specified absolute tolerance. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
+
+The [key pocket contract](../examples/step_acceptance/key_pocket.yaml) uses
+`expected_mm` and `tolerance_mm` for a balance-sensitive block. Its nominal
+volume is 7,632 mm³. Moving the 48 mm³ pocket by +10 mm in X keeps the same
+envelope and volume, but moves the volume centroid by −0.06289 mm in X and
+fails its 0.02 mm tolerance. This check measures nominal geometry for a
+single uniform-density solid. Material density, an assembly centroid and
+the local shape or location of a specific pocket require separate evidence.
 
 ### Bore selection and evidence
 

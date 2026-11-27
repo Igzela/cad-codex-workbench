@@ -90,6 +90,30 @@ def _bounding_box(shape) -> dict:
     }
 
 
+def _center_of_volume(check: dict, model: StepGeometry) -> dict:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    expected, tolerance = check["expected_mm"], check["tolerance_mm"]
+    evidence = {
+        "method": "OCCT B-rep volume centroid at uniform density",
+        "expected_mm": expected, "tolerance_mm": tolerance,
+    }
+    if len(model.solids) != 1:
+        return {**evidence, "status": "UNSUPPORTED", "reason": "centroid_requires_one_solid"}
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(model.solids[0].wrapped, props)
+    volume = props.Mass()
+    actual = props.CentreOfMass().Coord()
+    if not math.isfinite(volume) or volume <= 0 or not all(map(math.isfinite, actual)):
+        return {**evidence, "status": "UNKNOWN", "reason": "invalid_volume_properties"}
+    deviation = sub(actual, expected)
+    return {
+        **evidence, "status": "PASS" if max(map(abs, deviation)) <= tolerance else "FAIL",
+        "actual_mm": actual, "deviation_mm": deviation, "volume_mm3": volume,
+    }
+
+
 def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
     kind = check["type"]
     if kind not in CHECK_FIELDS:
@@ -129,6 +153,8 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "actual_mm3": actual, "expected_mm3": expected,
             "deviation_mm3": actual - expected, "tolerance_mm3": tolerance,
         }
+    if kind == "center_of_volume":
+        return _center_of_volume(check, model)
     if len(model.solids) != 1:
         return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
 
