@@ -349,27 +349,26 @@ def validate_pdf(path: Path, expected_pages=3) -> list[str]:
         if len(pdf.pages) != expected_pages:
             errors.append(f"PDF page count {len(pdf.pages)} != {expected_pages}")
         for i, page in enumerate(pdf.pages):
+            label = f"PDF page {i + 1}"
             unit = float(page.user_unit)
-            width, height = float(page.mediabox.width) * unit, float(page.mediabox.height) * unit
             rotation = page.rotation % 360
             if rotation % 90:
-                errors.append(f"PDF page {i + 1} has invalid rotation {rotation}")
-            elif rotation in (90, 270):
-                width, height = height, width
-            _close(
-                errors,
-                f"PDF page {i + 1} width mm",
-                width * 25.4 / 72,
-                1189,
-                0.1,
-            )
-            _close(
-                errors,
-                f"PDF page {i + 1} height mm",
-                height * 25.4 / 72,
-                841,
-                0.1,
-            )
+                errors.append(f"{label} has invalid rotation {rotation}")
+            media = tuple(map(float, page.mediabox))
+            crop = tuple(map(float, page.cropbox))
+            if not all(map(math.isfinite, (*media, *crop, unit))) or unit <= 0:
+                errors.append(f"{label} has invalid page box coordinates or user unit")
+            else:
+                box = (
+                    max(media[0], crop[0]), max(media[1], crop[1]),
+                    min(media[2], crop[2]), min(media[3], crop[3]),
+                )
+                for region, (left, bottom, right, top) in (("", media), (" visible", box)):
+                    width, height = (right - left) * unit, (top - bottom) * unit
+                    if rotation in (90, 270):
+                        width, height = height, width
+                    _close(errors, f"{label}{region} width mm", width * 25.4 / 72, 1189, 0.1)
+                    _close(errors, f"{label}{region} height mm", height * 25.4 / 72, 841, 0.1)
             # ezdxf renders fonts as vector paths rather than PDF text objects.
             contents = page.get_contents()
             if contents is None or len(contents.get_data()) < 1000:

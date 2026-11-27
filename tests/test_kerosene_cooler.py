@@ -482,3 +482,24 @@ def test_pdf_grades_effective_paper_dimensions(generated, tmp_path, field, value
     errors = validate_pdf(path)
     assert any("PDF page 1 width mm" in issue for issue in errors)
     assert any("PDF page 1 height mm" in issue for issue in errors)
+
+
+@pytest.mark.parametrize("crop, expected_dimensions", [
+    ((400, 200, 0, 0), {"width", "height"}),
+    ((400, 0, 400, 0), {"width"}),
+    ((-400, -200, 400, 200), set()),
+])
+def test_pdf_grades_viewport_intersection_with_an_unchanged_media_box(generated, tmp_path, crop, expected_dimensions):
+    from pypdf import PdfWriter
+    from pypdf.generic import RectangleObject
+
+    writer = PdfWriter(clone_from=generated / "kerosene_cooler_small.pdf")
+    page = writer.pages[0]
+    page.cropbox = RectangleObject(tuple(float(value) + offset for value, offset in zip(page.mediabox, crop)))
+    path = tmp_path / "cropped.pdf"
+    with path.open("wb") as output:
+        writer.write(output)
+    errors = validate_pdf(path)
+    assert len(errors) == len(expected_dimensions), errors
+    for dim in expected_dimensions:
+        assert any(issue.startswith(f"PDF page 1 visible {dim} mm") for issue in errors), errors
