@@ -145,7 +145,14 @@ def test_non_axis_aligned_bore_and_angle_deviation(tmp_path):
     assert check["deviations"]["angle_deg"] == pytest.approx(1)
 
 
-def test_step_inches_are_normalized_to_mm(tmp_path):
+@pytest.mark.parametrize("conversion, status", [
+    ("original", "PASS"),
+    ("generic_typed", "PASS"),
+    ("wrong_exponents", "EXECUTION_ERROR"),
+    ("wrong_measure_value", "EXECUTION_ERROR"),
+    ("wrong_measure_entity", "EXECUTION_ERROR"),
+])
+def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.Interface import Interface_Static
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
@@ -160,13 +167,30 @@ def test_step_inches_are_normalized_to_mm(tmp_path):
         assert writer.Write(str(artifact)) == IFSelect_RetDone
     finally:
         Interface_Static.SetCVal_s("write.step.unit", previous)
-    assert b"CONVERSION_BASED_UNIT('INCH'" in artifact.read_bytes()
+    content = artifact.read_bytes()
+    assert b"CONVERSION_BASED_UNIT('INCH'" in content
+    if conversion == "wrong_exponents":
+        assert b"DIMENSIONAL_EXPONENTS(1.," in content
+        artifact.write_bytes(content.replace(b"DIMENSIONAL_EXPONENTS(1.,", b"DIMENSIONAL_EXPONENTS(2.,", 1))
+    elif conversion != "original":
+        replacements = {
+            "generic_typed": b"MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),",
+            "wrong_measure_value": b"LENGTH_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(25.4),",
+            "wrong_measure_entity": b"PLANE_ANGLE_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),",
+        }
+        source = rb"\bLENGTH_MEASURE_WITH_UNIT\(\s*(?:LENGTH_MEASURE\()?25\.4\)?,"
+        content, count = re.subn(source, replacements[conversion], content)
+        assert count == 1
+        artifact.write_bytes(content)
     contract = _contract(tmp_path, {
         "id": "box", "type": "bounding_box", "min_mm": [25.4, 0, 0],
         "max_mm": [76.2, 76.2, 101.6], "tolerance_mm": 0.001,
     })
     report = verify(contract, artifact)
-    assert report["status"] == "PASS", report
+    assert report["status"] == status, report
+    if status == "EXECUTION_ERROR":
+        assert "length unit" in report["artifact"]["detail"]
+        assert _checks(report)["box"]["status"] == "NOT_TESTED"
 
 
 def test_two_solids_keep_count_and_gate_hole_selection(tmp_path):
@@ -388,6 +412,8 @@ def test_bad_step_length_units_block_acceptance(tmp_path, defect):
     ("conflicting", "EXECUTION_ERROR"),
     ("wrong_dimension", "EXECUTION_ERROR"),
     ("negative_scale", "EXECUTION_ERROR"),
+    ("wrong_conversion_exponents", "EXECUTION_ERROR"),
+    ("wrong_conversion_measure", "EXECUTION_ERROR"),
     ("degree", "PASS"),
 ])
 def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, assignment, status):
@@ -410,6 +436,10 @@ def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, 
             b"#999998=PLANE_ANGLE_MEASURE_WITH_UNIT(PLANE_ANGLE_MEASURE(" + conversion + b")," + radian + b");\n"
             b"#999999=DIMENSIONAL_EXPONENTS(0.,0.,0.,0.,0.,0.,0.);\n"
         )
+        if assignment == "wrong_conversion_exponents":
+            degree = degree.replace(b"DIMENSIONAL_EXPONENTS(0.,", b"DIMENSIONAL_EXPONENTS(1.,")
+        elif assignment == "wrong_conversion_measure":
+            degree = degree.replace(b"(PLANE_ANGLE_MEASURE(", b"(LENGTH_MEASURE(")
         replacement = b"#999997," + (radian + b"," if assignment == "conflicting" else b"")
     if assignment != "wrong_dimension":
         content = content[:context.start(1)] + replacement + content[context.end():]
