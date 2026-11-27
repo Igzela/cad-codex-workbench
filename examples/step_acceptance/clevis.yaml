@@ -1,0 +1,41 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - {id: body, type: solid_count, expected: 1}
+  - {id: watertight_body, type: solid_validity}
+  - id: envelope
+    type: bounding_box
+    min_mm: [0, 0, 0]
+    max_mm: [60, 36, 30]
+    tolerance_mm: 0.05
+  - {id: material, type: volume, expected_mm3: 29877.168267505618, tolerance_mm3: 0.1}
+  - id: front_pin_bore
+    type: cylindrical_hole
+    kind: through
+    position_mm: [30, 4, 20]
+    axis: [0, 1, 0]
+    diameter_mm: 10
+    diameter_tolerance_mm: 0.05
+    position_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    search_radius_mm: 6
+  - id: rear_pin_bore
+    type: cylindrical_hole
+    kind: through
+    position_mm: [30, 32, 20]
+    axis: [0, 1, 0]
+    diameter_mm: 10
+    diameter_tolerance_mm: 0.05
+    position_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    search_radius_mm: 6
+  - id: base_mount
+    type: cylindrical_hole
+    kind: through
+    position_mm: [5, 18, 4]
+    axis: [0, 0, 1]
+    diameter_mm: 6
+    diameter_tolerance_mm: 0.05
+    position_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    search_radius_mm: 7
