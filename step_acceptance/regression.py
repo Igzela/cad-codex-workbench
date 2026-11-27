@@ -82,7 +82,7 @@ def _balance(expected: float, measured: float, label: str) -> None:
         })
 
 
-def _partition(reference: Solid, candidate: Solid, allowed: Solid | None, limits: dict | None) -> dict:
+def partition_solids(reference: Solid, candidate: Solid, allowed: Solid | None = None, limits: dict | None = None) -> dict:
     before, after = reference.wrapped, candidate.wrapped
     operation = BOPAlgo_CellsBuilder()
     operation.SetNonDestructive(True)
@@ -93,8 +93,9 @@ def _partition(reference: Solid, candidate: Solid, allowed: Solid | None, limits
     operation.Perform()
     _check_partition(operation)
 
-    shared = _region(operation, (before, after), ())["volume_mm3"]
-    evidence = {"shared_mm3": shared, "whole_model": {}}
+    common = _region(operation, (before, after), ())
+    shared = common["volume_mm3"]
+    evidence = {"shared_mm3": shared, "shared_bounds_mm": common["bounds_mm"], "whole_model": {}}
     if allowed is not None:
         evidence["outside_allowed_box"] = {}
     for label, source, other, volume in (
@@ -201,7 +202,7 @@ def compare_steps(
             return {**report, "status": "EXECUTION_ERROR", "reason": "step_input_failed", "input": role, "detail": str(exc)}
 
     try:
-        evidence = _partition(*solids, allowed, limits)
+        evidence = partition_solids(*solids, allowed, limits)
         graded_scope = "whole_model" if allowed is None else "outside_allowed_box"
         graded_volume = math.fsum(region["volume_mm3"] for region in evidence[graded_scope].values())
         json.dumps(evidence, allow_nan=False)

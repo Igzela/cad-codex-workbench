@@ -68,6 +68,28 @@ The structured-family source fingerprint stays separate from this verifier.
   [Regression workflow](step-repair-regression.md) ·
   [AgentCAD partition tests](https://github.com/jdilla1277/agentcad/blob/4d528ed42e7a7a846c05c40175927a73e2087127/tests/test_solid_compare.py)
 
+- **Assembly clearance.** A material witness selects each solid without
+  instance names or ordering. The verifier uses OCCT minimum distance and
+  checks occupied-volume overlap using the same partition as repair regression.
+  build123d and FreeCAD both passed the 1 mm nominal gap against a 0.8 mm
+  minimum. The 0.25 mm variant and touching shaft failed. Interference
+  measured 19.733329 mm³, localized in world coordinates. Ambiguous witnesses
+  and results within kernel resolution of the threshold stay `UNKNOWN`.
+  FreeCAD's raw compound `Part` export exited without an artifact for this
+  assembly. Document objects exported successfully through headless `Import`.
+  [Example contract](../examples/step_acceptance/shaft_clearance.yaml) ·
+  [OCCT distance](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistShapeShape.hxx)
+
+- **Completely embedded assembly member.** Without the intended pocket, a
+  2 mm cube insert is entirely inside the housing. Every interior insert
+  witness also hits the housing and the original selector returns `UNKNOWN`.
+  Explicit measured bounds plus the same witness establish the intended
+  member and report 8 mm³ of interference, bounded by [4, 4, 4] to [6, 6, 6].
+  With the pocket present, the measured clearance is 1 mm. Real build123d
+  and FreeCAD STEP exports gave these results. Multiple matching boxes and
+  measurements near the tolerance limit remain inconclusive. The
+  build123d cases are replayed by `tests/test_step_assembly.py`.
+
 - **Plane-angle context.** Removing the plane-angle assignment or replacing
   the underlying radian by steradian previously let both clevis and sensor
   block pass. OCCT used a default. The shape context gate now requires one
@@ -100,15 +122,24 @@ The structured-family source fingerprint stays separate from this verifier.
   for a real malformed shape context. The unit gate now identifies the
   parsed shape representation by its reader index.
 
+- **Upper clearance bound.** A bushing widened from Ø10 to Ø12 mm around
+  an unchanged Ø8 mm shaft passed its 0.8 mm minimum. An explicitly
+  declared 1.2 mm maximum detects the excess +0.8 mm closest gap. The
+  genuine nominal 1.0 mm and loose 2.0 mm gaps were reproduced in
+  build123d and headless FreeCAD. A result at either limit stays
+  inconclusive within kernel resolution.
+
 ## Current priorities
 
-1. Make first and final trial evidence easier to grade with the locked
-   contract. Run paired Agent trials when an authorized endpoint is usable.
-2. Use assemblies with repeated and touching members to study stronger
-   placement and identity semantics. Keep overlap, signed gap and
-   manufactured fit as separately evidenced requirements.
-3. Expand the replay corpus with fixtures that exercise limited internal
-   changes, interrupted bores and wire/face import behavior.
+1. Generalize the assembly corpus to repeated and positioned components.
+   Assembly identity and multi-solid repair regression need explicit
+   semantics before they can be graded.
+2. Evaluate permitted contact and clearance variation around actual
+   assemblies. Keep positive-clearance requirements and zero-distance
+   evidence compatible with existing contracts.
+3. Replay reviewed bore features and spacing from the separate counterbore
+   branch as the bore corpus grows.
+   [Counterbore PR](https://github.com/Igzela/cad-codex-workbench/pull/23)
 
 Related branch review covers [protected-region comparisons](https://github.com/Igzela/cad-codex-workbench/pull/21),
 [assembly clearance](https://github.com/Igzela/cad-codex-workbench/pull/22),

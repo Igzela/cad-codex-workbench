@@ -144,6 +144,10 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "actual_mm3": actual, "expected_mm3": expected,
             "deviation_mm3": actual - expected, "tolerance_mm3": tolerance,
         }
+    if kind == "solid_clearance":
+        from step_acceptance.assembly import measure_clearance
+
+        return measure_clearance(check, model.solids)
     if len(model.solids) != 1:
         return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
 

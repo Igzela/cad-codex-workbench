@@ -52,6 +52,7 @@ check types reject unrecognized fields and non-finite numbers.
 | `solid_validity` | B-rep validity, positive signed volume for every solid, and absence of loose non-solid topology. This integrity gate applies to every contract. |
 | `bounding_box` | Minimum and maximum corners of the optimal world-axis-aligned B-rep box. The absolute tolerance applies to each coordinate. |
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
+| `solid_clearance` | Minimum geometric gap between two solids selected by world-coordinate interior points and optional B-rep bounds. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
 
 The reader leaves OCCT's shell reorientation disabled during transfer. An
@@ -97,6 +98,56 @@ check to grade that length. For the supported flat-bottom blind geometry it
 is the depth from the opening plane to the bottom. For a through bore it is
 the axial span between the two openings. A candidate with unresolved
 topology provides neither an authoritative length nor end locations.
+
+### Assembly clearance
+
+`solid_clearance` compares two distinct solids selected by explicit world-frame
+material witnesses. Each point must be strictly inside exactly one matching
+solid. The optional `first_bounds` and `second_bounds` mappings limit
+matching to solids whose six measured world-frame box coordinates meet the
+specified envelope and tolerance. This can identify a completely embedded
+member and measure the actual interference. Multiple matching solids, a
+boundary witness or a box measurement at the tolerance within kernel
+resolution return `UNKNOWN`. A missing match or a pair selecting the same
+solid returns `FAIL`. Selection is independent of STEP instance order and names.
+
+```yaml
+- id: shaft_to_bushing
+  type: solid_clearance
+  first_inside_mm: [2, 2, 4]
+  second_inside_mm: [10, 10, 4]
+  minimum_mm: 0.8
+```
+
+For example, a 2 mm insert occupying `[4, 4, 4]` through `[6, 6, 6]`
+can use `second_inside_mm: [5, 5, 5]` and
+`second_bounds: {min_mm: [4, 4, 4], max_mm: [6, 6, 6], tolerance_mm: 0.05}`.
+The selector reports the nearest measured box and its maximum coordinate
+deviation when a solid is near the witness.
+
+The check measures the B-rep minimum distance, computes an independent
+occupied-volume partition of the selected pair, and reports their clearance,
+closest points when separated, and overlap volume and bounds when available.
+Contact and interference both fail a positive clearance. A positive result
+within the kernel resolution of the declared minimum is inconclusive.
+Add `maximum_mm` greater than `minimum_mm` to also exclude excessive
+separation. It bounds the same closest distance. For example, a
+0.8–1.2 mm band accepts a coaxial shaft with 1 mm clearance and rejects
+2 mm with a +0.8 mm deviation from the maximum. A measurement within
+kernel resolution of either bound is inconclusive. Gap variation around
+the pair and maximum local gap require their own checks.
+This check validates the selected pair in the exported positions. Other pairs,
+assembly mates and manufactured clearance need their own evidence.
+
+```bash
+python examples/step_acceptance/build123d_models.py shaft_clearance outputs/shaft.step
+python scripts/verify_step.py examples/step_acceptance/shaft_clearance.yaml outputs/shaft.step
+python -m pytest -q tests/test_step_assembly.py
+```
+
+The fixture also supports `--shaft-offset-mm` with the headless FreeCAD
+example. Offsets 0, 0.75, 1 and 1.5 mm respectively produce a 1 mm gap,
+0.25 mm gap, contact and measurable interference.
 
 ### Results
 
