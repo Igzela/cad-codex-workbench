@@ -89,10 +89,18 @@ The structured-family source fingerprint stays separate from this verifier.
   for a real malformed shape context. The unit gate now identifies the
   parsed shape representation by its reader index.
 
+- **Paired trial grading.** Saved trial attempts can be evaluated with the
+  same reviewed contract digest in both arms. A real moved-bore STEP
+  changes an initially passing required check to `FAIL` while a missing
+  export remains visible without a pass. The calibration also covers
+  corrupt STEP and altered contract evidence. Live Agent model access
+  remains blocked by the previously recorded HTTP 401.
+  [Replay and reporting](step-acceptance-experiment.md#grade-saved-pairs)
+
 ## Current priorities
 
-1. Make first and final trial evidence easier to grade with the locked
-   contract. Run paired Agent trials when an authorized endpoint is usable.
+1. Run the paired Agent trial with locked first/final evidence when an
+   authorized endpoint is usable.
 2. Use assemblies with repeated and touching members to study stronger
    placement and identity semantics. Keep overlap, signed gap and
    manufactured fit as separately evidenced requirements.
