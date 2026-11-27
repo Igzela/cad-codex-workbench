@@ -17,7 +17,7 @@ box for a whole-model equivalence check. The explicit volume tolerance
 applies to the **sum** of added and removed material in the graded scope.
 A translated hole can exceed the budget with zero net volume change.
 
-Both STEP files are re-imported, including their length-unit context and
+Both STEP files are re-imported, including their length and plane-angle unit contexts and
 solid integrity checks. The comparison partitions the actual solids into
 shared, reference-only and candidate-only material in the same coordinate
 frame. When a box is supplied, it participates in the same partition, so a
@@ -33,6 +33,16 @@ this workflow. The CLI returns `0` for `PASS`, `1` for a measured failure or
 inconclusive result, and `2` for execution errors. A kernel alert or a
 non-conserving partition yields `UNKNOWN`. Multi-solid inputs yield
 `UNSUPPORTED`.
+
+The input bounds provide a separate consistency check. If the partition
+measures zero in the graded scope but a B-rep extremum moved there,
+`zero_partition_with_changed_extrema` returns `UNKNOWN`. The report gives
+the affected axes and measured deviations. The extrema check ignores
+differences of at most 1e-9 mm or eight floating-point units in the last
+place, whichever is larger. A 10 mm cube translated by 2e-7 mm exposed this
+case in a real STEP replay. The unchanged envelope of an internal edit
+cannot provide this evidence, and a zero volume budget still uses native
+B-rep resolution.
 
 This check covers material occupation. Boundary-only topology, metadata,
 surface finish, requirements inside the permitted box, and manufacturing

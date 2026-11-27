@@ -79,6 +79,27 @@ def test_edit_crossing_allowed_boundary_measures_outside_volume(tmp_path):
     assert report["changes"]["outside_allowed_box"]["added"]["bounds_mm"]["min_mm"] == pytest.approx([11, 0, 0])
 
 
+@pytest.mark.parametrize("allowed_box, status", [
+    (None, "UNKNOWN"),
+    ((-1, -1, -1, 1, 11, 11), "UNKNOWN"),
+    ((-1, -1, -1, 11, 11, 11), "PASS"),
+])
+def test_independent_extrema_detect_displacement_collapsed_by_boolean(tmp_path, allowed_box, status):
+    shape = box(10, 10, 10)
+    reference = _export(tmp_path, "at_origin", shape)
+    candidate = _export(tmp_path, "shifted", shape.translate((2e-7, 0, 0)))
+    report = compare_steps(reference, candidate, 0, allowed_box)
+    assert report["status"] == status, report
+    assert report["graded_volume_mm3"] == 0
+    if status == "UNKNOWN":
+        assert report["reason"] == "zero_partition_with_changed_extrema"
+        assert all(change["axis"] == "x" for change in report["bounds_changes"])
+        assert {change["extremum"] for change in report["bounds_changes"]} == (
+            {"min_mm", "max_mm"} if allowed_box is None else {"max_mm"}
+        )
+        assert report["bounds_changes"][-1]["deviation_mm"] == pytest.approx(2e-7)
+
+
 def test_multi_solid_comparison_returns_unsupported(tmp_path):
     reference = _export(tmp_path, "compound", Compound(children=[box(5, 5, 5), box(5, 5, 5, (10, 0, 0))]))
     report = compare_steps(reference, tmp_path / "unused.step", 0)

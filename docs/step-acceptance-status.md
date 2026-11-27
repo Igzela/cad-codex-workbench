@@ -99,6 +99,15 @@ The structured-family source fingerprint stays separate from this verifier.
   valid solids. A solid-angle assignment is outside this gate.
   [Degree fixture](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/data/tests/Step/as1-ac-214.stp)
 
+- **Conversion measure dimensions.** A genuine OCCT inch export continued
+  to pass with inch declared as a square length, or with its 25.4 numeric
+  factor labeled as a plane angle. OCCT applies the numeric factor without
+  checking those declarations. Workbench now checks the seven declared
+  exponents and the measure entity and value types before transfer. Both
+  the original writer output and a generic measure explicitly typed as a
+  length still pass. Degree conversions receive the same check.
+  [OCCT conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
+
 ## Current priorities
 
 1. Generalize the assembly corpus to repeated and positioned components.
