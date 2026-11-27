@@ -301,6 +301,45 @@ def validate_cooler_step(spec_path: Path, step_path: Path) -> list[str]:
     return report["errors"]
 
 
+def _pdf_has_marking(page, contents) -> bool:
+    from pypdf.generic import ByteStringObject, TextStringObject
+
+    segment_sizes = {b"l": 2, b"c": 6, b"v": 4, b"y": 4}
+    paints_path = {b"S", b"s", b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*"}
+    text_types = (ByteStringObject, TextStringObject)
+    subpath = has_segments = False
+    for operands, operator in contents.operations:
+        if operator == b"m" and len(operands) == 2:
+            subpath = True
+        elif operator == b"re" and len(operands) == 4:
+            subpath = True
+            has_segments |= bool(operands[2] or operands[3])
+        elif subpath and operator in segment_sizes and len(operands) == segment_sizes[operator]:
+            has_segments = True
+        elif operator in paints_path:
+            if has_segments:
+                return True
+            subpath = False
+        elif operator == b"n":
+            subpath = has_segments = False
+        elif operator in (b"Tj", b"'", b'"') and operands and isinstance(operands[-1], text_types) and operands[-1]:
+            return True
+        elif operator == b"TJ" and operands and any(
+            isinstance(piece, text_types) and piece for piece in operands[0]
+        ):
+            return True
+        elif operator in (b"Do", b"sh") and operands:
+            resources = page.get("/Resources")
+            if resources:
+                table = "/XObject" if operator == b"Do" else "/Shading"
+                mapping = resources.get_object().get(table)
+                if mapping and operands[0] in mapping.get_object():
+                    return True
+        elif operator == b"INLINE IMAGE" and operands.get("data"):
+            return True
+    return False
+
+
 def validate_pdf(path: Path, expected_pages=3) -> list[str]:
     from pypdf import PdfReader
 
@@ -310,17 +349,24 @@ def validate_pdf(path: Path, expected_pages=3) -> list[str]:
         if len(pdf.pages) != expected_pages:
             errors.append(f"PDF page count {len(pdf.pages)} != {expected_pages}")
         for i, page in enumerate(pdf.pages):
+            unit = float(page.user_unit)
+            width, height = float(page.mediabox.width) * unit, float(page.mediabox.height) * unit
+            rotation = page.rotation % 360
+            if rotation % 90:
+                errors.append(f"PDF page {i + 1} has invalid rotation {rotation}")
+            elif rotation in (90, 270):
+                width, height = height, width
             _close(
                 errors,
                 f"PDF page {i + 1} width mm",
-                float(page.mediabox.width) * 25.4 / 72,
+                width * 25.4 / 72,
                 1189,
                 0.1,
             )
             _close(
                 errors,
                 f"PDF page {i + 1} height mm",
-                float(page.mediabox.height) * 25.4 / 72,
+                height * 25.4 / 72,
                 841,
                 0.1,
             )
@@ -328,6 +374,8 @@ def validate_pdf(path: Path, expected_pages=3) -> list[str]:
             contents = page.get_contents()
             if contents is None or len(contents.get_data()) < 1000:
                 errors.append(f"PDF page {i + 1} is empty")
+            elif not _pdf_has_marking(page, contents):
+                errors.append(f"PDF page {i + 1} has no marking instructions")
     except Exception as exc:
         errors.append(f"PDF could not be parsed: {exc}")
     return errors

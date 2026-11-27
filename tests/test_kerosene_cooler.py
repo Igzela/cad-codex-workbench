@@ -445,3 +445,40 @@ def test_tube_end_round_contours_match_the_step_projection(generated, tmp_path, 
     errors = validate_cooler_dxf(spec, dxf)
     assert any(message in error for error in errors), errors
     assert all("TUBE_END paper extent" not in error for error in errors), errors
+
+
+@pytest.mark.parametrize("operators", [
+    b"q\nQ\n",
+    b"0 0 m\n20 20 l\nn\nS\n",
+    b"0 0 m\nS\n20 20 l\nS\n",
+])
+def test_pdf_with_only_padded_nonmarking_content_fails(tmp_path, operators):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    writer = PdfWriter()
+    for _ in range(3):
+        page = writer.add_blank_page(width=1189 * 72 / 25.4, height=841 * 72 / 25.4)
+        contents = DecodedStreamObject()
+        contents.set_data(operators * 400)
+        page[NameObject("/Contents")] = writer._add_object(contents)
+    path = tmp_path / "blank.pdf"
+    with path.open("wb") as output:
+        writer.write(output)
+    errors = validate_pdf(path)
+    assert errors == [f"PDF page {index} has no marking instructions" for index in (1, 2, 3)]
+
+
+@pytest.mark.parametrize("field, value", [("/UserUnit", 2), ("/Rotate", 90)])
+def test_pdf_grades_effective_paper_dimensions(generated, tmp_path, field, value):
+    from pypdf import PdfWriter
+    from pypdf.generic import NameObject, NumberObject
+
+    writer = PdfWriter(clone_from=generated / "kerosene_cooler_small.pdf")
+    writer.pages[0][NameObject(field)] = NumberObject(value)
+    path = tmp_path / "altered.pdf"
+    with path.open("wb") as output:
+        writer.write(output)
+    errors = validate_pdf(path)
+    assert any("PDF page 1 width mm" in issue for issue in errors)
+    assert any("PDF page 1 height mm" in issue for issue in errors)
