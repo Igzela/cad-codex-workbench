@@ -47,10 +47,15 @@ check types reject unrecognized fields and non-finite numbers.
 | Check | Measurement |
 | --- | --- |
 | `solid_count` | Count imported solid instances. Expected count is a positive integer. |
-| `solid_validity` | B-rep validity of every solid and absence of loose non-solid topology. This integrity gate applies to every contract. |
+| `solid_validity` | B-rep validity, positive signed volume for every solid, and absence of loose non-solid topology. This integrity gate applies to every contract. |
 | `bounding_box` | Minimum and maximum corners of the optimal world-axis-aligned B-rep box. The absolute tolerance applies to each coordinate. |
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
+
+The reader leaves OCCT's shell reorientation disabled during transfer. An
+inside-out solid or a void outside its declared exterior must be visible
+to the integrity gate. A successful transfer still uses OCCT's normal
+geometric translation of faces, edges and wires.
 
 ### Bore selection and evidence
 

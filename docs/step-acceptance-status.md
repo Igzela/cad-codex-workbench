@@ -75,6 +75,16 @@ The structured-family source fingerprint stays separate from this verifier.
   length still pass. Degree conversions receive the same check.
   [OCCT conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
 
+- **Silent shell repair.** Default OCCT transfer reoriented an inside-out
+  solid, turned an exterior void into another positive solid, and returned
+  an apparently valid solid for reversed or nested-wrong-way cavities.
+  The verifier now disables shell reorientation in its reader and grades
+  BRepCheck and signed volume independently. A legitimate closed cavity
+  remains a single valid positive-volume solid. Replayed 13 legacy STEP
+  files (316 solids), nine nominal exports from three tools, and the
+  18-solid FreeCAD AP214 fixture successfully.
+  [OCCT solid orientation](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKShHealing/ShapeFix/ShapeFix_Solid.cxx)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep
