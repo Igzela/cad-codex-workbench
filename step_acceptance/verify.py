@@ -14,18 +14,6 @@ from validators.common.geometry import sub
 from step_acceptance.contract import CHECK_FIELDS, parse_contract
 
 
-def _check_closed_shell_declarations(model) -> None:
-    from OCP.StepShape import StepShape_ClosedShell, StepShape_OrientedClosedShell
-
-    for index in range(1, model.NbEntities() + 1):
-        entity = model.Value(index)
-        if not isinstance(entity, StepShape_ClosedShell) or isinstance(entity, StepShape_OrientedClosedShell):
-            continue
-        faces = [entity.CfsFacesValue(slot) for slot in range(1, entity.NbCfsFaces() + 1)]
-        if len(set(faces)) != len(faces):
-            raise ValueError(f"STEP closed shell at model index {index} repeats a face reference")
-
-
 class StepGeometry:
     def __init__(self, content: bytes):
         from build123d import Solid
@@ -36,7 +24,7 @@ class StepGeometry:
         from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID
         from OCP.TopoDS import TopoDS_Iterator
 
-        from step_acceptance.units import validate_shape_units
+        from step_acceptance.declarations import validate_exchange_declarations
 
         reader = STEPControl_Reader()
         if reader.ReadStream("artifact.step", BytesIO(content)) != IFSelect_RetDone:
@@ -44,9 +32,7 @@ class StepGeometry:
         session = reader.WS()
         if not session.ModelCheckList().IsEmpty(True):
             raise ValueError("STEP contains OCCT model errors")
-        model = reader.StepModel()
-        validate_shape_units(model)
-        _check_closed_shell_declarations(model)
+        validate_exchange_declarations(reader.StepModel())
         # Keep invalid closed shells visible to the integrity check. OCCT can
         # otherwise reverse an exterior or turn a misplaced void into a body.
         parameters = reader.GetShapeFixParameters()

@@ -61,6 +61,28 @@ def test_repeated_closed_shell_face_declaration_is_rejected(tmp_path, shell):
     assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
 
 
+@pytest.mark.parametrize("entity, reason", [
+    ("ORIENTED_EDGE", "disconnected edge loop"),
+    ("FACE_BOUND", "edges without two opposing uses"),
+])
+def test_closed_shell_with_wrong_edge_or_bound_orientation_is_rejected(tmp_path, entity, reason):
+    artifact = _step(tmp_path, box(10, 10, 10) - box(4, 4, 4, (3, 3, 3)))
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"})
+    assert verify(contract, artifact)["status"] == "PASS"
+    raw = artifact.read_bytes()
+    pattern = rb"(\b" + entity.encode() + rb"\s*\([^;]*?,\s*)\.(T|F)\.(\s*\))"
+    flipped, count = re.subn(
+        pattern, lambda part: part[1] + (b".F." if part[2] == b"T" else b".T.") + part[3],
+        raw, count=1,
+    )
+    assert count == 1
+    artifact.write_bytes(flipped)
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert reason in report["artifact"]["detail"]
+    assert _checks(report)["valid"]["status"] == "NOT_TESTED"
+
+
 @pytest.mark.parametrize("variant, status, reason", [
     ("valid_void", "PASS", None),
     ("backwards_void", "FAIL", "missing_or_invalid_solid"),

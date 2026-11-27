@@ -97,6 +97,17 @@ The structured-family source fingerprint stays separate from this verifier.
   shell reorientation on its own did not expose this repair. Single-face,
   empty and incomplete shells already failed the integrity gate.
 
+- **Shell edge directions.** Flipping one declared edge orientation or
+  face-bound orientation in the valid cavity left the post-transfer
+  result apparently valid at 936 mm³. Disabling OCCT's broader
+  `FixShellMode` rejected 14 of 26 previously accepted fixtures,
+  including cooler, FreeCAD socket and AP214 exports. The narrow
+  source-declaration check keeps ordinary transfer enabled. It flags
+  invalid loop connectivity or edge-use orientation with the shell's
+  reader index. An exploratory corpus of 22 genuine controls had
+  consistent loops and incidence. The two edited artifacts failed the
+  applicable source checks.
+
 ## Current priorities
 
 1. Make first and final trial evidence easier to grade with the locked

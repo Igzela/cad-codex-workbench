@@ -60,6 +60,11 @@ to the integrity gate. A successful transfer still uses OCCT's normal
 geometric translation of faces, edges and wires.
 A closed shell declaring the same face reference more than once is
 rejected before transfer, which could otherwise discard the duplicate.
+Each declared edge loop must connect end to start at every step. In a
+closed shell built from edge and vertex loops, every referenced edge
+must have two opposing topological uses. These checks read the exchange
+declarations. The transferred solid still receives independent B-rep
+and signed-volume checks.
 
 ### Bore selection and evidence
 
