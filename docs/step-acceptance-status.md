@@ -57,6 +57,17 @@ The structured-family source fingerprint stays separate from this verifier.
   [Replay evidence](acceptance-evidence/step-backend-replay.json) ·
   [FreeCAD export source](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/src/Mod/Part/App/TopoShapePyImp.cpp)
 
+- **Protected repair region.** Two independent STEP imports feed one
+  OCCT CellsBuilder partition. The prototype and tests showed a same-volume
+  hole move at 95.553685 mm³ total directional change and 0 mm³ outside the
+  approved repair box. A collateral Ø4 cut gave 100.530965 mm³ outside the
+  box. The comparator uses valid solid cells, kernel alerts and volume
+  balance checks. AgentCAD's tests demonstrated the value of directional
+  cells and explicit kernel diagnostics. Workbench uses the existing OCP
+  wheel and reports uncertainty on any alert.
+  [Regression workflow](step-repair-regression.md) ·
+  [AgentCAD partition tests](https://github.com/jdilla1277/agentcad/blob/4d528ed42e7a7a846c05c40175927a73e2087127/tests/test_solid_compare.py)
+
 - **Plane-angle context.** Removing the plane-angle assignment or replacing
   the underlying radian by steradian previously let both clevis and sensor
   block pass. OCCT used a default. The shape context gate now requires one
