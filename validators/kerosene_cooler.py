@@ -434,6 +434,43 @@ def _hatch_placement_errors(errors, view, outline, faces, drawn):
             _close(errors, label, error, 0, tolerance)
 
 
+def _tube_end_errors(errors, view, tube, drawn):
+    from build123d import GeomType
+    from cadquery.scripts.drawing_geometry import project
+
+    if (
+        view["kind"] != "occt_projection"
+        or view["sheet"] != "02-bundle"
+        or view["layer"] != "TUBE_END_VISIBLE"
+        or view["components"] != ["tube_000"]
+    ):
+        errors.append("TUBE_END: view metadata does not identify the bundle tube end")
+        return
+    scale = view["scale"]
+    if not math.isfinite(scale) or scale <= 0:
+        errors.append("TUBE_END: scale must be finite and positive")
+        return
+    projected, _ = project(tube, (0, 0, 1), (0, 1, 0))
+    if len(projected) != 2 or any(edge.geom_type != GeomType.CIRCLE or not edge.is_closed for edge in projected):
+        errors.append("TUBE_END: STEP projection lacks two closed round contours")
+        return
+    if len(drawn) != 2 or any(entity.dxftype() != "CIRCLE" for entity in drawn):
+        errors.append("TUBE_END: expected two DXF circle contours")
+        return
+    normalize_xy_profiles(drawn, errors)
+    expected_inner, expected_outer = sorted(projected, key=lambda edge: edge.radius)
+    drawn_inner, drawn_outer = sorted(drawn, key=lambda circle: circle.dxf.radius)
+    for label, actual, expected in (
+        ("inner", drawn_inner, expected_inner),
+        ("outer", drawn_outer, expected_outer),
+    ):
+        _close(errors, f"TUBE_END {label} radius", actual.dxf.radius / scale, expected.radius)
+    actual_offset = (drawn_inner.dxf.center - drawn_outer.dxf.center) / scale
+    expected_offset = expected_inner.arc_center - expected_outer.arc_center
+    _close(errors, "TUBE_END inner contour offset x", actual_offset.x, expected_offset.X)
+    _close(errors, "TUBE_END inner contour offset y", actual_offset.y, expected_offset.Y)
+
+
 def validate_drawing_evidence(spec_path, dxf_path, doc):
     """Re-measure paper geometry and section areas against the imported STEP.
 
@@ -504,6 +541,8 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     errors.append(
                         f"{view['id']}: view crosses drawing frame/title area"
                     )
+            if view["id"] == "TUBE_END":
+                _tube_end_errors(errors, view, bodies["tube_000"], edges)
             if view["kind"] != "brep_section":
                 continue
             if not math.isfinite(view["scale"]) or view["scale"] <= 0:

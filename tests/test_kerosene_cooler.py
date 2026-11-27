@@ -415,3 +415,33 @@ def test_section_area_alone_cannot_hide_a_moved_hatch(generated, tmp_path):
     errors = validate_cooler_dxf(spec, dxf)
     assert any("section hatch placement" in error for error in errors), errors
     assert all("section area" not in error for error in errors), errors
+
+
+@pytest.mark.parametrize("change, message", [
+    ("remove", "expected two DXF circle contours"),
+    ("shift", "inner contour offset x"),
+    ("resize", "inner radius"),
+])
+def test_tube_end_round_contours_match_the_step_projection(generated, tmp_path, change, message):
+    import shutil
+
+    import ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    doc = ezdxf.readfile(dxf)
+    bundle = doc.layouts.get("02-bundle")
+    inner = min(bundle.query('CIRCLE[layer=="TUBE_END_VISIBLE"]'), key=lambda entity: entity.dxf.radius)
+    if change == "remove":
+        bundle.delete_entity(inner)
+    elif change == "shift":
+        inner.translate(3, 0, 0)
+    else:
+        inner.dxf.radius -= 1
+    doc.saveas(dxf)
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any(message in error for error in errors), errors
+    assert all("TUBE_END paper extent" not in error for error in errors), errors
