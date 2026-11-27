@@ -32,8 +32,8 @@ def sensor_block():
     return body.cut(cylinder(2.5, 22, (34, 19, -1))).removeSplitter()
 
 
-def split_block():
-    cutter = cylinder(3, 12, (10, 10, -2))
+def split_block(bottom_z=-2):
+    cutter = cylinder(3, 10 - bottom_z, (10, 10, bottom_z))
     left = box(10, 20, 8).cut(cutter)
     right = box(10, 20, 8, (10, 0, 0)).cut(cutter)
     return left.fuse(right)
@@ -50,7 +50,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     models = {
         "clevis": clevis, "sensor_block": sensor_block, "split_block": split_block,
-        "drilled_socket": drilled_socket,
+        "split_blind_block": lambda: split_block(3), "drilled_socket": drilled_socket,
     }
     parser.add_argument("model", choices=models)
     parser.add_argument("output", type=Path)

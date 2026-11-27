@@ -85,6 +85,16 @@ The structured-family source fingerprint stays separate from this verifier.
   requirement. The original contract behavior applies without the opt-in.
   [Example](../examples/step_acceptance/drilled_socket.yaml)
 
+- **Split flat-bottom socket.** build123d and FreeCAD independently
+  exported an equivalent flat-bottom blind bore with three cylindrical
+  wall patches and two planar bottom patches. Area alone cannot prove a
+  bottom. The verifier now requires a complete circular perimeter and a
+  coplanar disk whose non-perimeter edges are all shared by cap faces. The
+  first axial hit independently agrees with the cap. Both valid exports
+  measure Ø6 × 5 mm. A smaller diameter and shallower socket fail their
+  respective dimensions. A punctured bottom remains `UNKNOWN`.
+  [Example](../examples/step_acceptance/split_blind_block.yaml)
+
 ## Current priorities
 
 1. Protect unmodified geometry during repair using directional B-rep

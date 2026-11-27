@@ -408,6 +408,35 @@ def test_split_cylindrical_wall_measured_as_one_bore(tmp_path, radius, status):
     assert bore["failed_dimensions"] == ([] if status == "PASS" else ["diameter"])
 
 
+@pytest.mark.parametrize("variant, status, failed", [
+    ("nominal", "PASS", []),
+    ("narrow", "FAIL", ["diameter"]),
+    ("shallow", "FAIL", ["length"]),
+    ("through", "FAIL", ["kind", "length"]),
+    ("punctured_bottom", "UNKNOWN", []),
+])
+def test_split_blind_wall_and_closed_bottom_are_measured(tmp_path, variant, status, failed):
+    from build123d.topology import SkipClean
+
+    bottom_z = {"through": -2, "shallow": 4}.get(variant, 3)
+    shape = split_block(2.5 if variant == "narrow" else 3, bottom_z=bottom_z)
+    if variant == "punctured_bottom":
+        with SkipClean():
+            shape -= cylinder(0.5, 5, (11, 10, -1))
+    report = verify(EXAMPLES / "split_blind_block.yaml", _step(tmp_path, shape))
+    assert report["status"] == status, report
+    row = _checks(report)["split_blind_socket"]
+    if status == "UNKNOWN":
+        assert row["reason"] == "unresolved_bore_topology"
+        assert "actual" not in row
+    else:
+        assert row["actual"]["wall_face_count"] >= 2
+        assert row["failed_dimensions"] == failed
+        if variant != "through":
+            assert row["actual"]["ends"][0]["role"] == "bottom"
+            assert row["actual"]["ends"][0]["position_mm"] == pytest.approx((10, 10, bottom_z))
+
+
 @pytest.mark.parametrize("defect", ["step", "interruption"])
 def test_split_wall_with_changed_boundary_remains_unresolved(tmp_path, defect):
     from build123d.topology import SkipClean

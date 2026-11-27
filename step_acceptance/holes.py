@@ -122,7 +122,10 @@ def _bore_ends(solid, neighbors_by_edge, axes, wall, radius: float) -> tuple | N
     ends = tuple(_end_role(rim, wall, neighbors_by_edge, axes) for rim in rims)
     if None in ends or "rim" not in ends:
         return None
+    return _axial_bore(solid, position, axis, stations, ends)
 
+
+def _axial_bore(solid, position: Vec3, axis: Vec3, stations: tuple, ends: tuple) -> tuple | None:
     # Intersect the entire axis with the same solid. A through axis is clear.
     # A simple blind axis meets one planar bottom and exits in the other direction.
     hits = _axis_hits(solid, position, axis)
@@ -255,7 +258,23 @@ def _drilled_blind(solid, neighbors_by_edge, axes, wall, radius: float) -> tuple
     }
 
 
-def _split_through(solid, neighbors_by_edge, axes, walls, radius: float) -> tuple | None:
+def _closed_disk(ring, neighbors_by_edge, radius: float) -> bool:
+    boundary = {edge for edge, _ in ring}
+    faces = {face for _, face in ring}
+    area = math.fsum(face.area for face in faces)
+    if abs(area - math.pi * radius**2) > EPS_MM * math.tau * radius:
+        return False
+    for face in faces:
+        for edge in face.edges():
+            if edge in boundary:
+                continue
+            neighbors = neighbors_by_edge[edge]
+            if len(neighbors) != 2 or any(neighbor not in faces for neighbor in neighbors):
+                return False
+    return True
+
+
+def _split_planar_bore(solid, neighbors_by_edge, axes, walls, radius: float) -> tuple | None:
     position, axis = axes[walls[0]]
     wall_faces = set(walls)
     rings = defaultdict(list)
@@ -282,19 +301,22 @@ def _split_through(solid, neighbors_by_edge, axes, walls, radius: float) -> tupl
     area = math.fsum(wall.area for wall in walls)
     if length <= EPS_MM or abs(area / (math.tau * radius) - length) > EPS_MM:
         return None
+    ends = []
     for station, sign in zip(stations, (-1, 1)):
-        edges = []
-        for edge, face in rings[station]:
-            if dot(tuple(face.normal_at()), axis) * sign < 1 - 1e-10:
-                return None
+        ring = rings[station]
+        for _, face in ring:
             if _has_coaxial_wall(face, wall_faces, neighbors_by_edge, axes, position, axis):
                 return None
-            edges.append(edge)
-        if not _complete_rim(edges, axis, radius):
+        if not _complete_rim([edge for edge, _ in ring], axis, radius):
             return None
-    if _axis_hits(solid, position, axis) == []:
-        return "through", stations, ("opening", "opening")
-    return None
+        normals = [dot(tuple(face.normal_at()), axis) * sign for _, face in ring]
+        if min(normals) >= 1 - 1e-10:
+            ends.append("rim")
+        elif max(normals) <= -1 + 1e-10 and _closed_disk(ring, neighbors_by_edge, radius):
+            ends.append("cap")
+        else:
+            return None
+    return _axial_bore(solid, position, axis, stations, tuple(ends))
 
 
 def inspect_bores(solid, *, prove_drill_tips: bool = False) -> tuple[list[Bore], bool]:
@@ -326,7 +348,7 @@ def inspect_bores(solid, *, prove_drill_tips: bool = False) -> tuple[list[Bore],
         if len(walls) == 1:
             resolved = _bore_ends(solid, neighbors_by_edge, axes, first, radius)
         else:
-            resolved = _split_through(solid, neighbors_by_edge, axes, walls, radius)
+            resolved = _split_planar_bore(solid, neighbors_by_edge, axes, walls, radius)
         if resolved is not None:
             kind, stations, roles = resolved
             bores.append(Bore(position, axis, 2.0 * radius, stations, kind, roles, len(walls)))

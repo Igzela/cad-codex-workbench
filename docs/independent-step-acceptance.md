@@ -71,15 +71,17 @@ Multiple candidates produce `UNKNOWN`.
 
 A supported wall wraps fully around its axis. A through bore has two planar
 open rims and a clear axial line through the solid. Connected analytic
-patches of the same cylinder can form one through wall when their area and
-both rings prove full coverage. The verifier checks the arcs for gaps and
+patches of the same cylinder can form one wall when their area and both
+rings prove full coverage. The verifier checks the arcs for gaps and
 overlap and measures the original imported geometry. `wall_face_count`
 reports the number of contributing faces. By default, a blind bore has a
-planar open rim and flat circular bottom. The
+planar open rim and flat circular bottom. A split bottom may pass when its
+coplanar faces share every non-perimeter edge and their total area equals
+the complete circular disk. The
 first axial boundary in the drilling direction must be that bottom. A
 convex external cylinder is excluded. A nearby incomplete cylinder, including
 a cylinder with an oblique mouth, can yield `UNKNOWN`. Counterbores and
-chamfers at the measured opening are unresolved. Split blind sockets, spline cylinders,
+chamfers at the measured opening are unresolved. Spline cylinders,
 intersecting bores, and complex exit geometry have limited
 coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Acceptance
 compares measured checks against the contract tolerances. A resolved bore
@@ -106,6 +108,13 @@ requirement. Truncated, off-axis or otherwise unresolved tips cannot pass.
 python examples/step_acceptance/freecad_models.py drilled_socket outputs/drilled_socket.step
 python scripts/verify_step.py examples/step_acceptance/drilled_socket.yaml outputs/drilled_socket.step
 ```
+
+The [split blind block](../examples/step_acceptance/split_blind_block.yaml)
+passes with a three-face wall, a 6 mm diameter and 5 mm depth in both
+build123d and headless FreeCAD exports. Both model scripts accept
+`split_blind_block`. A through version fails the blind requirement and
+a punctured bottom remains `UNKNOWN`. Split conical tips require
+additional topology proof.
 
 ### Results
 
