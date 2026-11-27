@@ -4,7 +4,7 @@ from build123d import Compound, export_step
 import pytest
 import yaml
 
-from examples.step_acceptance.build123d_models import box, shaft_clearance
+from examples.step_acceptance.build123d_models import box, cylinder, shaft_clearance
 from step_acceptance.contract import parse_contract
 from step_acceptance.verify import verify
 
@@ -69,6 +69,42 @@ def test_clearance_does_not_depend_on_step_member_order(tmp_path):
     report = verify(EXAMPLE, artifact)
     assert report["status"] == "PASS", report
     assert _check(report)["actual_mm"] == pytest.approx(1)
+
+
+@pytest.mark.parametrize("bore_radius, maximum, status, reason", [
+    (5, 1.2, "PASS", None),
+    (6, None, "PASS", None),
+    (6, 1.2, "FAIL", "clearance_above_maximum"),
+    (5, 1, "UNKNOWN", "clearance_at_kernel_resolution_of_maximum"),
+    (4.5, 1.2, "FAIL", None),
+])
+def test_clearance_band_checks_loose_as_well_as_tight_fit(tmp_path, bore_radius, maximum, status, reason):
+    bushing = box(20, 20, 8) - cylinder(bore_radius, 12, (10, 10, -2))
+    shaft = cylinder(4, 14, (10, 10, -3))
+    artifact = tmp_path / "fit.step"
+    assert export_step(Compound(children=[bushing, shaft]), artifact)
+    contract = yaml.safe_load(EXAMPLE.read_text())
+    if maximum is not None:
+        contract["checks"][-1]["maximum_mm"] = maximum
+    path = tmp_path / "contract.yaml"
+    path.write_text(yaml.safe_dump(contract))
+    report = verify(path, artifact)
+    row = _check(report)
+    assert report["status"] == status, report
+    assert row.get("reason") == reason
+    assert row["actual_mm"] == pytest.approx(bore_radius - 4)
+    if maximum is not None:
+        assert row["deviation_from_maximum_mm"] == pytest.approx(bore_radius - 4 - maximum)
+    else:
+        assert "maximum_mm" not in row
+
+
+@pytest.mark.parametrize("maximum", [0.5, 0.8, float("nan")])
+def test_clearance_band_rejects_invalid_maximum(maximum):
+    contract = yaml.safe_load(EXAMPLE.read_text())
+    contract["checks"][-1]["maximum_mm"] = maximum
+    with pytest.raises(ValueError, match="maximum_mm"):
+        parse_contract(yaml.safe_dump(contract).encode())
 
 
 @pytest.mark.parametrize("case, status", [

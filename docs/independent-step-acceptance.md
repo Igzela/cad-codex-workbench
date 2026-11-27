@@ -130,6 +130,12 @@ occupied-volume partition of the selected pair, and reports their clearance,
 closest points when separated, and overlap volume and bounds when available.
 Contact and interference both fail a positive clearance. A positive result
 within the kernel resolution of the declared minimum is inconclusive.
+Add `maximum_mm` greater than `minimum_mm` to also exclude excessive
+separation. It bounds the same closest distance. For example, a
+0.8–1.2 mm band accepts a coaxial shaft with 1 mm clearance and rejects
+2 mm with a +0.8 mm deviation from the maximum. A measurement within
+kernel resolution of either bound is inconclusive. Gap variation around
+the pair and maximum local gap require their own checks.
 This check validates the selected pair in the exported positions. Other pairs,
 assembly mates and manufactured clearance need their own evidence.
 

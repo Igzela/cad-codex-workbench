@@ -73,11 +73,14 @@ def measure_clearance(check: dict, solids: list) -> dict:
     first, first_evidence = _material_owner(solids, check["first_inside_mm"], check.get("first_bounds"))
     second, second_evidence = _material_owner(solids, check["second_inside_mm"], check.get("second_bounds"))
     expected = check["minimum_mm"]
+    maximum = check.get("maximum_mm")
     evidence = {
         "method": "OCCT solid classification, B-rep minimum distance and occupied-volume partition",
         "minimum_mm": expected, "resolution_mm": RESOLUTION_MM,
         "selectors": {"first": first_evidence, "second": second_evidence},
     }
+    if maximum is not None:
+        evidence["maximum_mm"] = maximum
     if first is None or second is None:
         statuses = (first_evidence["status"], second_evidence["status"])
         return {**evidence, "status": "FAIL" if "FAIL" in statuses else "UNKNOWN",
@@ -99,6 +102,8 @@ def measure_clearance(check: dict, solids: list) -> dict:
     overlap = partition["shared_mm3"]
     actual = 0.0 if overlap > 0 or measure.InnerSolution() else distance
     evidence.update(actual_mm=actual, deviation_mm=actual - expected, overlap_mm3=overlap)
+    if maximum is not None:
+        evidence["deviation_from_maximum_mm"] = actual - maximum
     if overlap > 0:
         evidence["interference_bounds_mm"] = partition["shared_bounds_mm"]
     if actual == 0.0:
@@ -109,4 +114,11 @@ def measure_clearance(check: dict, solids: list) -> dict:
     )
     if abs(actual - expected) <= RESOLUTION_MM:
         return {**evidence, "status": "UNKNOWN", "reason": "clearance_at_kernel_resolution_of_minimum"}
-    return {**evidence, "status": "PASS" if actual > expected else "FAIL"}
+    if actual < expected:
+        return {**evidence, "status": "FAIL"}
+    if maximum is not None:
+        if abs(actual - maximum) <= RESOLUTION_MM:
+            return {**evidence, "status": "UNKNOWN", "reason": "clearance_at_kernel_resolution_of_maximum"}
+        if actual > maximum:
+            return {**evidence, "status": "FAIL", "reason": "clearance_above_maximum"}
+    return {**evidence, "status": "PASS"}

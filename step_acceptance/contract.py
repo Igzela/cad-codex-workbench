@@ -77,7 +77,7 @@ def _check_fields(check: dict) -> dict:
     if kind == "cylindrical_hole":
         optional |= {"length_mm", "length_tolerance_mm"}
     if kind == "solid_clearance":
-        optional |= {"first_bounds", "second_bounds"}
+        optional |= {"first_bounds", "second_bounds", "maximum_mm"}
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
@@ -96,6 +96,10 @@ def _check_fields(check: dict) -> dict:
                 _keys(check[key], CHECK_FIELDS["bounding_box"], set(), key)
                 check[key] = _box_fields(check[key])
         check["minimum_mm"] = _number(check, "minimum_mm", positive=True)
+        if "maximum_mm" in check:
+            check["maximum_mm"] = _number(check, "maximum_mm", positive=True)
+            if check["maximum_mm"] <= check["minimum_mm"]:
+                raise ValueError("maximum_mm must exceed minimum_mm")
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")

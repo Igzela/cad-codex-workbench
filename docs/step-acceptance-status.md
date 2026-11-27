@@ -122,12 +122,19 @@ The structured-family source fingerprint stays separate from this verifier.
   for a real malformed shape context. The unit gate now identifies the
   parsed shape representation by its reader index.
 
+- **Upper clearance bound.** A bushing widened from Ø10 to Ø12 mm around
+  an unchanged Ø8 mm shaft passed its 0.8 mm minimum. An explicitly
+  declared 1.2 mm maximum detects the excess +0.8 mm closest gap. The
+  genuine nominal 1.0 mm and loose 2.0 mm gaps were reproduced in
+  build123d and headless FreeCAD. A result at either limit stays
+  inconclusive within kernel resolution.
+
 ## Current priorities
 
 1. Generalize the assembly corpus to repeated and positioned components.
    Assembly identity and multi-solid repair regression need explicit
    semantics before they can be graded.
-2. Evaluate permitted contact and specified upper clearances on actual
+2. Evaluate permitted contact and clearance variation around actual
    assemblies. Keep positive-clearance requirements and zero-distance
    evidence compatible with existing contracts.
 3. Replay reviewed bore features and spacing from the separate counterbore
