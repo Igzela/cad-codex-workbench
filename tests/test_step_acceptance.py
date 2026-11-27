@@ -101,6 +101,28 @@ def test_external_families(tmp_path, name, make):
         assert socket["length_mm"] == pytest.approx(12)
 
 
+@pytest.mark.parametrize("pocket_x, status", [(4, "PASS"), (14, "FAIL")])
+def test_volume_center_detects_misplaced_pocket_with_equal_size_and_volume(tmp_path, pocket_x, status):
+    shape = box(40, 24, 8) - box(6, 4, 3, (pocket_x, 10, 6))
+    artifact = _step(tmp_path, shape)
+    report = verify(EXAMPLES / "key_pocket.yaml", artifact)
+    rows = _checks(report)
+    assert report["status"] == status, report
+    assert rows["envelope"]["status"] == rows["material"]["status"] == "PASS"
+    assert rows["balance"]["actual_mm"] == pytest.approx([20 + (17 - pocket_x) / 159, 12, 4 - 3 / 159])
+    assert rows["balance"]["deviation_mm"] == pytest.approx([(4 - pocket_x) / 159, 0, 0])
+
+
+def test_volume_center_requires_one_solid(tmp_path):
+    artifact = _step(tmp_path, Compound(children=[box(4, 4, 4), box(4, 4, 4, (8, 0, 0))]))
+    contract = _contract(tmp_path, {
+        "id": "balance", "type": "center_of_volume", "expected_mm": [6, 2, 2], "tolerance_mm": 0.02,
+    })
+    report = verify(contract, artifact)
+    assert report["status"] == "UNSUPPORTED"
+    assert _checks(report)["balance"]["reason"] == "centroid_requires_one_solid"
+
+
 @pytest.mark.parametrize(
     "variant, check_id, status, reason",
     [
