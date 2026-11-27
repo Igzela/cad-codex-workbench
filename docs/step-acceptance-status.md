@@ -108,6 +108,20 @@ The structured-family source fingerprint stays separate from this verifier.
   length still pass. Degree conversions receive the same check.
   [OCCT conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
 
+- **Silent shell repair.** Default OCCT transfer reoriented an inside-out
+  solid, turned an exterior void into another positive solid, and returned
+  an apparently valid solid for reversed or nested-wrong-way cavities.
+  The verifier now disables shell reorientation in its reader and grades
+  BRepCheck and signed volume independently. A legitimate closed cavity
+  remains a single valid positive-volume solid. Replayed 13 legacy STEP
+  files (316 solids), nine nominal exports from three tools, and the
+  18-solid FreeCAD AP214 fixture successfully.
+  [OCCT solid orientation](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKShHealing/ShapeFix/ShapeFix_Solid.cxx)
+
+- **Unit error location.** The pinned OCP build reported context 0 even
+  for a real malformed shape context. The unit gate now identifies the
+  parsed shape representation by its reader index.
+
 ## Current priorities
 
 1. Generalize the assembly corpus to repeated and positioned components.
@@ -119,6 +133,13 @@ The structured-family source fingerprint stays separate from this verifier.
 3. Replay reviewed bore features and spacing from the separate counterbore
    branch as the bore corpus grows.
    [Counterbore PR](https://github.com/Igzela/cad-codex-workbench/pull/23)
+
+Related branch review covers [protected-region comparisons](https://github.com/Igzela/cad-codex-workbench/pull/21),
+[assembly clearance](https://github.com/Igzela/cad-codex-workbench/pull/22),
+[counterbores and offline replay](https://github.com/Igzela/cad-codex-workbench/pull/23),
+[legacy drawing integrity](https://github.com/Igzela/cad-codex-workbench/pull/24),
+[single-solid centroid](https://github.com/Igzela/cad-codex-workbench/pull/25),
+and [drilled and split blind sockets](https://github.com/Igzela/cad-codex-workbench/pull/26).
 
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing
