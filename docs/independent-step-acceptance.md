@@ -48,7 +48,7 @@ check types reject unrecognized fields and non-finite numbers.
 | `solid_validity` | B-rep validity of every solid and absence of loose non-solid topology. This integrity gate applies to every contract. |
 | `bounding_box` | Minimum and maximum corners of the optimal world-axis-aligned B-rep box. The absolute tolerance applies to each coordinate. |
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
-| `solid_clearance` | Minimum geometric gap between two solids selected by world-coordinate interior points. |
+| `solid_clearance` | Minimum geometric gap between two solids selected by world-coordinate interior points and optional B-rep bounds. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
 
 ### Bore selection and evidence
@@ -93,11 +93,14 @@ topology provides neither an authoritative length nor end locations.
 ### Assembly clearance
 
 `solid_clearance` compares two distinct solids selected by explicit world-frame
-material witnesses. Each point must be strictly inside exactly one imported
-solid. Choose witnesses away from contact faces and deliberate overlap zones.
-A source with coincident, ambiguous or boundary witnesses returns
-`UNKNOWN`. A missing witness or a pair selecting the same solid returns
-`FAIL`. The selectors do not use STEP instance order or names.
+material witnesses. Each point must be strictly inside exactly one matching
+solid. The optional `first_bounds` and `second_bounds` mappings limit
+matching to solids whose six measured world-frame box coordinates meet the
+specified envelope and tolerance. This can identify a completely embedded
+member and measure the actual interference. Multiple matching solids, a
+boundary witness or a box measurement at the tolerance within kernel
+resolution return `UNKNOWN`. A missing match or a pair selecting the same
+solid returns `FAIL`. Selection is independent of STEP instance order and names.
 
 ```yaml
 - id: shaft_to_bushing
@@ -106,6 +109,12 @@ A source with coincident, ambiguous or boundary witnesses returns
   second_inside_mm: [10, 10, 4]
   minimum_mm: 0.8
 ```
+
+For example, a 2 mm insert occupying `[4, 4, 4]` through `[6, 6, 6]`
+can use `second_inside_mm: [5, 5, 5]` and
+`second_bounds: {min_mm: [4, 4, 4], max_mm: [6, 6, 6], tolerance_mm: 0.05}`.
+The selector reports the nearest measured box and its maximum coordinate
+deviation when a solid is near the witness.
 
 The check measures the B-rep minimum distance, computes an independent
 occupied-volume partition of the selected pair, and reports their clearance,

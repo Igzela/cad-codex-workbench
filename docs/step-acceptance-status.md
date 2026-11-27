@@ -80,6 +80,16 @@ The structured-family source fingerprint stays separate from this verifier.
   [Example contract](../examples/step_acceptance/shaft_clearance.yaml) ·
   [OCCT distance](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKTopAlgo/BRepExtrema/BRepExtrema_DistShapeShape.hxx)
 
+- **Completely embedded assembly member.** Without the intended pocket, a
+  2 mm cube insert is entirely inside the housing. Every interior insert
+  witness also hits the housing and the original selector returns `UNKNOWN`.
+  Explicit measured bounds plus the same witness establish the intended
+  member and report 8 mm³ of interference, bounded by [4, 4, 4] to [6, 6, 6].
+  With the pocket present, the measured clearance is 1 mm. Real build123d
+  and FreeCAD STEP exports gave these results. Multiple matching boxes and
+  measurements near the tolerance limit remain inconclusive. The
+  build123d cases are replayed by `tests/test_step_assembly.py`.
+
 - **Plane-angle context.** Removing the plane-angle assignment or replacing
   the underlying radian by steradian previously let both clevis and sensor
   block pass. OCCT used a default. The shape context gate now requires one
@@ -91,11 +101,15 @@ The structured-family source fingerprint stays separate from this verifier.
 
 ## Current priorities
 
-1. Extend bore coverage to unambiguous counterbores and export real fixtures
-   with FreeCAD. Preserve unknown results for ambiguous or interrupted walls.
-2. Generalize the assembly corpus to repeated and positioned components.
-   Assembly identity, allowed contacts and multi-solid repair regression
-   need explicit semantics before they can be graded.
+1. Generalize the assembly corpus to repeated and positioned components.
+   Assembly identity and multi-solid repair regression need explicit
+   semantics before they can be graded.
+2. Evaluate permitted contact and specified upper clearances on actual
+   assemblies. Keep positive-clearance requirements and zero-distance
+   evidence compatible with existing contracts.
+3. Replay reviewed bore features and spacing from the separate counterbore
+   branch as the bore corpus grows.
+   [Counterbore PR](https://github.com/Igzela/cad-codex-workbench/pull/23)
 
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing

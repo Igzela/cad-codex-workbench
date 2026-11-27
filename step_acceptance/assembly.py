@@ -6,21 +6,45 @@ import math
 
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_UNKNOWN
+from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_OUT, TopAbs_UNKNOWN
 from OCP.gp import gp_Pnt
 
 from step_acceptance.regression import PartitionUncertain, partition_solids
+from step_acceptance.verify import bounds_mm
 
 
 RESOLUTION_MM = 1e-7
 
 
-def _material_owner(solids, point: tuple) -> tuple:
+def _material_owner(solids, point: tuple, expected_bounds: dict | None) -> tuple:
     position = gp_Pnt(*point)
     inside = []
-    boundary = unresolved = 0
+    boundary = unresolved = near_bounds_limit = 0
+    nearest = None
+    nearest_error = math.inf
     for solid in solids:
         state = BRepClass3d_SolidClassifier(solid.wrapped, position, RESOLUTION_MM).State()
+        if state == TopAbs_OUT:
+            continue
+        if expected_bounds is not None:
+            measured = bounds_mm(solid.wrapped)
+            deviations = [
+                abs(actual - target)
+                for key in ("min_mm", "max_mm")
+                for actual, target in zip(measured[key], expected_bounds[key])
+            ]
+            if not all(map(math.isfinite, deviations)):
+                unresolved += 1
+                continue
+            error = max(deviations)
+            if error < nearest_error:
+                nearest, nearest_error = measured, error
+            limit = expected_bounds["tolerance_mm"]
+            if abs(error - limit) <= RESOLUTION_MM:
+                near_bounds_limit += 1
+                continue
+            if error > limit:
+                continue
         if state == TopAbs_IN:
             inside.append(solid)
         elif state == TopAbs_ON:
@@ -31,16 +55,23 @@ def _material_owner(solids, point: tuple) -> tuple:
         "point_mm": point, "interior_hits": len(inside),
         "boundary_hits": boundary, "unresolved_classifications": unresolved,
     }
+    if expected_bounds is not None:
+        evidence.update(expected_bounds=expected_bounds, bounds_near_tolerance_hits=near_bounds_limit)
+        if nearest is not None:
+            evidence.update(nearest_bounds=nearest, bounds_max_deviation_mm=nearest_error)
+    if near_bounds_limit:
+        return None, {**evidence, "status": "UNKNOWN", "reason": "witness_bounds_at_kernel_resolution_of_tolerance"}
     if boundary or unresolved or len(inside) > 1:
         return None, {**evidence, "status": "UNKNOWN", "reason": "interior_witness_is_ambiguous"}
     if not inside:
-        return None, {**evidence, "status": "FAIL", "reason": "interior_witness_missed_solids"}
+        reason = "witness_bounds_did_not_match" if nearest is not None else "interior_witness_missed_solids"
+        return None, {**evidence, "status": "FAIL", "reason": reason}
     return inside[0], {**evidence, "status": "PASS"}
 
 
 def measure_clearance(check: dict, solids: list) -> dict:
-    first, first_evidence = _material_owner(solids, check["first_inside_mm"])
-    second, second_evidence = _material_owner(solids, check["second_inside_mm"])
+    first, first_evidence = _material_owner(solids, check["first_inside_mm"], check.get("first_bounds"))
+    second, second_evidence = _material_owner(solids, check["second_inside_mm"], check.get("second_bounds"))
     expected = check["minimum_mm"]
     evidence = {
         "method": "OCCT solid classification, B-rep minimum distance and occupied-volume partition",
