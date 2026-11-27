@@ -100,6 +100,50 @@ def test_contract_rejects_invalid_tip_angle(tmp_path, fields):
     assert report["artifact"]["status"] == "NOT_TESTED"
 
 
+@pytest.mark.parametrize("variant, status, reason", [
+    ("valid_void", "PASS", None),
+    ("backwards_void", "FAIL", "missing_or_invalid_solid"),
+    ("external_void", "FAIL", "missing_or_invalid_solid"),
+    ("void_contains_outer", "FAIL", "missing_or_invalid_solid"),
+    ("reversed_shell", "FAIL", "nonpositive_signed_solid_volume"),
+])
+def test_shell_orientation_and_voids_are_graded_as_exchanged(tmp_path, variant, status, reason):
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS, TopoDS_Iterator, TopoDS_Solid
+
+    exterior = box(10, 10, 10)
+    cavity = box(4, 4, 4, (3, 3, 3))
+    if variant == "valid_void":
+        shape = exterior - cavity
+    elif variant == "reversed_shell":
+        shape = Solid(TopoDS.Solid(exterior.wrapped.Reversed()))
+    else:
+        outer = cavity if variant == "void_contains_outer" else exterior
+        if variant == "external_void":
+            cavity = box(4, 4, 4, (11, 0, 0))
+        elif variant == "void_contains_outer":
+            cavity = exterior
+        inner = cavity.wrapped if variant == "backwards_void" else cavity.wrapped.Reversed()
+        builder = BRep_Builder()
+        combined = TopoDS_Solid()
+        builder.MakeSolid(combined)
+        for boundary in (outer.wrapped, inner):
+            shells = TopoDS_Iterator(boundary)
+            assert shells.More()
+            builder.Add(combined, shells.Value())
+        shape = Solid(combined)
+    artifact = _step(tmp_path, shape)
+    if variant != "reversed_shell":
+        assert b"BREP_WITH_VOIDS" in artifact.read_bytes()
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"}, {
+        "id": "material", "type": "volume", "expected_mm3": 936, "tolerance_mm3": 0.01,
+    })
+    report = verify(contract, artifact)
+    assert report["status"] == status, report
+    assert report["artifact"]["integrity"].get("reason") == reason
+    assert _checks(report)["material"]["status"] == ("PASS" if status == "PASS" else "NOT_TESTED")
+
+
 @pytest.mark.parametrize("name, make", [("clevis", lambda: clevis("nominal")), ("sensor_block", sensor_block)])
 def test_external_families(tmp_path, name, make):
     artifact = _step(tmp_path, make())
@@ -491,6 +535,7 @@ def test_bad_step_length_units_block_acceptance(tmp_path, defect):
     report = verify(control, artifact)
     assert report["status"] == "EXECUTION_ERROR", report
     assert "length unit" in report["artifact"]["detail"]
+    assert re.search(r"shape representation at model index [1-9]\d*", report["artifact"]["detail"])
     assert _checks(report)["solids"]["status"] == "NOT_TESTED"
 
 

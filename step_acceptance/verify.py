@@ -20,6 +20,7 @@ class StepGeometry:
         from build123d.topology import downcast
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_Reader
+        from OCP.TCollection import TCollection_AsciiString
         from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID
         from OCP.TopoDS import TopoDS_Iterator
 
@@ -32,6 +33,11 @@ class StepGeometry:
         if not session.ModelCheckList().IsEmpty(True):
             raise ValueError("STEP contains OCCT model errors")
         validate_shape_units(reader.StepModel())
+        # Keep invalid closed shells visible to the integrity check. OCCT can
+        # otherwise reverse an exterior or turn a misplaced void into a body.
+        parameters = reader.GetShapeFixParameters()
+        parameters.Bind(TCollection_AsciiString("FixShape.FixShellOrientationMode"), TCollection_AsciiString("0"))
+        reader.SetShapeFixParameters(parameters)
         reader.SetSystemLengthUnit(1.0)  # millimetres, including files authored in other units
         roots = reader.NbRootsForTransfer()
         if roots == 0 or reader.TransferRoots() != roots or reader.NbShapes() == 0:
@@ -57,6 +63,10 @@ class StepGeometry:
                 self.non_solid_leaves += 1
 
     @cached_property
+    def volumes(self) -> list[float]:
+        return [solid.volume for solid in self.solids]
+
+    @cached_property
     def validity(self) -> dict:
         invalid = sum(not solid.is_valid for solid in self.solids)
         actual = {
@@ -67,6 +77,14 @@ class StepGeometry:
             return {"status": "FAIL", "actual": actual, "reason": "missing_or_invalid_solid"}
         if self.non_solid_leaves:
             return {"status": "UNSUPPORTED", "actual": actual, "reason": "mixed_solid_and_non_solid_topology"}
+        if any(not math.isfinite(volume) for volume in self.volumes):
+            return {"status": "UNKNOWN", "actual": actual, "reason": "nonfinite_solid_volume"}
+        nonpositive = sum(volume <= 0 for volume in self.volumes)
+        if nonpositive:
+            return {
+                "status": "FAIL", "actual": {**actual, "nonpositive_volume_solid_count": nonpositive},
+                "reason": "nonpositive_signed_solid_volume",
+            }
         return {"status": "PASS", "actual": actual}
 
     @cached_property
@@ -108,7 +126,7 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "deviation": actual - expected,
         }
     if kind == "solid_validity":
-        return {**integrity, "expected": "one or more valid solids and no loose topology"}
+        return {**integrity, "expected": "one or more valid positive-volume solids and no loose topology"}
     if integrity["status"] != "PASS":
         return {"status": "NOT_TESTED", "reason": "artifact_integrity_check_did_not_pass"}
     if kind == "bounding_box":
@@ -122,10 +140,7 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "actual": actual, "expected": expected, "deviation": deviation, "tolerance_mm": tolerance,
         }
     if kind == "volume":
-        volumes = [solid.volume for solid in model.solids]
-        if any(not math.isfinite(value) or value <= 0 for value in volumes):
-            return {"status": "UNKNOWN", "reason": "nonpositive_or_nonfinite_solid_volume"}
-        actual = math.fsum(volumes)
+        actual = math.fsum(model.volumes)
         expected = check["expected_mm3"]
         tolerance = check["tolerance_mm3"]
         return {
@@ -183,7 +198,9 @@ def verify(contract: Path, artifact: Path) -> dict:
             integrity = model.validity
         except Exception as exc:
             integrity = _error("solid_integrity_measurement_failed", exc)
-        artifact_info["integrity"] = {**integrity, "method": "OCCT BRepCheck and solid-only topology"}
+        artifact_info["integrity"] = {
+            **integrity, "method": "OCCT BRepCheck, solid-only topology and positive signed volume",
+        }
     except Exception as exc:
         artifact_info.update(_error("step_import_failed", exc))
     for check in checks:
