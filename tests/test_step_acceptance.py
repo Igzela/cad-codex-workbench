@@ -42,6 +42,25 @@ def _mount_check(**updates):
     return {**checks[-1], **updates}
 
 
+@pytest.mark.parametrize("shell", [0, 1], ids=["outer", "void"])
+def test_repeated_closed_shell_face_declaration_is_rejected(tmp_path, shell):
+    artifact = _step(tmp_path, box(10, 10, 10) - box(4, 4, 4, (3, 3, 3)))
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"}, {
+        "id": "volume", "type": "volume", "expected_mm3": 936, "tolerance_mm3": 0.05,
+    })
+    assert verify(contract, artifact)["status"] == "PASS"
+    source = artifact.read_bytes()
+    declarations = list(re.finditer(rb"\bCLOSED_SHELL\('',\((#\d+)([^)]*)\)\)", source))
+    assert len(declarations) == 2
+    chosen = declarations[shell]
+    replacement = chosen[0][:-2] + b"," + chosen[1] + b"))"
+    artifact.write_bytes(source[:chosen.start()] + replacement + source[chosen.end():])
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "repeats a face reference" in report["artifact"]["detail"]
+    assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
 @pytest.mark.parametrize("variant, status, reason", [
     ("valid_void", "PASS", None),
     ("backwards_void", "FAIL", "missing_or_invalid_solid"),

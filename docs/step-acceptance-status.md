@@ -89,6 +89,14 @@ The structured-family source fingerprint stays separate from this verifier.
   for a real malformed shape context. The unit gate now identifies the
   parsed shape representation by its reader index.
 
+- **Repeated shell face reference.** A genuine cavity STEP with an extra
+  copy of a declared face kept its valid-looking B-rep and original 936 mm³
+  volume. The translator corrected the shell and only issued warnings.
+  The verifier now checks parsed closed-shell face references before
+  transfer. Both outer and cavity duplicates block grading. Disabling
+  shell reorientation on its own did not expose this repair. Single-face,
+  empty and incomplete shells already failed the integrity gate.
+
 ## Current priorities
 
 1. Make first and final trial evidence easier to grade with the locked

@@ -58,6 +58,8 @@ The reader leaves OCCT's shell reorientation disabled during transfer. An
 inside-out solid or a void outside its declared exterior must be visible
 to the integrity gate. A successful transfer still uses OCCT's normal
 geometric translation of faces, edges and wires.
+A closed shell declaring the same face reference more than once is
+rejected before transfer, which could otherwise discard the duplicate.
 
 ### Bore selection and evidence
 
