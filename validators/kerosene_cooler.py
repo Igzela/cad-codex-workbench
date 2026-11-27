@@ -12,8 +12,9 @@ from cadquery.scripts.kerosene_cooler import (
     bolt_positions,
     model_version,
 )
-from validators.common.spec_loader import load_spec
+from validators.common.dxf_rules import normalize_xy_profiles
 from validators.common.reporting import measurement_within_tolerance
+from validators.common.spec_loader import load_spec
 from validators.common.step_faces import cylindrical_faces
 
 
@@ -346,6 +347,7 @@ def validate_cooler_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     audit = doc.audit()
     if audit.has_errors:
         errors.append(f"DXF audit: {len(audit.errors)} errors")
+    normalize_xy_profiles(doc.modelspace(), errors)
     holes = list(doc.modelspace().query('CIRCLE[layer=="TUBE_HOLES"]'))
     if len(holes) != p["tube_count"]:
         errors.append(f"DXF hole count {len(holes)} != {p['tube_count']}")

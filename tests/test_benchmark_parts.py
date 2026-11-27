@@ -117,6 +117,33 @@ def test_dxf_nonfinite_hole_diameter_and_area_fail(tmp_path: Path):
     assert any("diameter" in error and "measured nan" in error for error in issues)
     assert any("net area" in error and "measured nan" in error for error in issues)
 
+
+@pytest.mark.parametrize("placement", ["mirrored", "equivalent_ocs", "tilted", "off_plane"])
+def test_dxf_hole_is_measured_in_the_world_xy_plane(tmp_path: Path, placement):
+    spec = _spec("bc-03")
+    artifact = tmp_path / "board.dxf"
+    generate_dxf(spec, artifact)
+    doc = ezdxf.readfile(artifact)
+    circle = next(iter(doc.modelspace().query('CIRCLE[layer=="HOLES"]')))
+    center = circle.dxf.center
+    if placement in ("mirrored", "equivalent_ocs"):
+        circle.dxf.extrusion = (0, 0, -1)
+        if placement == "equivalent_ocs":
+            circle.dxf.center = (-center.x, center.y, center.z)
+    elif placement == "tilted":
+        circle.dxf.extrusion = (0, 1, 1)
+    else:
+        circle.dxf.center = (center.x, center.y, 1)
+    doc.saveas(artifact)
+    issues = validate_dxf(spec, artifact)
+    if placement == "equivalent_ocs":
+        assert issues == []
+    elif placement == "mirrored":
+        assert any("center x" in error for error in issues), issues
+    else:
+        assert any("world XY plane" in error for error in issues), issues
+
+
 def test_shaft_has_no_dxf(tmp_path: Path):
     with pytest.raises(ValueError, match="no DXF"):
         generate_dxf(_spec("bc-02"), tmp_path / "bc-02.dxf")
