@@ -91,15 +91,17 @@ def validate_shape_units(model) -> None:
             raise ValueError(f"STEP shape representation {index} has no supported unit context")
         if context in checked:
             continue
-        context_index = model.Number(context)
+        # Some OCP builds return zero when asking for the index of a linked
+        # handle. Use the index at which we visited its shape representation.
+        location = f"STEP unit context of shape representation at model index {index}"
         units = [context.UnitsValue(slot) for slot in range(1, context.NbUnits() + 1)]
         for name, unit_types, *support in UNIT_REQUIREMENTS:
             found = [unit for unit in units if isinstance(unit, unit_types)]
             if len(found) != 1:
                 raise ValueError(
-                    f"STEP unit context {context_index} must assign exactly one {name} unit "
+                    f"{location} must assign exactly one {name} unit "
                     f"(found {len(found)})"
                 )
             if not _supported_unit(found[0], *support):
-                raise ValueError(f"STEP unit context {context_index} has an unsupported or invalid {name} unit")
+                raise ValueError(f"{location} has an unsupported or invalid {name} unit")
         checked.add(context)
