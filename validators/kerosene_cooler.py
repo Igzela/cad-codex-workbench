@@ -12,12 +12,14 @@ from cadquery.scripts.kerosene_cooler import (
     bolt_positions,
     model_version,
 )
+from validators.common.dxf_rules import normalize_xy_profiles
+from validators.common.reporting import measurement_within_tolerance
 from validators.common.spec_loader import load_spec
 from validators.common.step_faces import cylindrical_faces
 
 
 def _close(errors, label, value, expected, tol=0.02):
-    if abs(value - expected) > tol:
+    if not measurement_within_tolerance(value, expected, tol):
         errors.append(
             f"{label}: measured {value:.6f}, expected {expected:.6f}, tolerance {tol:g}"
         )
@@ -299,6 +301,45 @@ def validate_cooler_step(spec_path: Path, step_path: Path) -> list[str]:
     return report["errors"]
 
 
+def _pdf_has_marking(page, contents) -> bool:
+    from pypdf.generic import ByteStringObject, TextStringObject
+
+    segment_sizes = {b"l": 2, b"c": 6, b"v": 4, b"y": 4}
+    paints_path = {b"S", b"s", b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*"}
+    text_types = (ByteStringObject, TextStringObject)
+    subpath = has_segments = False
+    for operands, operator in contents.operations:
+        if operator == b"m" and len(operands) == 2:
+            subpath = True
+        elif operator == b"re" and len(operands) == 4:
+            subpath = True
+            has_segments |= bool(operands[2] or operands[3])
+        elif subpath and operator in segment_sizes and len(operands) == segment_sizes[operator]:
+            has_segments = True
+        elif operator in paints_path:
+            if has_segments:
+                return True
+            subpath = False
+        elif operator == b"n":
+            subpath = has_segments = False
+        elif operator in (b"Tj", b"'", b'"') and operands and isinstance(operands[-1], text_types) and operands[-1]:
+            return True
+        elif operator == b"TJ" and operands and any(
+            isinstance(piece, text_types) and piece for piece in operands[0]
+        ):
+            return True
+        elif operator in (b"Do", b"sh") and operands:
+            resources = page.get("/Resources")
+            if resources:
+                table = "/XObject" if operator == b"Do" else "/Shading"
+                mapping = resources.get_object().get(table)
+                if mapping and operands[0] in mapping.get_object():
+                    return True
+        elif operator == b"INLINE IMAGE" and operands.get("data"):
+            return True
+    return False
+
+
 def validate_pdf(path: Path, expected_pages=3) -> list[str]:
     from pypdf import PdfReader
 
@@ -308,24 +349,32 @@ def validate_pdf(path: Path, expected_pages=3) -> list[str]:
         if len(pdf.pages) != expected_pages:
             errors.append(f"PDF page count {len(pdf.pages)} != {expected_pages}")
         for i, page in enumerate(pdf.pages):
-            _close(
-                errors,
-                f"PDF page {i + 1} width mm",
-                float(page.mediabox.width) * 25.4 / 72,
-                1189,
-                0.1,
-            )
-            _close(
-                errors,
-                f"PDF page {i + 1} height mm",
-                float(page.mediabox.height) * 25.4 / 72,
-                841,
-                0.1,
-            )
+            label = f"PDF page {i + 1}"
+            unit = float(page.user_unit)
+            rotation = page.rotation % 360
+            if rotation % 90:
+                errors.append(f"{label} has invalid rotation {rotation}")
+            media = tuple(map(float, page.mediabox))
+            crop = tuple(map(float, page.cropbox))
+            if not all(map(math.isfinite, (*media, *crop, unit))) or unit <= 0:
+                errors.append(f"{label} has invalid page box coordinates or user unit")
+            else:
+                box = (
+                    max(media[0], crop[0]), max(media[1], crop[1]),
+                    min(media[2], crop[2]), min(media[3], crop[3]),
+                )
+                for region, (left, bottom, right, top) in (("", media), (" visible", box)):
+                    width, height = (right - left) * unit, (top - bottom) * unit
+                    if rotation in (90, 270):
+                        width, height = height, width
+                    _close(errors, f"{label}{region} width mm", width * 25.4 / 72, 1189, 0.1)
+                    _close(errors, f"{label}{region} height mm", height * 25.4 / 72, 841, 0.1)
             # ezdxf renders fonts as vector paths rather than PDF text objects.
             contents = page.get_contents()
             if contents is None or len(contents.get_data()) < 1000:
                 errors.append(f"PDF page {i + 1} is empty")
+            elif not _pdf_has_marking(page, contents):
+                errors.append(f"PDF page {i + 1} has no marking instructions")
     except Exception as exc:
         errors.append(f"PDF could not be parsed: {exc}")
     return errors
@@ -345,6 +394,7 @@ def validate_cooler_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     audit = doc.audit()
     if audit.has_errors:
         errors.append(f"DXF audit: {len(audit.errors)} errors")
+    normalize_xy_profiles(doc.modelspace(), errors)
     holes = list(doc.modelspace().query('CIRCLE[layer=="TUBE_HOLES"]'))
     if len(holes) != p["tube_count"]:
         errors.append(f"DXF hole count {len(holes)} != {p['tube_count']}")
@@ -386,6 +436,88 @@ def validate_cooler_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     return errors
 
 
+def _xy_bounds(shape):
+    bounds = shape.bounding_box()
+    return bounds.min.X, bounds.min.Y, bounds.max.X, bounds.max.Y
+
+
+def _hatch_placement_errors(errors, view, outline, faces, drawn):
+    if not outline.has_data or not faces:
+        return
+    local = [_xy_bounds(face) for _, face in faces]
+    scale = view["scale"]
+    # Register the measured section to the actual DXF cut outline.
+    dx = (
+        outline.extmin.x + outline.extmax.x
+        - scale * (min(box[0] for box in local) + max(box[2] for box in local))
+    ) / 2
+    dy = (
+        outline.extmin.y + outline.extmax.y
+        - scale * (min(box[1] for box in local) + max(box[3] for box in local))
+    ) / 2
+
+    def paper_bounds(wire):
+        return tuple(value * scale + offset for value, offset in zip(_xy_bounds(wire), (dx, dy, dx, dy)))
+
+    def deviation(expected, actual):
+        if len(expected) != len(actual):
+            return math.inf
+        return max(abs(a - b) for first, second in zip(expected, actual) for a, b in zip(first, second))
+
+    # Allow the declared paper bounds band plus the model-space hatch chord error.
+    tolerance = 0.05 + 0.04 * scale
+    for name, face in faces:
+        label = f"{view['id']} / {name} section hatch placement"
+        expected = (paper_bounds(face.outer_wire()), *sorted(paper_bounds(w) for w in face.inner_wires()))
+        choices = drawn.get(name)
+        if not choices:
+            errors.append(f"{label}: missing hatch loop evidence")
+            continue
+        index = min(range(len(choices)), key=lambda index: deviation(expected, choices[index]))
+        error = deviation(expected, choices.pop(index))
+        if not math.isfinite(error):
+            errors.append(f"{label}: boundary loop count differs from the STEP section")
+        else:
+            _close(errors, label, error, 0, tolerance)
+
+
+def _tube_end_errors(errors, view, tube, drawn):
+    from build123d import GeomType
+    from cadquery.scripts.drawing_geometry import project
+
+    if (
+        view["kind"] != "occt_projection"
+        or view["sheet"] != "02-bundle"
+        or view["layer"] != "TUBE_END_VISIBLE"
+        or view["components"] != ["tube_000"]
+    ):
+        errors.append("TUBE_END: view metadata does not identify the bundle tube end")
+        return
+    scale = view["scale"]
+    if not math.isfinite(scale) or scale <= 0:
+        errors.append("TUBE_END: scale must be finite and positive")
+        return
+    projected, _ = project(tube, (0, 0, 1), (0, 1, 0))
+    if len(projected) != 2 or any(edge.geom_type != GeomType.CIRCLE or not edge.is_closed for edge in projected):
+        errors.append("TUBE_END: STEP projection lacks two closed round contours")
+        return
+    if len(drawn) != 2 or any(entity.dxftype() != "CIRCLE" for entity in drawn):
+        errors.append("TUBE_END: expected two DXF circle contours")
+        return
+    normalize_xy_profiles(drawn, errors)
+    expected_inner, expected_outer = sorted(projected, key=lambda edge: edge.radius)
+    drawn_inner, drawn_outer = sorted(drawn, key=lambda circle: circle.dxf.radius)
+    for label, actual, expected in (
+        ("inner", drawn_inner, expected_inner),
+        ("outer", drawn_outer, expected_outer),
+    ):
+        _close(errors, f"TUBE_END {label} radius", actual.dxf.radius / scale, expected.radius)
+    actual_offset = (drawn_inner.dxf.center - drawn_outer.dxf.center) / scale
+    expected_offset = expected_inner.arc_center - expected_outer.arc_center
+    _close(errors, "TUBE_END inner contour offset x", actual_offset.x, expected_offset.X)
+    _close(errors, "TUBE_END inner contour offset y", actual_offset.y, expected_offset.Y)
+
+
 def validate_drawing_evidence(spec_path, dxf_path, doc):
     """Re-measure paper geometry and section areas against the imported STEP.
 
@@ -393,8 +525,9 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
     Section areas are independently computed from the STEP which was exported.
     """
     import csv
-    from collections import Counter
+    from collections import Counter, defaultdict
     from ezdxf import bbox
+    from ezdxf.entities.boundary_paths import PolylinePath
     from build123d import Plane, import_step
     from cadquery.scripts.drawing_geometry import section_faces, polygon_area
     from autocad.scripts.cooler_drawing import bill_of_materials
@@ -455,7 +588,12 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     errors.append(
                         f"{view['id']}: view crosses drawing frame/title area"
                     )
+            if view["id"] == "TUBE_END":
+                _tube_end_errors(errors, view, bodies["tube_000"], edges)
             if view["kind"] != "brep_section":
+                continue
+            if not math.isfinite(view["scale"]) or view["scale"] <= 0:
+                errors.append(f"{view['id']}: section scale must be finite and positive")
                 continue
             plane = Plane(
                 origin=view["plane_origin"],
@@ -469,6 +607,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             for name, face in faces:
                 actual_areas[name] += face.area
             hatch_areas = Counter()
+            hatch_bounds = defaultdict(list)
             count = 0
             for hatch in layout.query("HATCH"):
                 if not hatch.has_xdata("CAD_WORKBENCH"):
@@ -478,10 +617,30 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     continue
                 name = tags[1].value
                 count += 1
+                if (
+                    tuple(hatch.dxf.extrusion) != (0, 0, 1)
+                    or abs(hatch.dxf.elevation.z) > 1e-7
+                ):
+                    errors.append(f"{view['id']} / {name}: hatch must lie in the sheet plane")
+                    continue
+                outer, inner = [], []
                 for boundary in hatch.paths:
+                    if not isinstance(boundary, PolylinePath) or not boundary.is_closed or any(
+                        v[2] for v in boundary.vertices if len(v) > 2
+                    ):
+                        raise ValueError(f"{view['id']} / {name}: hatch needs closed straight-sided polylines")
                     vertices = [(v[0], v[1]) for v in boundary.vertices]
+                    if len(vertices) < 3 or not all(math.isfinite(value) for point in vertices for value in point):
+                        raise ValueError(f"{view['id']} / {name}: hatch boundary coordinates are invalid")
+                    xs, ys = zip(*vertices)
+                    is_outer = boundary.path_type_flags & 1
+                    (outer if is_outer else inner).append((min(xs), min(ys), max(xs), max(ys)))
                     area = polygon_area(vertices) / view["scale"] ** 2
-                    hatch_areas[name] += area if boundary.path_type_flags & 1 else -area
+                    hatch_areas[name] += area if is_outer else -area
+                if len(outer) != 1:
+                    errors.append(f"{view['id']} / {name}: hatch needs one outer boundary")
+                    continue
+                hatch_bounds[name].append((outer[0], *sorted(inner)))
             if count != len(faces):
                 errors.append(f"{view['id']}: missing/extra section faces")
             if set(hatch_areas) != set(actual_areas):
@@ -496,6 +655,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     area,
                     max(1, area * 0.004),
                 )
+            _hatch_placement_errors(errors, view, bounds, faces, hatch_bounds)
         values = dict(
             p,
             overall_length=p["tube_length"]
@@ -507,12 +667,38 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             nozzle_id=p["nozzle_od"] - 2 * p["nozzle_wall"],
         )
         dimensions = data.get("dimensions", [])
-        if len(dimensions) < 8:
-            errors.append("drawing lacks principal measured dimensions")
+        required_dimensions = Counter(
+            (sheet, field)
+            for sheet, fields in {
+                "01-assembly": ("overall_length", "tube_length"),
+                "02-bundle": ("flange_od", "tube_sheet_thickness", "baffle_thickness",
+                              "baffle_od", "tube_od", "tube_id"),
+                "03-parts": ("shell_length", "channel_length", "flange_od", "flange_thickness",
+                             "shell_od", "shell_od", "nozzle_od", "nozzle_id", "nozzle_length",
+                             "cover_thickness", "support_width"),
+            }.items()
+            for field in fields
+        )
+        if bolt_positions(p):
+            required_dimensions.update(
+                ("02-bundle", field) for field in ("flange_bolt_circle", "flange_bolt_hole")
+            )
+        listed_dimensions = Counter((dim["sheet"], dim["field"]) for dim in dimensions)
+        for (sheet, field), count in (required_dimensions - listed_dimensions).items():
+            errors.append(f"{sheet}: missing {count} required dimension(s) for {field}")
+        handles = set()
         for dim in dimensions:
+            if dim["handle"] in handles:
+                errors.append(f"duplicate dimension handle: {dim['handle']}")
+                continue
+            handles.add(dim["handle"])
             entity = doc.entitydb.get(dim["handle"])
             if entity is None or entity.dxftype() != "DIMENSION":
                 errors.append("missing dimension entity: " + dim["field"])
+                continue
+            layout = entity.get_layout()
+            if layout is None or layout.name != dim["sheet"] or entity.dxf.layer != "DIMENSIONS":
+                errors.append(f"{dim['field']}: dimension is outside the declared sheet or layer")
                 continue
             _close(
                 errors,

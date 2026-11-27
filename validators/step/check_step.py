@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from cadquery.scripts.enclosure import expected_volume_mm3
-from validators.common.reporting import ENCLOSURE_NOT_RUN, print_geometry_report
+from validators.common.reporting import ENCLOSURE_NOT_RUN, check_close, print_geometry_report
 from validators.common.spec_loader import load_spec, part_family
 
 
@@ -514,11 +514,7 @@ def _print_enclosure_step(spec_path: Path, report: dict) -> None:
 
 
 def _expect_close(errors: list[str], label: str, actual: float, expected: float, tolerance: float) -> None:
-    if abs(actual - expected) > tolerance:
-        errors.append(
-            f"{label}: expected {expected:.4f} mm, measured {actual:.4f} mm, "
-            f"tolerance {tolerance:.4f} mm"
-        )
+    check_close(errors, label, actual, expected, tolerance, "mm")
 
 
 if __name__ == "__main__":
