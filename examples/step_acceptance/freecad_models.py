@@ -38,9 +38,15 @@ def split_block():
     return left.fuse(right)
 
 
+def counterbore_block():
+    body = box(20, 20, 10).cut(cylinder(3, 12, (10, 10, -1)))
+    return body.cut(cylinder(5, 6, (10, 10, 6)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    models = {"clevis": clevis, "sensor_block": sensor_block, "split_block": split_block}
+    models = {"clevis": clevis, "sensor_block": sensor_block, "split_block": split_block,
+              "counterbore_block": counterbore_block}
     parser.add_argument("model", choices=models)
     parser.add_argument("output", type=Path)
     parser.add_argument("--move-mount", action="store_true", help="move the clevis mounting bore by 1 mm")

@@ -53,6 +53,8 @@ check types reject unrecognized fields and non-finite numbers.
 | `bounding_box` | Minimum and maximum corners of the optimal world-axis-aligned B-rep box. The absolute tolerance applies to each coordinate. |
 | `volume` | Sum of solid volumes in mm³. Assemblies with overlapping solids can sum overlapping material twice. |
 | `cylindrical_hole` | Axis at the supplied datum plane, angular alignment, diameter, and `through` or `blind` topology in a single solid. |
+| `counterbored_hole` | Dimensions, shoulder and opening direction of a round counterbore with a through pilot. |
+| `hole_center_distance` | In-plane spacing between two successful hole measurements. |
 
 The reader leaves OCCT's shell reorientation disabled during transfer. An
 inside-out solid or a void outside its declared exterior must be visible
@@ -84,8 +86,9 @@ overlap and measures the original imported geometry. `wall_face_count`
 reports the number of contributing faces. A blind bore has a planar open rim and flat circular bottom. The
 first axial boundary in the drilling direction must be that bottom. A
 convex external cylinder is excluded. A nearby incomplete cylinder, including
-a cylinder with an oblique mouth, can yield `UNKNOWN`. Counterbores and
-chamfers at the measured opening are unresolved. Split blind sockets, spline cylinders,
+a cylinder with an oblique mouth, can yield `UNKNOWN`. Chamfered mouths
+and stepped bores require stronger evidence. The separate counterbore check
+covers the supported stepped geometry. Split blind sockets, spline cylinders,
 drill-tip bottoms, intersecting bores, and complex exit geometry have limited
 coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Acceptance
 compares measured checks against the contract tolerances. A resolved bore
@@ -97,6 +100,27 @@ check to grade that length. For the supported flat-bottom blind geometry it
 is the depth from the opening plane to the bottom. For a through bore it is
 the axial span between the two openings. A candidate with unresolved
 topology provides neither an authoritative length nor end locations.
+
+### Hole center distance
+
+A spacing check can refer to two `cylindrical_hole` or `counterbored_hole`
+checks anywhere in the same contract. The source checks must use the same
+datum plane and both must pass. The normal can face either way. The verifier
+measures the in-plane distance between the actual bore centers. A failed or
+unresolved prerequisite leaves spacing `NOT_TESTED`.
+
+```yaml
+- id: mounting_pitch
+  type: hole_center_distance
+  first_id: left_mount
+  second_id: right_mount
+  expected_mm: 3
+  tolerance_mm: 0.05
+```
+
+The tolerance must exclude zero spacing. If a single physical bore is
+selected by both individual checks, its measured pitch is zero and the
+spacing requirement fails.
 
 ### Results
 
@@ -124,6 +148,31 @@ with each delivery.
 This entry point covers self-contained STEP solid geometry. Its results
 leave strength, thermal performance, manufacturing quality, drawing
 compliance and engineering release to their own acceptance processes.
+
+### Round counterbores
+
+`counterbored_hole` verifies a through pilot and one larger coaxial
+cylindrical recess. The two complete round walls must join at one complete
+planar annular shoulder. Both ends must open and the axis must be clear.
+Use the bore selector fields above and supply `pilot_diameter_mm`,
+`counterbore_diameter_mm`, `counterbore_depth_mm`, and
+`depth_tolerance_mm`. The common diameter tolerance applies to both
+diameters. Set the **signed** `axis` to point towards the larger opening.
+The report identifies both openings and the shoulder's center.
+
+Interrupted shoulders, off-axis recesses, blind pilots and split or
+chamfered walls can remain `UNKNOWN`. This contract grades a nominal
+annular seat and a through pilot as measured from the STEP. It leaves
+seating strength and manufacturing quality to their own checks.
+
+```bash
+python examples/step_acceptance/build123d_models.py counterbore_block outputs/counterbore.step
+python scripts/verify_step.py examples/step_acceptance/counterbore_block.yaml outputs/counterbore.step
+python -m pytest -q tests/test_step_counterbore.py
+```
+
+The same example works in the FreeCAD authoring script. Both measured a
+Ø6 pilot and Ø10 × 4 mm recess with the shoulder at (10, 10, 6) mm.
 
 ## Reproduce the authoring backends
 

@@ -66,6 +66,21 @@ The structured-family source fingerprint stays separate from this verifier.
   valid solids. A solid-angle assignment is outside this gate.
   [Degree fixture](https://github.com/FreeCAD/FreeCAD/blob/8861f26a7c0c2046716b21c5e8fce352bc4c6e8d/data/tests/Step/as1-ac-214.stp)
 
+- **Hole center distance.** With overlapping search and position windows,
+  two individual checks passed against a single physical bore. The new
+  spacing check consumes their actual centers on one datum plane. It fails
+  the shared bore at 0 mm and a shifted pair at 3.25 mm against a
+  3 ± 0.05 mm requirement. Two separate 3 mm-spaced bores pass. The
+  focused tests also check invalid references and unresolved prerequisites.
+
+- **Offline backend regression.** Three original STEP exports are frozen
+  for CI replay without installing authoring tools. The CadQuery split wall
+  and FreeCAD counterbore pass. The FreeCAD moved bore fails position with
+  preserved volume. The manifest binds the export bytes, source versions
+  and expected check outcomes. Every replay independently re-imports the
+  B-rep and remeasures it.
+  [Replay instructions](../tests/fixtures/step_backend/README.md)
+
 - **Conversion measure dimensions.** A genuine OCCT inch export continued
   to pass with inch declared as a square length, or with its 25.4 numeric
   factor labeled as a plane angle. OCCT applies the numeric factor without
