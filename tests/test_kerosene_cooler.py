@@ -391,3 +391,23 @@ def test_drawing_requires_actual_dimensions_on_their_sheets(generated, tmp_path,
     evidence_path.write_text(json.dumps(evidence))
     errors = validate_cooler_dxf(spec, dxf)
     assert any(message in error for error in errors), errors
+
+
+def test_section_area_alone_cannot_hide_a_moved_hatch(generated, tmp_path):
+    import shutil
+
+    import ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    doc = ezdxf.readfile(dxf)
+    section = doc.layouts.get("01-assembly")
+    hatch = next(entity for entity in section.query("HATCH") if entity.has_xdata("CAD_WORKBENCH"))
+    hatch.translate(18, 7, 0)
+    doc.saveas(dxf)
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any("section hatch placement" in error for error in errors), errors
+    assert all("section area" not in error for error in errors), errors

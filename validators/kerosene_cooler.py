@@ -386,6 +386,51 @@ def validate_cooler_dxf(spec_path: Path, dxf_path: Path) -> list[str]:
     return errors
 
 
+def _xy_bounds(shape):
+    bounds = shape.bounding_box()
+    return bounds.min.X, bounds.min.Y, bounds.max.X, bounds.max.Y
+
+
+def _hatch_placement_errors(errors, view, outline, faces, drawn):
+    if not outline.has_data or not faces:
+        return
+    local = [_xy_bounds(face) for _, face in faces]
+    scale = view["scale"]
+    # Register the measured section to the actual DXF cut outline.
+    dx = (
+        outline.extmin.x + outline.extmax.x
+        - scale * (min(box[0] for box in local) + max(box[2] for box in local))
+    ) / 2
+    dy = (
+        outline.extmin.y + outline.extmax.y
+        - scale * (min(box[1] for box in local) + max(box[3] for box in local))
+    ) / 2
+
+    def paper_bounds(wire):
+        return tuple(value * scale + offset for value, offset in zip(_xy_bounds(wire), (dx, dy, dx, dy)))
+
+    def deviation(expected, actual):
+        if len(expected) != len(actual):
+            return math.inf
+        return max(abs(a - b) for first, second in zip(expected, actual) for a, b in zip(first, second))
+
+    # Allow the declared paper bounds band plus the model-space hatch chord error.
+    tolerance = 0.05 + 0.04 * scale
+    for name, face in faces:
+        label = f"{view['id']} / {name} section hatch placement"
+        expected = (paper_bounds(face.outer_wire()), *sorted(paper_bounds(w) for w in face.inner_wires()))
+        choices = drawn.get(name)
+        if not choices:
+            errors.append(f"{label}: missing hatch loop evidence")
+            continue
+        index = min(range(len(choices)), key=lambda index: deviation(expected, choices[index]))
+        error = deviation(expected, choices.pop(index))
+        if not math.isfinite(error):
+            errors.append(f"{label}: boundary loop count differs from the STEP section")
+        else:
+            _close(errors, label, error, 0, tolerance)
+
+
 def validate_drawing_evidence(spec_path, dxf_path, doc):
     """Re-measure paper geometry and section areas against the imported STEP.
 
@@ -393,8 +438,9 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
     Section areas are independently computed from the STEP which was exported.
     """
     import csv
-    from collections import Counter
+    from collections import Counter, defaultdict
     from ezdxf import bbox
+    from ezdxf.entities.boundary_paths import PolylinePath
     from build123d import Plane, import_step
     from cadquery.scripts.drawing_geometry import section_faces, polygon_area
     from autocad.scripts.cooler_drawing import bill_of_materials
@@ -457,6 +503,9 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     )
             if view["kind"] != "brep_section":
                 continue
+            if not math.isfinite(view["scale"]) or view["scale"] <= 0:
+                errors.append(f"{view['id']}: section scale must be finite and positive")
+                continue
             plane = Plane(
                 origin=view["plane_origin"],
                 x_dir=view["plane_x"],
@@ -469,6 +518,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             for name, face in faces:
                 actual_areas[name] += face.area
             hatch_areas = Counter()
+            hatch_bounds = defaultdict(list)
             count = 0
             for hatch in layout.query("HATCH"):
                 if not hatch.has_xdata("CAD_WORKBENCH"):
@@ -478,10 +528,30 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     continue
                 name = tags[1].value
                 count += 1
+                if (
+                    tuple(hatch.dxf.extrusion) != (0, 0, 1)
+                    or abs(hatch.dxf.elevation.z) > 1e-7
+                ):
+                    errors.append(f"{view['id']} / {name}: hatch must lie in the sheet plane")
+                    continue
+                outer, inner = [], []
                 for boundary in hatch.paths:
+                    if not isinstance(boundary, PolylinePath) or not boundary.is_closed or any(
+                        v[2] for v in boundary.vertices if len(v) > 2
+                    ):
+                        raise ValueError(f"{view['id']} / {name}: hatch needs closed straight-sided polylines")
                     vertices = [(v[0], v[1]) for v in boundary.vertices]
+                    if len(vertices) < 3 or not all(math.isfinite(value) for point in vertices for value in point):
+                        raise ValueError(f"{view['id']} / {name}: hatch boundary coordinates are invalid")
+                    xs, ys = zip(*vertices)
+                    is_outer = boundary.path_type_flags & 1
+                    (outer if is_outer else inner).append((min(xs), min(ys), max(xs), max(ys)))
                     area = polygon_area(vertices) / view["scale"] ** 2
-                    hatch_areas[name] += area if boundary.path_type_flags & 1 else -area
+                    hatch_areas[name] += area if is_outer else -area
+                if len(outer) != 1:
+                    errors.append(f"{view['id']} / {name}: hatch needs one outer boundary")
+                    continue
+                hatch_bounds[name].append((outer[0], *sorted(inner)))
             if count != len(faces):
                 errors.append(f"{view['id']}: missing/extra section faces")
             if set(hatch_areas) != set(actual_areas):
@@ -496,6 +566,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     area,
                     max(1, area * 0.004),
                 )
+            _hatch_placement_errors(errors, view, bounds, faces, hatch_bounds)
         values = dict(
             p,
             overall_length=p["tube_length"]
