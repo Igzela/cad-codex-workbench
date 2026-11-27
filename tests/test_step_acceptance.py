@@ -448,6 +448,7 @@ def test_bad_step_length_units_block_acceptance(tmp_path, defect):
     report = verify(control, artifact)
     assert report["status"] == "EXECUTION_ERROR", report
     assert "length unit" in report["artifact"]["detail"]
+    assert re.search(r"shape representation at model index [1-9]\d*", report["artifact"]["detail"])
     assert _checks(report)["solids"]["status"] == "NOT_TESTED"
 
 

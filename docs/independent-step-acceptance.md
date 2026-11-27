@@ -38,6 +38,8 @@ children, needs exactly one supported length unit and one plane-angle unit.
 Missing, conflicting or dimensionally invalid assignments block transfer.
 Conversion-based units must also carry matching dimensional exponents and
 a matching length or plane-angle measure for the conversion value.
+Unit errors give the reader's shape-representation index, which identifies
+the parsed representation whose unit context failed.
 Supported assignments include metres, radians and positive conversion units
 such as inch and degree based on the corresponding SI units. Each check needs a unique `id` and a
 `type`. Checks are required by default. Use `required: false` for an

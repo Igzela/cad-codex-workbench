@@ -85,13 +85,26 @@ The structured-family source fingerprint stays separate from this verifier.
   18-solid FreeCAD AP214 fixture successfully.
   [OCCT solid orientation](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/ModelingAlgorithms/TKShHealing/ShapeFix/ShapeFix_Solid.cxx)
 
+- **Unit error location.** The pinned OCP build reported context 0 even
+  for a real malformed shape context. The unit gate now identifies the
+  parsed shape representation by its reader index.
+
 ## Current priorities
 
-1. Protect unmodified geometry during repair using directional B-rep
-   comparisons, starting with a single solid and explicit world-frame scope.
-   Study the exact operation diagnostics before accepting empty results.
-2. Extend bore coverage to unambiguous counterbores and export real fixtures
-   with FreeCAD. Preserve unknown results for ambiguous or interrupted walls.
+1. Make first and final trial evidence easier to grade with the locked
+   contract. Run paired Agent trials when an authorized endpoint is usable.
+2. Use assemblies with repeated and touching members to study stronger
+   placement and identity semantics. Keep overlap, signed gap and
+   manufactured fit as separately evidenced requirements.
+3. Expand the replay corpus with fixtures that exercise limited internal
+   changes, interrupted bores and wire/face import behavior.
+
+Related branch review covers [protected-region comparisons](https://github.com/Igzela/cad-codex-workbench/pull/21),
+[assembly clearance](https://github.com/Igzela/cad-codex-workbench/pull/22),
+[counterbores and offline replay](https://github.com/Igzela/cad-codex-workbench/pull/23),
+[legacy drawing integrity](https://github.com/Igzela/cad-codex-workbench/pull/24),
+[single-solid centroid](https://github.com/Igzela/cad-codex-workbench/pull/25),
+and [drilled and split blind sockets](https://github.com/Igzela/cad-codex-workbench/pull/26).
 
 Use `python -m pytest -q tests/test_step_acceptance.py` for focused replay and
 `python scripts/accept_linux.py --output <fresh-directory>` for the existing
