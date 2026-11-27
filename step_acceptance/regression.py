@@ -134,6 +134,24 @@ def _allowed_solid(allowed_box: tuple[float, ...] | None) -> tuple[Solid | None,
     return Solid.make_box(*size, plane=Plane(origin=low)), {"min_mm": low, "max_mm": high}
 
 
+def _unresolved_extrema(inputs: dict, limits: dict | None) -> list[dict]:
+    reference = inputs["reference"]["bounds_mm"]
+    candidate = inputs["candidate"]["bounds_mm"]
+    changes = []
+    for key, direction in (("min_mm", -1), ("max_mm", 1)):
+        for axis, (before, after) in enumerate(zip(reference[key], candidate[key])):
+            noise_mm = max(1e-9, 8 * math.ulp(before), 8 * math.ulp(after))
+            change = after - before
+            if abs(change) <= noise_mm:
+                continue
+            if limits is not None:
+                outermost = max(direction * before, direction * after)
+                if outermost <= direction * limits[key][axis] + noise_mm:
+                    continue
+            changes.append({"extremum": key, "axis": "xyz"[axis], "deviation_mm": change})
+    return changes
+
+
 def compare_steps(
     reference: Path, candidate: Path, tolerance_mm3: float, allowed_box: tuple[float, ...] | None = None,
 ) -> dict:
@@ -175,6 +193,8 @@ def compare_steps(
                 entry["status"] = "UNKNOWN"
                 return {**report, "status": "UNKNOWN", "reason": "invalid_input_volume", "input": role}
             entry["volume_mm3"] = volume
+            entry["bounds_mm"] = bounds_mm(solid.wrapped)
+            json.dumps(entry["bounds_mm"], allow_nan=False)
             solids.append(solid)
         except Exception as exc:
             entry["status"] = "EXECUTION_ERROR"
@@ -185,10 +205,11 @@ def compare_steps(
         graded_scope = "whole_model" if allowed is None else "outside_allowed_box"
         graded_volume = math.fsum(region["volume_mm3"] for region in evidence[graded_scope].values())
         json.dumps(evidence, allow_nan=False)
-        return {
-            **report, "status": "PASS" if graded_volume <= tolerance_mm3 else "FAIL",
-            "graded_scope": graded_scope, "graded_volume_mm3": graded_volume, "changes": evidence,
-        }
+        comparison = {**report, "graded_scope": graded_scope, "graded_volume_mm3": graded_volume, "changes": evidence}
+        if graded_volume == 0 and (extrema := _unresolved_extrema(inputs, limits)):
+            return {**comparison, "status": "UNKNOWN", "reason": "zero_partition_with_changed_extrema",
+                    "bounds_changes": extrema}
+        return {**comparison, "status": "PASS" if graded_volume <= tolerance_mm3 else "FAIL"}
     except PartitionUncertain as exc:
         return {**report, "status": "UNKNOWN", "reason": exc.reason, "detail": exc.detail}
     except Exception as exc:
