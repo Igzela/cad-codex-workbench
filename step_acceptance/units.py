@@ -6,7 +6,10 @@ from OCP.StepBasic import (
     StepBasic_ConversionBasedUnit,
     StepBasic_ConversionBasedUnitAndLengthUnit,
     StepBasic_ConversionBasedUnitAndPlaneAngleUnit,
+    StepBasic_LengthMeasureWithUnit,
     StepBasic_LengthUnit,
+    StepBasic_MeasureWithUnit,
+    StepBasic_PlaneAngleMeasureWithUnit,
     StepBasic_PlaneAngleUnit,
     StepBasic_SiUnitAndLengthUnit,
     StepBasic_SiUnitAndPlaneAngleUnit,
@@ -29,20 +32,43 @@ UNIT_CONTEXTS = (
 )
 UNIT_REQUIREMENTS = (
     ("length", (StepBasic_SiUnitAndLengthUnit, StepBasic_ConversionBasedUnitAndLengthUnit, StepBasic_LengthUnit),
-     StepBasic_SiUnitAndLengthUnit, StepBasic_sunMetre, STEPConstruct_UnitContext.LengthFactor),
+     StepBasic_SiUnitAndLengthUnit, StepBasic_sunMetre, STEPConstruct_UnitContext.LengthFactor,
+     StepBasic_LengthMeasureWithUnit, "LENGTH_MEASURE", 1),
     ("plane angle",
      (StepBasic_SiUnitAndPlaneAngleUnit, StepBasic_ConversionBasedUnitAndPlaneAngleUnit, StepBasic_PlaneAngleUnit),
-     StepBasic_SiUnitAndPlaneAngleUnit, StepBasic_sunRadian, STEPConstruct_UnitContext.PlaneAngleFactor),
+     StepBasic_SiUnitAndPlaneAngleUnit, StepBasic_sunRadian, STEPConstruct_UnitContext.PlaneAngleFactor,
+     StepBasic_PlaneAngleMeasureWithUnit, "PLANE_ANGLE_MEASURE", 0),
 )
 
 
-def _supported_unit(unit, si_type, si_name, get_factor) -> bool:
+def _conversion_dimensions_match(unit, measure, measure_type, measure_name, length_exponent) -> bool:
+    dimensions = unit.Dimensions()
+    if dimensions is None or dimensions.LengthExponent() != length_exponent or any((
+        dimensions.MassExponent(), dimensions.TimeExponent(), dimensions.ElectricCurrentExponent(),
+        dimensions.ThermodynamicTemperatureExponent(), dimensions.AmountOfSubstanceExponent(),
+        dimensions.LuminousIntensityExponent(),
+    )):
+        return False
+    specialized = isinstance(measure, measure_type)
+    if not specialized and type(measure) is not StepBasic_MeasureWithUnit:
+        return False
+    value = measure.ValueComponentMember()
+    if value is None:
+        return False
+    name = value.Name()
+    # Some OCCT exports leave the value untyped inside a specialized entity.
+    return name in (measure_name, f"POSITIVE_{measure_name}") or (not name and specialized)
+
+
+def _supported_unit(unit, si_type, si_name, get_factor, measure_type, measure_name, length_exponent) -> bool:
     base = unit
     if isinstance(unit, StepBasic_ConversionBasedUnit):
         measure = unit.ConversionFactor()
         if isinstance(measure, StepRepr_ReprItemAndMeasureWithUnit):
             measure = measure.GetMeasureWithUnit()
-        if measure is None:
+        if measure is None or not _conversion_dimensions_match(
+            unit, measure, measure_type, measure_name, length_exponent,
+        ):
             return False
         base = measure.UnitComponent().NamedUnit()
     if not isinstance(base, si_type) or base.Name() != si_name:
@@ -67,13 +93,13 @@ def validate_shape_units(model) -> None:
             continue
         context_index = model.Number(context)
         units = [context.UnitsValue(slot) for slot in range(1, context.NbUnits() + 1)]
-        for name, unit_types, si_type, si_name, get_factor in UNIT_REQUIREMENTS:
+        for name, unit_types, *support in UNIT_REQUIREMENTS:
             found = [unit for unit in units if isinstance(unit, unit_types)]
             if len(found) != 1:
                 raise ValueError(
                     f"STEP unit context {context_index} must assign exactly one {name} unit "
                     f"(found {len(found)})"
                 )
-            if not _supported_unit(found[0], si_type, si_name, get_factor):
+            if not _supported_unit(found[0], *support):
                 raise ValueError(f"STEP unit context {context_index} has an unsupported or invalid {name} unit")
         checked.add(context)
