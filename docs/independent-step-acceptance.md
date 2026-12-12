@@ -67,8 +67,14 @@ declarations. The transferred solid still receives independent B-rep
 and signed-volume checks.
 For a direct LINE or the 3D LINE of a surface curve with Cartesian
 endpoints, the endpoint displacement projected onto the line must agree
-with EDGE_CURVE.same_sense. Reversing both is legal. This sign check does
-not establish point-to-line residuals or the ordering of periodic curves.
+with EDGE_CURVE.same_sense. Reversing both is legal. For directly represented
+manifold solids including their void shells, the reader also checks both
+3D endpoints against the infinite line when the representation declares
+length uncertainty in its own length unit. The report gives the largest
+point-to-line distance and limit in native STEP coordinates. Parent assembly
+uncertainty cannot relax a member's limit. This import consistency check
+never modifies the contract tolerance. Cases without a matching uncertainty
+and curved-edge residuals are outside this distance check.
 
 ### Bore selection and evidence
 

@@ -146,3 +146,17 @@ Investigate off-line endpoints against the representation uncertainty
 before adding a residual threshold. This sign test covers no curved edges.
 The [assembly seat work](https://github.com/Igzela/cad-codex-workbench/pull/28)
 has separate replay evidence for microscopic gaps and lifted feet.
+
+### Point-to-line residuals
+
+The straight-edge sense check alone accepted a LINE translated sideways
+by 20 mm under a 1e-7 mm length uncertainty. Native transfer produced a
+valid 1000 mm³ cube. The reader now uses OCCT gp_Lin.Distance on both
+endpoints before transfer, matched to the representation of each manifold
+solid and cavity. A 5e-8 mm offset passed. A corrupt child under a looser
+parent and a corrupt cavity both blocked all contract measurements.
+72 focused tests passed. Import replay passed all 26 files and 342 solids.
+The distance guard currently needs the same length-unit reference and
+an explicit uncertainty. Next assess mixed-unit uncertainty and circular
+edge residuals using genuine exports. Do not apply arbitrary absolute
+thresholds across different named units.

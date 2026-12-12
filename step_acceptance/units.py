@@ -90,3 +90,23 @@ def validate_unit_context(context, index: int) -> None:
             raise ValueError(f"{location} must assign exactly one {name} unit (found {len(found)})")
         if not _supported_unit(found[0], *support):
             raise ValueError(f"{location} has an unsupported or invalid {name} unit")
+
+
+def length_uncertainty(context) -> float | None:
+    """Read length uncertainty in native coordinates only when the units match."""
+    if not isinstance(context, StepGeom_GeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx):
+        return None
+    units = (context.UnitsValue(i) for i in range(1, context.NbUnits() + 1))
+    unit = next(item for item in units if isinstance(item, UNIT_REQUIREMENTS[0][1]))
+    values = []
+    for i in range(1, context.NbUncertainty() + 1):
+        measure = context.UncertaintyValue(i)
+        if measure.UnitComponent().NamedUnit() != unit:
+            continue
+        if measure.ValueComponentMember().Name() not in ("LENGTH_MEASURE", "POSITIVE_LENGTH_MEASURE"):
+            raise ValueError("STEP length uncertainty has an inconsistent measure type")
+        value = measure.ValueComponent()
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("STEP length uncertainty must be finite and non-negative")
+        values.append(value)
+    return min(values, default=None)

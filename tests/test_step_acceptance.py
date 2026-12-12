@@ -561,3 +561,36 @@ def test_line_reparameterization_preserves_valid_reverse_sense(tmp_path):
     report = verify(contract, artifact)
     assert report["status"] == "PASS", report
     assert _checks(report)["volume"]["actual_mm3"] == pytest.approx(1000)
+
+
+@pytest.mark.parametrize("variant, offset, status", [
+    ("single", 20, "EXECUTION_ERROR"),
+    ("single", 0.00000005, "PASS"),
+    ("assembly", 0.000001, "EXECUTION_ERROR"),
+    ("void", 0.01, "EXECUTION_ERROR"),
+])
+def test_line_endpoint_distance_uses_own_shell_accuracy(tmp_path, variant, offset, status):
+    base = box(10, 10, 10)
+    if variant == "assembly":
+        base = Compound(children=[base, box(5, 5, 5, (20, 0, 0))])
+    elif variant == "void":
+        base = base - box(4, 4, 4, (3, 3, 3))
+    path = _step(tmp_path, base, write_pcurves=False)
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"})
+    assert verify(contract, path)["status"] == "PASS"
+    raw = path.read_bytes()
+    if variant == "assembly":
+        # A looser parent context must not mask corruption inside a child.
+        raw = raw.replace(b"LENGTH_MEASURE(1.E-07)", b"LENGTH_MEASURE(0.01)", 1)
+    shells = list(re.finditer(rb"\bCLOSED_SHELL\(", raw))
+    assert len(shells) == (1 if variant == "single" else 2)
+    start = shells[-1].start()
+    point = re.search(rb"LINE\('',(#\d+),#\d+\);\s*\1 = CARTESIAN_POINT\('',\(([^,]+),", raw[start:])
+    assert point
+    changed = f"{float(point[2]) + offset:.12f}".encode()
+    path.write_bytes(raw[:start + point.start(2)] + changed + raw[start + point.end(2):])
+    report = verify(contract, path)
+    assert report["status"] == status, report
+    if status == "EXECUTION_ERROR":
+        assert "exceeding length uncertainty" in report["artifact"]["detail"]
+        assert _checks(report)["valid"]["status"] == "NOT_TESTED"

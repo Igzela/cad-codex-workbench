@@ -5,20 +5,23 @@ import math
 
 from OCP.StepGeom import StepGeom_CartesianPoint, StepGeom_Line, StepGeom_SurfaceCurve
 from OCP.StepShape import (
+    StepShape_BrepWithVoids,
     StepShape_ClosedShell,
     StepShape_EdgeCurve,
     StepShape_EdgeLoop,
+    StepShape_ManifoldSolidBrep,
     StepShape_OrientedClosedShell,
     StepShape_OrientedFace,
     StepShape_ShapeRepresentation,
     StepShape_VertexLoop,
     StepShape_VertexPoint,
 )
+from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
 
-from step_acceptance.units import validate_unit_context
+from step_acceptance.units import length_uncertainty, validate_unit_context
 
 
-def _check_closed_shell(shell, index: int) -> None:
+def _check_closed_shell(shell, index: int, limit, residuals) -> None:
     location = f"STEP closed shell at model index {index}"
     faces = [shell.CfsFacesValue(slot) for slot in range(1, shell.NbCfsFaces() + 1)]
     if len(set(faces)) != len(faces):
@@ -48,14 +51,24 @@ def _check_closed_shell(shell, index: int) -> None:
             for edge in edges:
                 uses[edge.EdgeElement()].append(edge.Orientation() == follows_face)
 
+    if limit is not None:
+        for edge in uses:
+            if edge in residuals:
+                edge_index, distance = residuals[edge]
+                if distance > limit:
+                    raise ValueError(
+                        f"{location} straight edge at model index {edge_index} has endpoint distance "
+                        f"{distance:.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
+                    )
+
     if all_loops_supported:
         unbalanced = sum(len(directions) != 2 or directions[0] == directions[1] for directions in uses.values())
         if unbalanced:
             raise ValueError(f"{location} has {unbalanced} edges without two opposing uses")
 
 
-def _check_line_sense(edge, index: int) -> None:
-    """The sign of the parameter advance of a straight edge is unit independent."""
+def _check_line(edge, index: int) -> float | None:
+    """Validate parameter order and return the maximum 3D endpoint residual."""
     curve = edge.EdgeGeometry()
     if isinstance(curve, StepGeom_SurfaceCurve):
         curve = curve.Curve3d()
@@ -82,17 +95,49 @@ def _check_line_sense(edge, index: int) -> None:
     if (delta > 0) != edge.SameSense():
         raise ValueError(f"{location} has same_sense inconsistent with its endpoint order")
 
+    if dimensions == 3:
+        def position(point):
+            return gp_Pnt(*(point.CoordinatesValue(i) for i in (1, 2, 3)))
+
+        line = gp_Lin(position(curve.Pnt()), gp_Dir(*(direction.DirectionRatiosValue(i) for i in (1, 2, 3))))
+        distances = [line.Distance(position(point)) for point in points]
+        if not all(map(math.isfinite, distances)):
+            raise ValueError(f"{location} has nonfinite endpoint distance")
+        return max(distances)
+    return None
+
+
+def _record_shell_limits(representation, limit, limits):
+    for slot in range(1, representation.NbItems() + 1):
+        item = representation.ItemsValue(slot)
+        if not isinstance(item, StepShape_ManifoldSolidBrep):
+            continue
+        shells = [item.Outer()]
+        if isinstance(item, StepShape_BrepWithVoids):
+            shells.extend(item.VoidsValue(i).ClosedShellElement() for i in range(1, item.NbVoids() + 1))
+        for shell in shells:
+            limits[shell] = min(limit, limits.get(shell, limit))
+
 
 def validate_exchange_declarations(model) -> None:
-    checked_contexts = set()
+    checked_contexts = {}
+    shells = []
+    limits = {}
+    residuals = {}
     for index in range(1, model.NbEntities() + 1):
         entity = model.Value(index)
         if isinstance(entity, StepShape_ShapeRepresentation):
             context = entity.ContextOfItems()
             if context not in checked_contexts:
                 validate_unit_context(context, index)
-                checked_contexts.add(context)
+                checked_contexts[context] = length_uncertainty(context)
+            if checked_contexts[context] is not None:
+                _record_shell_limits(entity, checked_contexts[context], limits)
         elif isinstance(entity, StepShape_EdgeCurve):
-            _check_line_sense(entity, index)
+            residual = _check_line(entity, index)
+            if residual:
+                residuals[entity] = (index, residual)
         elif isinstance(entity, StepShape_ClosedShell) and not isinstance(entity, StepShape_OrientedClosedShell):
-            _check_closed_shell(entity, index)
+            shells.append((entity, index))
+    for shell, index in shells:
+        _check_closed_shell(shell, index, limits.get(shell), residuals)
