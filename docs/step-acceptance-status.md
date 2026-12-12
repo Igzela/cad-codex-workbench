@@ -142,6 +142,14 @@ The structured-family source fingerprint stays separate from this verifier.
   for a real malformed shape context. The unit gate now identifies the
   parsed shape representation by its reader index.
 
+- **Paired trial grading.** Saved trial attempts can be evaluated with the
+  same reviewed contract digest in both arms. A real moved-bore STEP
+  changes an initially passing required check to `FAIL` while a missing
+  export remains visible without a pass. The calibration also covers
+  corrupt STEP and altered contract evidence. Live Agent model access
+  remains blocked by the previously recorded HTTP 401.
+  [Replay and reporting](step-acceptance-experiment.md#grade-saved-pairs)
+
 - **Repeated shell face reference.** A genuine cavity STEP with an extra
   copy of a declared face kept its valid-looking B-rep and original 936 mm³
   volume. The translator corrected the shell and only issued warnings.
@@ -179,6 +187,14 @@ The structured-family source fingerprint stays separate from this verifier.
 3. Replay reviewed bore features and spacing from the separate counterbore
    branch as the bore corpus grows.
    [Counterbore PR](https://github.com/Igzela/cad-codex-workbench/pull/23)
+
+1. Run the paired Agent trial with locked first/final evidence when an
+   authorized endpoint is usable.
+2. Use assemblies with repeated and touching members to study stronger
+   placement and identity semantics. Keep overlap, signed gap and
+   manufactured fit as separately evidenced requirements.
+3. Expand the replay corpus with fixtures that exercise limited internal
+   changes, interrupted bores and wire/face import behavior.
 
 Related branch review covers [protected-region comparisons](https://github.com/Igzela/cad-codex-workbench/pull/21),
 [assembly clearance](https://github.com/Igzela/cad-codex-workbench/pull/22),
@@ -375,3 +391,14 @@ UNKNOWN at the 1e-8 mm lift. A point in a bore fails and a point at the
 rim stays UNKNOWN. Next test nominal CAD seams in third-party exports
 before attempting to resolve edge points. Do not infer pressure or minimum
 pad area from a point.
+
+### Trial regression history
+
+The grader now retains observed regressions even when the final export
+recovers. On a seeded eight-attempt sequence the first/final comparison
+was empty. The history detected the mount passing at attempt 2 and failing
+at 4, then passing at 6 and failing at 7. Attempt 3 lacked an export,
+attempt 5 repeated the failure and attempt 8 recovered. All four grader
+calibrations passed after syncing the latest import checks (81 baseline
+focused tests passed before the new case). These are fixture results.
+Authorized model access is still needed for live paired trials.
