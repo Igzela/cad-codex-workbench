@@ -509,3 +509,12 @@ Strict mode reports each unexpected STEP name as FAIL without inventing
 a measured difference. An empty strict baseline is NOT_TESTED. Both modes
 exit nonzero without evidence. Subdirectories, other formats, product
 identity and BOM completeness are outside this comparison.
+
+Each instance is used once. Candidate ranking first checks whether the
+absolute volume difference can meet the 0.5 mm³ limit. Center distance
+and envelope dimensions then order the candidates. Passing still
+requires measured Boolean overlap. A reported zero difference with
+contradictory outer bounds returns UNKNOWN and lists the changed axes
+in `bounds_changes`. Internal changes with unchanged bounds can remain
+unresolved at kernel precision. Use separate feature checks for critical
+positions and clearances.

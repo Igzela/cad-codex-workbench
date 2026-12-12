@@ -135,9 +135,8 @@ def _allowed_solid(allowed_box: tuple[float, ...] | None) -> tuple[Solid | None,
     return Solid.make_box(*size, plane=Plane(origin=low)), {"min_mm": low, "max_mm": high}
 
 
-def _unresolved_extrema(inputs: dict, limits: dict | None) -> list[dict]:
-    reference = inputs["reference"]["bounds_mm"]
-    candidate = inputs["candidate"]["bounds_mm"]
+def unresolved_extrema(reference: dict, candidate: dict, limits: dict | None = None) -> list[dict]:
+    """Return measurable changes in bounds unexplained by a zero Boolean difference."""
     changes = []
     for key, direction in (("min_mm", -1), ("max_mm", 1)):
         for axis, (before, after) in enumerate(zip(reference[key], candidate[key])):
@@ -207,7 +206,9 @@ def compare_steps(
         graded_volume = math.fsum(region["volume_mm3"] for region in evidence[graded_scope].values())
         json.dumps(evidence, allow_nan=False)
         comparison = {**report, "graded_scope": graded_scope, "graded_volume_mm3": graded_volume, "changes": evidence}
-        if graded_volume == 0 and (extrema := _unresolved_extrema(inputs, limits)):
+        if graded_volume == 0 and (extrema := unresolved_extrema(
+            inputs["reference"]["bounds_mm"], inputs["candidate"]["bounds_mm"], limits
+        )):
             return {**comparison, "status": "UNKNOWN", "reason": "zero_partition_with_changed_extrema",
                     "bounds_changes": extrema}
         return {**comparison, "status": "PASS" if graded_volume <= tolerance_mm3 else "FAIL"}

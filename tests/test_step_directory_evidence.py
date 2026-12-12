@@ -157,3 +157,26 @@ def test_offset_sleeve_does_not_steal_the_pin_match(tmp_path):
         assert rows[name]["status"] == "PASS", rows
         assert abs(rows[name]["max_symmetric_difference_mm3"] - 0.3) < 1e-5
     assert rows["excess.step"]["status"] == "FAIL"
+
+
+def test_directory_does_not_pass_a_large_plate_with_unresolved_motion(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+    # 2 * 3000 * 3000 * 1e-7 = 1.8 mm³, despite a shift at kernel resolution.
+    for folder, z in ((baseline, 0), (current, 1e-7)):
+        plate = Solid.make_box(3000, 3000, 5, Plane(origin=(0, 0, z)))
+        assert export_step(plate, folder / "plate.step")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    row, = json.loads(result.stdout)
+    if row["status"] == "FAIL":  # A kernel that resolves the two thin regions.
+        assert abs(row["max_symmetric_difference_mm3"] - 1.8) < 1e-5
+    else:
+        assert row["status"] == "UNKNOWN"
+        assert row["max_symmetric_difference_mm3"] is None
+        assert [change["axis"] for change in row["bounds_changes"]] == ["z", "z"]
+        for change in row["bounds_changes"]:
+            assert abs(change["deviation_mm"] - 1e-7) < 1e-12

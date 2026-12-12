@@ -524,3 +524,14 @@ candidates within the existing 0.5 mm³ limit before sorting by center.
 The maximum measured result is now 0.3 mm³ in either order. A 0.005 mm
 pin displacement still fails. All five directory tests passed. Matching
 remains greedy among feasible candidates.
+
+### Directory Boolean resolution
+
+The 3000 × 3000 × 5 mm plate translated by 0.0000001 mm along Z
+has an analytic difference of 1.8 mm³. OCCT returned the original
+volume as common and the directory check incorrectly passed. Reuse
+the single-part regression's optimal-bounds contradiction check.
+At 0, 5e-8, 1e-7 and 5e-7 mm the observed verdicts were PASS, UNKNOWN,
+UNKNOWN and FAIL (9 mm³). Both UNKNOWN reports locate the Z extrema
+and leave the difference null. Directory and regression tests passed
+(17 tests). Next examine internal changes with unchanged outer bounds.

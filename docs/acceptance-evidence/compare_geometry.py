@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from step_acceptance.verify import StepGeometry
+from step_acceptance.regression import unresolved_extrema
+from step_acceptance.verify import StepGeometry, bounds_mm
 
 
 MAX_DIFFERENCE_MM3 = 0.5
@@ -68,7 +69,12 @@ def compare_file(base, current):
                     return {**report, "status": "UNKNOWN", "errors": ["inconsistent intersection volume"]}
                 if delta < difference:
                     nearest, difference = i, max(0, delta)
-            remaining.pop(nearest)
+            other = remaining.pop(nearest)[-1]
+            if difference == 0:
+                changes = unresolved_extrema(bounds_mm(ref.wrapped), bounds_mm(other.wrapped))
+                if changes:
+                    return {**report, "status": "UNKNOWN", "bounds_changes": changes,
+                            "errors": ["zero symmetric difference with changed extrema"]}
             worst = max(worst, difference)
             if difference > MAX_DIFFERENCE_MM3:
                 report["errors"].append(f"symmetric difference {difference} mm3")
