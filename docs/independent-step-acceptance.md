@@ -518,3 +518,11 @@ contradictory outer bounds returns UNKNOWN and lists the changed axes
 in `bounds_changes`. Internal changes with unchanged bounds can remain
 unresolved at kernel precision. Use separate feature checks for critical
 positions and clearances.
+
+For both single-part and directory regression, a zero Boolean result
+also triggers a comparison of the combined bounds of analytic cylinder
+faces when present on both sides. Unexplained motion appears as
+`scope: cylindrical_faces` in `bounds_changes` and blocks acceptance.
+A disjoint edit window cannot explain that motion. This check does not
+establish feature identity. Multiple cylinders can hide internal motion
+within their combined envelope.

@@ -535,3 +535,21 @@ At 0, 5e-8, 1e-7 and 5e-7 mm the observed verdicts were PASS, UNKNOWN,
 UNKNOWN and FAIL (9 mm³). Both UNKNOWN reports locate the Z extrema
 and leave the difference null. Directory and regression tests passed
 (17 tests). Next examine internal changes with unchanged outer bounds.
+
+### Interior motion at Boolean resolution
+
+A radius 1000 mm through bore in 3000 mm stock shifted 1e-7 mm
+laterally leaves the stock bounds unchanged. The symmetric difference
+is approximately 1.2 mm³ (4 × radius × depth × shift). Both comparisons
+reported zero and passed a 0.5 mm³ limit. The shared check now compares
+optimal bounds of the combined analytic cylindrical faces after a zero
+result. Both report UNKNOWN and locate both X extrema. Splitting a
+cylinder across faces still passes. An allowed region spanning the
+whole bore passes. A region with identical X projection but disjoint Y
+also passed previously and now reports UNKNOWN. Thirteen single-part
+regression tests passed including the directory reproduction.
+
+This check cannot see motion hidden by other cylinders or resolve
+flattened spline-only walls. Next investigate independent distance
+witnesses for protected subregions. Keep Boolean results separate
+from the independent evidence and preserve the original volume limits.

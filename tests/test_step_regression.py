@@ -79,12 +79,13 @@ def test_edit_crossing_allowed_boundary_measures_outside_volume(tmp_path):
     assert report["changes"]["outside_allowed_box"]["added"]["bounds_mm"]["min_mm"] == pytest.approx([11, 0, 0])
 
 
-@pytest.mark.parametrize("allowed_box, status", [
-    (None, "UNKNOWN"),
-    ((-1, -1, -1, 1, 11, 11), "UNKNOWN"),
-    ((-1, -1, -1, 11, 11, 11), "PASS"),
+@pytest.mark.parametrize("allowed_box, status, extrema", [
+    (None, "UNKNOWN", {"min_mm", "max_mm"}),
+    ((-1, -1, -1, 1, 11, 11), "UNKNOWN", {"max_mm"}),
+    ((-1, -1, -1, 11, 11, 11), "PASS", set()),
+    ((-1, 20, -1, 11, 30, 11), "UNKNOWN", {"min_mm", "max_mm"}),
 ])
-def test_independent_extrema_detect_displacement_collapsed_by_boolean(tmp_path, allowed_box, status):
+def test_independent_extrema_detect_displacement_collapsed_by_boolean(tmp_path, allowed_box, status, extrema):
     shape = box(10, 10, 10)
     reference = _export(tmp_path, "at_origin", shape)
     candidate = _export(tmp_path, "shifted", shape.translate((2e-7, 0, 0)))
@@ -94,9 +95,7 @@ def test_independent_extrema_detect_displacement_collapsed_by_boolean(tmp_path, 
     if status == "UNKNOWN":
         assert report["reason"] == "zero_partition_with_changed_extrema"
         assert all(change["axis"] == "x" for change in report["bounds_changes"])
-        assert {change["extremum"] for change in report["bounds_changes"]} == (
-            {"min_mm", "max_mm"} if allowed_box is None else {"max_mm"}
-        )
+        assert {change["extremum"] for change in report["bounds_changes"]} == extrema
         assert report["bounds_changes"][-1]["deviation_mm"] == pytest.approx(2e-7)
 
 
@@ -150,3 +149,37 @@ def test_bad_input_cli_produces_json(clevis_steps, tmp_path):
     assert report["status"] == "EXECUTION_ERROR"
     assert report["reason"] == "step_input_failed"
     assert report["input"] == "candidate"
+
+
+def test_unresolved_internal_bore_shift_with_unchanged_stock(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+
+    def drilled(x):
+        return box(3000, 3000, 3000) - cylinder(1000, 3002, (1500 + x, 1500, -1))
+
+    reference = _export(before, "plate", drilled(0))
+    candidate = _export(after, "plate", drilled(1e-7))
+    # First-order symmetric difference 4*r*length*shift = 1.2 mm³.
+    result = compare_steps(reference, candidate, 0.5)
+    assert result["status"] == "UNKNOWN", result
+    assert result["graded_volume_mm3"] == 0
+    script = ROOT / "docs/acceptance-evidence/compare_geometry.py"
+    run = subprocess.run([sys.executable, str(script), str(before), str(after)],
+                         cwd=tmp_path, capture_output=True, text=True)
+    assert run.returncode == 1
+    row, = json.loads(run.stdout)
+    assert row["status"] == "UNKNOWN"
+    for report in (result, row):
+        changes = report["bounds_changes"]
+        assert {item["extremum"] for item in changes} == {"min_mm", "max_mm"}
+        for item in changes:
+            assert item["scope"] == "cylindrical_faces"
+            assert item["axis"] == "x"
+            assert item["deviation_mm"] == pytest.approx(1e-7, abs=1e-9)
+    assert compare_steps(reference, reference, 0)["status"] == "PASS"
+    allowed = (450, 450, -1, 2550, 2550, 3001)
+    assert compare_steps(reference, candidate, 0, allowed)["status"] == "PASS"
+    unrelated = (450, 3200, -1, 2550, 3300, 3001)
+    assert compare_steps(reference, candidate, 0, unrelated)["status"] == "UNKNOWN"
