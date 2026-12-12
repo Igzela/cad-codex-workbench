@@ -27,6 +27,8 @@ CHECK_FIELDS = {
     "shell_edge_endpoints": set(),
     "bounding_box": {"min_mm", "max_mm", "tolerance_mm"},
     "volume": {"expected_mm3", "tolerance_mm3"},
+    "planar_contact": {"first_inside_mm", "second_inside_mm", "axis", "minimum_area_mm2"},
+    "solid_clearance": {"first_inside_mm", "second_inside_mm", "minimum_mm"},
     "cylindrical_hole": {
         "kind", "position_mm", "axis", "search_radius_mm",
         "diameter_mm", "diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg",
@@ -61,6 +63,14 @@ def _vector(value: Any, key: str) -> tuple[float, float, float]:
     return tuple(as_number(item, key) for item in value)
 
 
+def _box_fields(box: dict) -> dict:
+    lower = _vector(box["min_mm"], "min_mm")
+    upper = _vector(box["max_mm"], "max_mm")
+    if any(lo >= hi for lo, hi in zip(lower, upper)):
+        raise ValueError("each max_mm coordinate must exceed min_mm")
+    return {"min_mm": lower, "max_mm": upper, "tolerance_mm": _number(box, "tolerance_mm")}
+
+
 def _check_fields(check: dict) -> dict:
     kind = check["type"]
     if kind not in CHECK_FIELDS:
@@ -68,20 +78,46 @@ def _check_fields(check: dict) -> dict:
     optional = {"required"}
     if kind == "cylindrical_hole":
         optional |= {"approach", "opening_side", "length_mm", "length_tolerance_mm", "tip_angle_deg", "tip_angle_tolerance_deg"}
+    if kind in ("solid_clearance", "planar_contact"):
+        optional |= {"first_bounds", "second_bounds"}
+    if kind == "planar_contact":
+        optional |= {"support_mode", "contact_points_mm"}
+    if kind == "solid_clearance":
+        optional.add("maximum_mm")
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
         if type(check["expected"]) is not int or check["expected"] < 1:
             raise ValueError("expected solid count must be a positive integer")
     elif kind == "bounding_box":
-        for key in ("min_mm", "max_mm"):
-            check[key] = _vector(check[key], key)
-        if any(lo >= hi for lo, hi in zip(check["min_mm"], check["max_mm"])):
-            raise ValueError("each max_mm coordinate must exceed min_mm")
-        check["tolerance_mm"] = _number(check, "tolerance_mm")
+        check.update(_box_fields(check))
     elif kind == "volume":
         check["expected_mm3"] = _number(check, "expected_mm3", positive=True)
         check["tolerance_mm3"] = _number(check, "tolerance_mm3")
+    elif kind in ("solid_clearance", "planar_contact"):
+        for key in ("first_inside_mm", "second_inside_mm"):
+            check[key] = _vector(check[key], key)
+        for key in ("first_bounds", "second_bounds"):
+            if key in check:
+                _keys(check[key], CHECK_FIELDS["bounding_box"], set(), key)
+                check[key] = _box_fields(check[key])
+        if kind == "planar_contact":
+            if "contact_points_mm" in check:
+                points = check["contact_points_mm"]
+                if not isinstance(points, list) or not points:
+                    raise ValueError("contact_points_mm must be a nonempty list of world points")
+                check["contact_points_mm"] = [_vector(p, "contact_points_mm") for p in points]
+            if check.get("support_mode", "single") not in ("single", "coplanar_total"):
+                raise ValueError("support_mode must be single or coplanar_total")
+            if check["axis"] not in ("x", "y", "z"):
+                raise ValueError("axis must be x, y or z from first to second")
+            check["minimum_area_mm2"] = _number(check, "minimum_area_mm2", positive=True)
+            return check
+        check["minimum_mm"] = _number(check, "minimum_mm", positive=True)
+        if "maximum_mm" in check:
+            check["maximum_mm"] = _number(check, "maximum_mm", positive=True)
+            if check["maximum_mm"] <= check["minimum_mm"]:
+                raise ValueError("maximum_mm must exceed minimum_mm")
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")

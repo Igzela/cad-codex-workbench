@@ -99,7 +99,7 @@ class StepGeometry:
 
         return inspect_bores(self.solids[0], prove_drill_tips=True)
 
-def _bounding_box(shape) -> dict:
+def bounds_mm(shape) -> dict:
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
@@ -141,7 +141,7 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             return {**result, "status": "UNSUPPORTED", "reason": "unmeasured_shell_edges_or_loops"}
         return {**result, "status": "PASS"}
     if kind == "bounding_box":
-        actual = _bounding_box(model.shape)
+        actual = bounds_mm(model.shape)
         expected = {key: check[key] for key in ("min_mm", "max_mm")}
         deviation = {key: sub(actual[key], expected[key]) for key in expected}
         tolerance = check["tolerance_mm"]
@@ -160,6 +160,14 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "actual_mm3": actual, "expected_mm3": expected,
             "deviation_mm3": actual - expected, "tolerance_mm3": tolerance,
         }
+    if kind == "planar_contact":
+        from step_acceptance.contact import measure_contact
+
+        return measure_contact(check, model.solids)
+    if kind == "solid_clearance":
+        from step_acceptance.assembly import measure_clearance
+
+        return measure_clearance(check, model.solids)
     if len(model.solids) != 1:
         return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
 
