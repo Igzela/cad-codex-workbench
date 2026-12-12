@@ -1,0 +1,11 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - {id: members, type: solid_count, expected: 2}
+  - id: seat
+    type: planar_contact
+    first_inside_mm: [2, 2, 2]
+    second_inside_mm: [1, 2, 8]
+    axis: z
+    support_mode: coplanar_total
+    minimum_area_mm2: 25

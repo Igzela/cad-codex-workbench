@@ -10,7 +10,7 @@ import json
 import math
 from pathlib import Path
 
-from validators.common.geometry import sub
+from validators.common.geometry import dot, norm, scale, sub
 from step_acceptance.contract import CHECK_FIELDS, parse_contract
 
 
@@ -32,7 +32,7 @@ class StepGeometry:
         session = reader.WS()
         if not session.ModelCheckList().IsEmpty(True):
             raise ValueError("STEP contains OCCT model errors")
-        validate_exchange_declarations(reader.StepModel())
+        self.exchange_coverage = validate_exchange_declarations(reader.StepModel())
         # Keep invalid closed shells visible to the integrity check. OCCT can
         # otherwise reverse an exterior or turn a misplaced void into a body.
         parameters = reader.GetShapeFixParameters()
@@ -93,8 +93,20 @@ class StepGeometry:
 
         return inspect_bores(self.solids[0])
 
+    @cached_property
+    def drilled_bores(self):
+        from step_acceptance.holes import inspect_bores
+        return inspect_bores(self.solids[0], prove_drill_tips=True)
 
-def _bounding_box(shape) -> dict:
+    @cached_property
+    def counterbores(self):
+        from step_acceptance.counterbores import inspect_counterbores
+
+        return inspect_counterbores(self.solids[0])
+
+
+
+def bounds_mm(shape) -> dict:
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
 
@@ -108,7 +120,53 @@ def _bounding_box(shape) -> dict:
     }
 
 
-def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
+def _center_of_volume(check: dict, model: StepGeometry) -> dict:
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    expected, tolerance = check["expected_mm"], check["tolerance_mm"]
+    evidence = {
+        "method": "OCCT B-rep volume centroid at uniform density",
+        "expected_mm": expected, "tolerance_mm": tolerance,
+    }
+    if len(model.solids) != 1:
+        return {**evidence, "status": "UNSUPPORTED", "reason": "centroid_requires_one_solid"}
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(model.solids[0].wrapped, props)
+    volume = props.Mass()
+    actual = props.CentreOfMass().Coord()
+    if not math.isfinite(volume) or volume <= 0 or not all(map(math.isfinite, actual)):
+        return {**evidence, "status": "UNKNOWN", "reason": "invalid_volume_properties"}
+    deviation = sub(actual, expected)
+    return {
+        **evidence, "status": "PASS" if max(map(abs, deviation)) <= tolerance else "FAIL",
+        "actual_mm": actual, "deviation_mm": deviation, "volume_mm3": volume,
+    }
+
+
+def _hole_center_distance(check: dict, measured: dict[str, dict]) -> dict:
+    sources = [measured[check[key]] for key in ("first_id", "second_id")]
+    expected = check["expected_mm"]
+    tolerance = check["tolerance_mm"]
+    evidence = {
+        "method": "measured bore axis intersections with a common datum plane",
+        "expected_mm": expected, "tolerance_mm": tolerance,
+        "sources": {row["id"]: row["status"] for row in sources},
+    }
+    if any(row["status"] != "PASS" for row in sources):
+        return {**evidence, "status": "NOT_TESTED", "reason": "hole_prerequisite_did_not_pass"}
+    points = [row["actual"]["position_mm"] for row in sources]
+    normal = sources[0]["expected"]["axis"]
+    between = sub(points[0], points[1])
+    distance = norm(sub(between, scale(normal, dot(between, normal))))
+    delta = distance - expected
+    return {
+        **evidence, "status": "PASS" if abs(delta) <= tolerance else "FAIL",
+        "actual_mm": distance, "deviation_mm": delta, "measured_centers_mm": points,
+    }
+
+
+def _evaluate(check: dict, model: StepGeometry, integrity: dict, measured: dict[str, dict]) -> dict:
     kind = check["type"]
     if kind not in CHECK_FIELDS:
         return {"status": "UNSUPPORTED", "reason": "check_type_not_implemented"}
@@ -124,8 +182,21 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
         return {**integrity, "expected": "one or more valid positive-volume solids and no loose topology"}
     if integrity["status"] != "PASS":
         return {"status": "NOT_TESTED", "reason": "artifact_integrity_check_did_not_pass"}
+    if kind == "shell_edge_endpoints":
+        coverage = model.exchange_coverage
+        result = {"method": "declared shell edge endpoints against native curves and STEP uncertainty",
+                  "actual": coverage["endpoint_checks"]}
+        if not coverage["closed_shells"] or coverage["shells_without_edges"]:
+            return {**result, "status": "UNKNOWN", "reason": "missing_shell_edge_evidence"}
+        if coverage["shells_without_distance_limit"]:
+            return {**result, "status": "UNKNOWN", "reason": "missing_shell_distance_limit"}
+        if coverage["shells_with_unhandled_loops"] or coverage["endpoint_checks"]["not_tested"]:
+            return {**result, "status": "UNSUPPORTED", "reason": "unmeasured_shell_edges_or_loops"}
+        return {**result, "status": "PASS"}
+    if kind == "hole_center_distance":
+        return _hole_center_distance(check, measured)
     if kind == "bounding_box":
-        actual = _bounding_box(model.shape)
+        actual = bounds_mm(model.shape)
         expected = {key: check[key] for key in ("min_mm", "max_mm")}
         deviation = {key: sub(actual[key], expected[key]) for key in expected}
         tolerance = check["tolerance_mm"]
@@ -144,12 +215,40 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "actual_mm3": actual, "expected_mm3": expected,
             "deviation_mm3": actual - expected, "tolerance_mm3": tolerance,
         }
+    if kind == "planar_contact":
+        from step_acceptance.contact import measure_contact
+
+        return measure_contact(check, model.solids)
+    if kind == "solid_clearance":
+        from step_acceptance.assembly import measure_clearance
+
+        return measure_clearance(check, model.solids)
+    if kind == "center_of_volume":
+        return _center_of_volume(check, model)
     if len(model.solids) != 1:
         return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
+    if kind == "counterbored_hole":
+        from step_acceptance.counterbores import measure_counterbore
+
+        return measure_counterbore(check, model.counterbores)
 
     from step_acceptance.holes import measure_hole
 
-    return measure_hole(check, model.bores)
+    result = measure_hole(check, model.drilled_bores if "tip_angle_deg" in check else model.bores)
+    if "approach" in check:
+        from step_acceptance.holes import measure_approach
+
+        if result["status"] != "PASS":
+            result["approach"] = {"status": "NOT_TESTED", "reason": "bore_check_did_not_pass"}
+        else:
+            approach = measure_approach(model.solids[0], result["actual"], check["approach"])
+            result["approach"] = approach
+            result["status"] = approach["status"]
+            if approach["status"] == "FAIL":
+                result["failed_dimensions"].append("approach")
+            if "reason" in approach:
+                result["reason"] = approach["reason"]
+    return result
 
 
 STATUS_ORDER = ("PASS", "NOT_TESTED", "UNSUPPORTED", "UNKNOWN", "FAIL", "EXECUTION_ERROR")
@@ -187,6 +286,7 @@ def verify(contract: Path, artifact: Path) -> dict:
         }
         model = StepGeometry(content)
         artifact_info["status"] = "PASS"
+        artifact_info["exchange_coverage"] = model.exchange_coverage
         artifact_info["units"] = "mm"
         artifact_info["frame"] = "step_world"
         try:
@@ -198,18 +298,21 @@ def verify(contract: Path, artifact: Path) -> dict:
         }
     except Exception as exc:
         artifact_info.update(_error("step_import_failed", exc))
-    for check in checks:
+    measured = {}
+    # Spatial relationships consume measured hole rows. Report order stays in YAML order.
+    for check in sorted(checks, key=lambda item: item["type"] == "hole_center_distance"):
         row = {key: check[key] for key in ("id", "type", "required")}
         if model is None:
             row.update(status="NOT_TESTED", reason="step_import_failed")
         else:
             try:
-                evidence = _evaluate(check, model, artifact_info["integrity"])
+                evidence = _evaluate(check, model, artifact_info["integrity"], measured)
                 json.dumps(evidence, allow_nan=False)
                 row.update(evidence)
             except Exception as exc:
                 row.update(_error("measurement_failed", exc))
-        rows.append(row)
+        measured[row["id"]] = row
+    rows.extend(measured[check["id"]] for check in checks)
     statuses = [artifact_info["status"], integrity["status"]]
     statuses.extend(row["status"] for row in rows if row["required"])
     return {

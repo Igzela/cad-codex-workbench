@@ -64,3 +64,45 @@ and denominators behind these metrics.
 Report paired results by task and overall counts. Two tasks can reveal
 failure modes and instrument the workflow. Broader conclusions need more
 tasks and repetitions.
+
+## Grade saved pairs
+
+Record the reviewed contract SHA-256 before assigning the task. Keep one
+copy of the contract outside both editable workspaces. List the planned
+artifact paths from the first attempt to the final attempt for each arm.
+Retain a path if an expected export is missing. Use one distinct path for
+each saved snapshot. The grader rechecks the contract digest for every
+measurement.
+
+```bash
+python scripts/grade_step_pair.py reviewed/clevis.yaml \
+  --contract-sha256 "$REVIEWED_CLEVIS_SHA256" --pair-id clevis-r1 \
+  --baseline trials/clevis-r1/baseline/first.step trials/clevis-r1/baseline/final.step \
+  --assisted trials/clevis-r1/assisted/first.step trials/clevis-r1/assisted/final.step \
+  --baseline-declaration PASS > clevis-r1.json
+```
+
+Supply a declaration only when the Agent actually made one. `GRADED`
+indicates that both assigned arms were evaluated. Individual attempt
+status determines pass counts. An absent or corrupt candidate stays in
+its arm as `EXECUTION_ERROR` with untested required checks. The report
+records exports saved after the first attempt and any initially passing
+required checks that later become nonpassing, including their final
+status. Separate measured failures from unavailable evidence when
+computing collateral changes or reviewing false acceptance.
+
+Replay `python -m pytest -q tests/test_step_trial_grading.py` to calibrate
+the grader. The local calibration uses generated nominal and displaced
+hole STEP files plus missing and corrupt control artifacts. Agent
+decisions, time, provider token usage and independently adjudicated
+defect discoveries are recorded by the trial operator.
+
+Each arm also reports `measured_regressions` in chronological order.
+An event records a required check, its last passing attempt (`passed_at`)
+and the first subsequent measured failure (`failed_at`). Numbers start at
+one. A continued failure counts once until a new pass. Missing exports
+and unresolved measurements remain in the attempt history. They neither
+count as failures here nor reset the last observed pass. The two indices
+bound the change, which may have occurred during an unmeasured attempt.
+Events remain visible after recovery. Inspect the affected geometry before
+attributing a change to an unintended edit.

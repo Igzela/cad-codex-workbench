@@ -1,0 +1,50 @@
+[
+  {
+    "name": "cadquery_cover_10.step.gz",
+    "backend": "cadquery",
+    "version": "2.7.0",
+    "step_sha256": "356d44044e1195689cc243e87ff3a13b1311bd76e2779120df868087089aa26d",
+    "status": "PASS",
+    "radius_mm": 3
+  },
+  {
+    "name": "cadquery_cover_2.step.gz",
+    "backend": "cadquery",
+    "version": "2.7.0",
+    "step_sha256": "b2e40e557dce4c7ad6912c723986d8e2be3539e3e9ce756a9eef5c67c3257e50",
+    "status": "FAIL",
+    "radius_mm": 1
+  },
+  {
+    "name": "cadquery_cover_5.step.gz",
+    "backend": "cadquery",
+    "version": "2.7.0",
+    "step_sha256": "18f9a2fe4db4d3382e7277c9dcd49a9438971a7cbb2a7f94dfcb43b159dd288d",
+    "status": "UNKNOWN",
+    "radius_mm": 2.5
+  },
+  {
+    "name": "freecad_cover_10.step.gz",
+    "backend": "freecad",
+    "version": "1.0.0",
+    "step_sha256": "4d8b4768f5c4e1074fa250f1029dfb928e68b5af4397057d316c61455ead4d64",
+    "status": "PASS",
+    "radius_mm": 3
+  },
+  {
+    "name": "freecad_cover_2.step.gz",
+    "backend": "freecad",
+    "version": "1.0.0",
+    "step_sha256": "28685470fdd13e004ed882ed37457ef6fa108dee189e395571d5121ea1065b59",
+    "status": "FAIL",
+    "radius_mm": 1
+  },
+  {
+    "name": "freecad_cover_5.step.gz",
+    "backend": "freecad",
+    "version": "1.0.0",
+    "step_sha256": "e3a679a9f152ba9b4d7a5d523195d8fe187ac0f518129641f1de8df55c90b22c",
+    "status": "UNKNOWN",
+    "radius_mm": 2.5
+  }
+]

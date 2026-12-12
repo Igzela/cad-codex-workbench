@@ -1,0 +1,36 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - {id: body, type: solid_count, expected: 1}
+  - {id: validity, type: solid_validity}
+  - {id: endpoints, type: shell_edge_endpoints}
+  - {id: stock, type: bounding_box, min_mm: [0, 0, 0], max_mm: [60, 24, 12], tolerance_mm: 0.01}
+  - {id: material, type: volume, expected_mm3: 16513.451392524094, tolerance_mm3: 0.05}
+  - {id: center, type: center_of_volume, expected_mm: [30.3424400292, 12, 5.9239022157], tolerance_mm: 0.01}
+  - {id: pitch, type: hole_center_distance, first_id: fastener, second_id: locating, expected_mm: 36, tolerance_mm: 0.03}
+  - id: fastener
+    type: counterbored_hole
+    position_mm: [12, 12, 6]
+    axis: [0, 0, 1]
+    pilot_diameter_mm: 6
+    counterbore_diameter_mm: 10
+    counterbore_depth_mm: 4
+    depth_tolerance_mm: 0.05
+    diameter_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    position_tolerance_mm: 0.2
+    search_radius_mm: 3
+  - id: locating
+    type: cylindrical_hole
+    kind: blind
+    opening_side: positive
+    position_mm: [48, 12, 6]
+    axis: [0, 0, 1]
+    diameter_mm: 6
+    length_mm: 8
+    length_tolerance_mm: 0.05
+    diameter_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.1
+    position_tolerance_mm: 0.2
+    search_radius_mm: 3
+    approach: {length_mm: 15, minimum_radius_mm: 2.5}
