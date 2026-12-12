@@ -480,3 +480,26 @@ A single-feature document export retained an unrotated solid, so it
 could not serve as a valid rotated control. No threshold was increased.
 Investigate independent evidence for the relative axis offset before
 grading rounded flattened axes.
+
+## Local integration handoff
+
+This checkout combines review heads #20 through #32 without merging
+any GitHub PR. The acceptance tree through #31 with the original
+counterbore branch was extended with the #32 directory changes and then
+the exact shared-placement proof in #23. The latter change is restricted
+to the counterbore evaluator, tests and documentation. Manual integration
+preserved both selector sets, drill-tip and counterbore inventories,
+common datum relations, centroid checks, assembly checks and example CLIs.
+
+[Alignment stop trial](../examples/step_acceptance/stop_trial/README.md)
+ran on build123d 0.13.0, CadQuery 2.7.0 and FreeCAD 1.0.0. All three
+nominal exports passed, with zero observed symmetric difference between
+tools. The shifted and reversed variants all failed as specified.
+Differences measured 14.398500 and 226.194671 mm³ respectively.
+These are controlled geometry exports. There are no live Agent metrics.
+
+Priorities are human review of branch dependencies, then automated
+replay of the cross-branch case once those interfaces land. Next isolate
+flattened FreeCAD placement rounding and ambiguous trimmed spline
+projections. Keep these cases unresolved until stronger evidence exists.
+Native SolidWorks still requires a separate Windows session.
