@@ -1,0 +1,174 @@
+{
+  "authoring": {
+    "build123d": {
+      "version": "0.13.0",
+      "ocp": "8.0.1.1.0"
+    },
+    "cadquery": {
+      "version": "2.7.0",
+      "ocp": "7.8.1.1.post1"
+    },
+    "freecad": {
+      "version": "1.0.0",
+      "occt": "7.8.1",
+      "runtime": "Debian system Python 3.13.5"
+    }
+  },
+  "nominal": [
+    {
+      "backend": "build123d",
+      "sample": "clevis",
+      "status": "PASS",
+      "step_sha256": "61b1c21fbe47182ff45805f6b3066367aff45c840b5bc892371adf9c4ddd9426",
+      "contract_sha256": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "PASS"
+      }
+    },
+    {
+      "backend": "build123d",
+      "sample": "sensor_block",
+      "status": "PASS",
+      "step_sha256": "51cb15b3a486c1ee670a871116588673fee70f91853236b3bec89ec8f149d6cc",
+      "contract_sha256": "5cc194f44467d88d490b73d36270fec77977e77934f6154d4d11b4b44f918019",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "sensor_socket": "PASS",
+        "fixture_bore": "PASS"
+      }
+    },
+    {
+      "backend": "build123d",
+      "sample": "split_block",
+      "status": "PASS",
+      "step_sha256": "644f3476b7059974584917ea068726bf4b8e197289b0c0db6d18ae63245b5833",
+      "contract_sha256": "9e23d6705732d72c7f1e70ebc956edb104f2439ab73eb9feefd30c9c92fd3b28",
+      "checks": {
+        "body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "bore": "PASS"
+      }
+    },
+    {
+      "backend": "cadquery",
+      "sample": "clevis",
+      "status": "PASS",
+      "step_sha256": "a938f392c5fd9b3d1a848f39aea290cdbd03fc7419d8cd685f93f5bcd50b56a7",
+      "contract_sha256": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "PASS"
+      }
+    },
+    {
+      "backend": "cadquery",
+      "sample": "sensor_block",
+      "status": "PASS",
+      "step_sha256": "99fc6e834b642e28f3f40b82c4d416b7afad442650765edf9a01b19efa8ebef4",
+      "contract_sha256": "5cc194f44467d88d490b73d36270fec77977e77934f6154d4d11b4b44f918019",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "sensor_socket": "PASS",
+        "fixture_bore": "PASS"
+      }
+    },
+    {
+      "backend": "cadquery",
+      "sample": "split_block",
+      "status": "PASS",
+      "step_sha256": "e9fe14af0f920f9c226a4b13114056c076f6d7b758395fb0c50cb5be31ab15c2",
+      "contract_sha256": "9e23d6705732d72c7f1e70ebc956edb104f2439ab73eb9feefd30c9c92fd3b28",
+      "checks": {
+        "body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "bore": "PASS"
+      }
+    },
+    {
+      "backend": "freecad",
+      "sample": "clevis",
+      "status": "PASS",
+      "step_sha256": "62328bc6aa5cfa1b0d6578d55b0bf8ff97e7d3fa5718074350404a68f9e40700",
+      "contract_sha256": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "PASS"
+      }
+    },
+    {
+      "backend": "freecad",
+      "sample": "sensor_block",
+      "status": "PASS",
+      "step_sha256": "77ecd14bb9af08bfefcf60eb23c34dc5197d050b188fdfed8bc49e2221998251",
+      "contract_sha256": "5cc194f44467d88d490b73d36270fec77977e77934f6154d4d11b4b44f918019",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "sensor_socket": "PASS",
+        "fixture_bore": "PASS"
+      }
+    },
+    {
+      "backend": "freecad",
+      "sample": "split_block",
+      "status": "PASS",
+      "step_sha256": "a9bdfc965e5934a6b5b4399349607890ccd8a5276d33e452c20f960934d6c358",
+      "contract_sha256": "9e23d6705732d72c7f1e70ebc956edb104f2439ab73eb9feefd30c9c92fd3b28",
+      "checks": {
+        "body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "bore": "PASS"
+      }
+    }
+  ],
+  "freecad_move_mount": {
+    "status": "FAIL",
+    "step_sha256": "95c329bffed1d1fdf6221f2ce9fda289faf70fa24e8a485159ff559ec5c59141",
+    "checks": {
+      "body": "PASS",
+      "watertight_body": "PASS",
+      "envelope": "PASS",
+      "material": "PASS",
+      "front_pin_bore": "PASS",
+      "rear_pin_bore": "PASS",
+      "base_mount": "FAIL"
+    },
+    "deviations": {
+      "diameter_mm": 0.0,
+      "position_mm": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "position_error_mm": 1.0,
+      "angle_deg": 0.0
+    }
+  }
+}

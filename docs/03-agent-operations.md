@@ -2,7 +2,32 @@
 
 Codex should work in this repository as an engineering automation agent.
 
-## Standard Operating Sequence
+## Verify externally authored STEP
+
+1. Agree on the world datum, required features and tolerances. Write the
+   [acceptance contract](independent-step-acceptance.md) from those requirements
+   and record its reviewed revision.
+2. Use any suitable CAD authoring tool. Export the candidate as a fresh STEP
+   under `outputs/` in the agreed coordinate frame. Keep the modeling program
+   and the contract separate.
+3. Run `python scripts/verify_step.py contract.yaml outputs/candidate.step > outputs/candidate.report.json`.
+   Inspect `feedback.attention` and the corresponding check rows. Keep
+   `feedback.passed` as a list of constraints to preserve during repair.
+4. For a measured mismatch, use the reported datum, actual value and deviation
+   to target the edit. For `UNKNOWN`, inspect the candidate evidence or ask
+   for a clearer datum or an approved measurement method. For
+   `UNSUPPORTED`, record the check for a separate engineering review.
+   For an import error, inspect the export and the CLI diagnostics.
+5. Re-export and verify against the same contract. Keep the before/after
+   reports. Change an acceptance condition only for an independently reviewed
+   change in intent or measurement method, and record the old requirement,
+   new requirement, reason and approval in the change record.
+
+Keep required checks required throughout repair. The final report covers its
+declared geometry. Release decisions also need the applicable engineering
+reviews.
+
+## Structured part-family workflow
 
 1. Inspect the requirement and the spec it compiles to.
 2. Generate the minimal implementation needed for that spec.

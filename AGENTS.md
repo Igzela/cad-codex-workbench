@@ -8,6 +8,11 @@ Build maintainable CAD automation workflows. Do not optimize for an LLM directly
 
 natural language requirement -> structured YAML spec -> executable generator -> CAD output -> validator -> repair loop.
 
+For externally authored models, use an independent acceptance contract and
+`python scripts/verify_step.py <contract.yaml> <artifact.step>`. Keep the contract
+separate from the modeling code. Record the reason and review for any change
+to acceptance criteria and preserve the original evidence in the repair history.
+
 ## Required Defaults
 
 - Default unit is `mm`.

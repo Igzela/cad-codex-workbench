@@ -1,0 +1,323 @@
+{
+  "baseline_main": "ec4c19b28f7a70b417fb42542a7b4f6681df0638",
+  "authoring_backends": {
+    "build123d": "0.13.0",
+    "cadquery": "2.7.0"
+  },
+  "verification_ocp": "8.0.1.1.0",
+  "reports": {
+    "clevis-build123d": {
+      "status": "PASS",
+      "exit_code": 0,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "61b1c21fbe47182ff45805f6b3066367aff45c840b5bc892371adf9c4ddd9426",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "PASS"
+      }
+    },
+    "clevis-cadquery": {
+      "status": "PASS",
+      "exit_code": 0,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "a938f392c5fd9b3d1a848f39aea290cdbd03fc7419d8cd685f93f5bcd50b56a7",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "PASS"
+      }
+    },
+    "sensor_block-build123d": {
+      "status": "PASS",
+      "exit_code": 0,
+      "contract": "5cc194f44467d88d490b73d36270fec77977e77934f6154d4d11b4b44f918019",
+      "step": "51cb15b3a486c1ee670a871116588673fee70f91853236b3bec89ec8f149d6cc",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "sensor_socket": "PASS",
+        "fixture_bore": "PASS"
+      }
+    },
+    "sensor_block-cadquery": {
+      "status": "PASS",
+      "exit_code": 0,
+      "contract": "5cc194f44467d88d490b73d36270fec77977e77934f6154d4d11b4b44f918019",
+      "step": "99fc6e834b642e28f3f40b82c4d416b7afad442650765edf9a01b19efa8ebef4",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "sensor_socket": "PASS",
+        "fixture_bore": "PASS"
+      }
+    },
+    "clevis-wrong-diameter": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "72d06bc5a85ffb1d9803005c65e6c778440c257df85abb04136e1a91052ac09b",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "FAIL",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "FAIL"
+      }
+    },
+    "clevis-wrong-position": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "6d0c7b97ab7b1b9d781f40ba6b2203e583d29bbfd42a83c685b29e36b222a93d",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "PASS",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "FAIL"
+      }
+    },
+    "clevis-oversize": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "3025432750208b71daaeb3ac7f36aba75a456c22b27a93ced6efc5ce6f92398d",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "FAIL",
+        "material": "FAIL",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "PASS"
+      }
+    },
+    "clevis-missing": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "bfdc5997b8f77f5c8ed772cdbeb79d7ec32b0ff849a40503390e7f76dfb673bf",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "FAIL",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "FAIL"
+      }
+    },
+    "clevis-ambiguous": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "f96b34ced44439717b4450ee4cdd7c25ff31a93407e90898bdd3b31790963f93",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "FAIL",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "UNKNOWN"
+      }
+    },
+    "clevis-chamfered": {
+      "status": "FAIL",
+      "exit_code": 1,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "825e274039d3f865742ff4939db5f3742d23569365248e2bf52f87d6948b18b8",
+      "checks": {
+        "body": "PASS",
+        "watertight_body": "PASS",
+        "envelope": "PASS",
+        "material": "FAIL",
+        "front_pin_bore": "PASS",
+        "rear_pin_bore": "PASS",
+        "base_mount": "UNKNOWN"
+      }
+    },
+    "mount-only-ambiguous": {
+      "status": "UNKNOWN",
+      "exit_code": 1,
+      "contract": "2aa4790a949e292f90b35dee6cf82e90c0837a07fb215b3608e5ff302964ad4f",
+      "step": "f96b34ced44439717b4450ee4cdd7c25ff31a93407e90898bdd3b31790963f93",
+      "checks": {
+        "base_mount": "UNKNOWN"
+      }
+    },
+    "mount-only-chamfered": {
+      "status": "UNKNOWN",
+      "exit_code": 1,
+      "contract": "2aa4790a949e292f90b35dee6cf82e90c0837a07fb215b3608e5ff302964ad4f",
+      "step": "825e274039d3f865742ff4939db5f3742d23569365248e2bf52f87d6948b18b8",
+      "checks": {
+        "base_mount": "UNKNOWN"
+      }
+    },
+    "required-unsupported": {
+      "status": "UNSUPPORTED",
+      "exit_code": 1,
+      "contract": "d6f3434a412e538e826a798ee4c107505acc3594aeae1d3d88ff6272a6a8023e",
+      "step": "61b1c21fbe47182ff45805f6b3066367aff45c840b5bc892371adf9c4ddd9426",
+      "checks": {
+        "strength": "UNSUPPORTED"
+      }
+    },
+    "truncated": {
+      "status": "EXECUTION_ERROR",
+      "exit_code": 2,
+      "contract": "dc6ff3d8a882e7fd913fa653c1610a700f1761bd660df0541ae62f250140197a",
+      "step": "2cbc69342e3297ad8ab72747222f6fb14b62c8d5f18f52bef60bde8b9181463b",
+      "checks": {
+        "body": "NOT_TESTED",
+        "watertight_body": "NOT_TESTED",
+        "envelope": "NOT_TESTED",
+        "material": "NOT_TESTED",
+        "front_pin_bore": "NOT_TESTED",
+        "rear_pin_bore": "NOT_TESTED",
+        "base_mount": "NOT_TESTED"
+      }
+    }
+  },
+  "geometry_comparison": {
+    "cross-backend": [
+      {
+        "file": "clevis.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 5.093170329928398e-11,
+        "errors": []
+      },
+      {
+        "file": "sensor_block.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      }
+    ],
+    "same-volume-position-change": [
+      {
+        "file": "clevis.step",
+        "status": "FAIL",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 95.5536850802091,
+        "errors": [
+          "symmetric difference 95.5536850802091 mm3"
+        ]
+      }
+    ],
+    "legacy_before_after": [
+      {
+        "file": "bc-01.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "bc-02.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "bc-04.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "bc-05.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "bc-06.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "bc-07.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "bc-08.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "dn50_pn16_flange_closure.step",
+        "status": "PASS",
+        "solids": 3,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "housing_v1.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "housing_v2.step",
+        "status": "PASS",
+        "solids": 1,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      },
+      {
+        "file": "kerosene_cooler.step",
+        "status": "PASS",
+        "solids": 250,
+        "max_symmetric_difference_mm3": 2.3283064365386963e-10,
+        "errors": []
+      },
+      {
+        "file": "kerosene_cooler_small.step",
+        "status": "PASS",
+        "solids": 33,
+        "max_symmetric_difference_mm3": 3.725290298461914e-09,
+        "errors": []
+      },
+      {
+        "file": "shaft_in_pillow_blocks.step",
+        "status": "PASS",
+        "solids": 21,
+        "max_symmetric_difference_mm3": 0.0,
+        "errors": []
+      }
+    ]
+  },
+  "legacy_receipt_source_sha256": "8eb41c0e99da7520318fcfb290c38ad1ed9974ae8d9e077bf7322a3dd5b1f319"
+}

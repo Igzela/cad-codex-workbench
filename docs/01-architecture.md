@@ -1,8 +1,44 @@
 # Architecture
 
-The full pipeline is:
+The structured part-family pipeline is
 
 requirement -> structured YAML spec -> generator -> CAD output -> validator -> repair loop.
+
+## Independent STEP acceptance
+
+```mermaid
+flowchart LR
+  intent["Engineering requirements"] --> contract["Reviewed YAML acceptance contract"]
+  intent --> agent["Agent and CAD authoring tool"]
+  agent --> step["Exported STEP"]
+  contract --> verify["verify_step.py"]
+  step --> verify
+  verify --> report["Measurements and status per check"]
+  report --> agent
+  report --> review["Human acceptance review"]
+```
+
+`scripts/verify_step.py` accepts a contract and a STEP file. The contract parser
+has no CAD dependency. The verifier transfers the supplied STEP bytes with
+OCCT, normalizes lengths to millimetres, checks B-rep integrity, then runs the
+declared checks against imported geometry. Existing vector helpers support bore
+axis calculations. No part registry, construction spec, or generator runs in
+this path. The report identifies both exact inputs by SHA-256 and records the
+measurement engine versions. The implementation lives in `step_acceptance/`.
+Its modules are outside the structured pipeline's source fingerprint, so
+changes to the independent verifier preserve the provenance of existing
+family runs.
+
+Checks run independently where geometry permits. Artifact integrity and every
+required check must pass. Unsupported geometry, ambiguous features and
+execution failures remain visible in the per-check evidence. The feedback index
+points to checks that passed and those that need attention.
+
+The neutral interface is the STEP file in its authored world frame. OCP is the
+measurement implementation. Assembly interference, drawings and native-file
+checks remain in their existing workflows. See the
+[contract reference](independent-step-acceptance.md) and
+[upstream research](step-acceptance-research.md).
 
 ## Requirement
 

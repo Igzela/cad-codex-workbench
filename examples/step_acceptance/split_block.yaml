@@ -1,0 +1,22 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - {id: body, type: solid_count, expected: 1}
+  - id: envelope
+    type: bounding_box
+    min_mm: [0, 0, 0]
+    max_mm: [20, 20, 8]
+    tolerance_mm: 0.01
+  - {id: material, type: volume, expected_mm3: 2973.805328941535, tolerance_mm3: 0.02}
+  - id: bore
+    type: cylindrical_hole
+    kind: through
+    position_mm: [10, 10, 4]
+    axis: [0, 0, 1]
+    diameter_mm: 6
+    diameter_tolerance_mm: 0.01
+    position_tolerance_mm: 0.01
+    angle_tolerance_deg: 0.01
+    search_radius_mm: 2
+    length_mm: 8
+    length_tolerance_mm: 0.01

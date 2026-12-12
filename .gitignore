@@ -24,3 +24,7 @@ outputs/*.md
 outputs/*.yaml
 outputs/mcp_*
 !outputs/.gitkeep
+
+outputs/external-build123d/
+outputs/external-cadquery/
+outputs/external-freecad/

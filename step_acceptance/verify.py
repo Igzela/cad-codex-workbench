@@ -1,0 +1,222 @@
+"""Measure a STEP artifact against an independent acceptance contract."""
+
+from __future__ import annotations
+
+from functools import cached_property
+import hashlib
+from importlib.metadata import version
+from io import BytesIO
+import json
+import math
+from pathlib import Path
+
+from validators.common.geometry import sub
+from step_acceptance.contract import CHECK_FIELDS, parse_contract
+
+
+class StepGeometry:
+    def __init__(self, content: bytes):
+        from build123d import Solid
+        from build123d.topology import downcast
+        from OCP.IFSelect import IFSelect_RetDone
+        from OCP.STEPControl import STEPControl_Reader
+        from OCP.TCollection import TCollection_AsciiString
+        from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID
+        from OCP.TopoDS import TopoDS_Iterator
+
+        from step_acceptance.declarations import validate_exchange_declarations
+
+        reader = STEPControl_Reader()
+        if reader.ReadStream("artifact.step", BytesIO(content)) != IFSelect_RetDone:
+            raise ValueError("OCCT could not read the STEP stream")
+        session = reader.WS()
+        if not session.ModelCheckList().IsEmpty(True):
+            raise ValueError("STEP contains OCCT model errors")
+        validate_exchange_declarations(reader.StepModel())
+        # Keep invalid closed shells visible to the integrity check. OCCT can
+        # otherwise reverse an exterior or turn a misplaced void into a body.
+        parameters = reader.GetShapeFixParameters()
+        parameters.Bind(TCollection_AsciiString("FixShape.FixShellOrientationMode"), TCollection_AsciiString("0"))
+        reader.SetShapeFixParameters(parameters)
+        reader.SetSystemLengthUnit(1.0)  # millimetres, including files authored in other units
+        roots = reader.NbRootsForTransfer()
+        if roots == 0 or reader.TransferRoots() != roots or reader.NbShapes() == 0:
+            raise ValueError("OCCT did not transfer all STEP roots")
+        if not session.TransferReader().LastCheckList().IsEmpty(True):
+            raise ValueError("STEP contains OCCT transfer errors")
+
+        self.shape = reader.OneShape()
+        self.solids = []
+        self.non_solid_leaves = 0
+        remaining = [self.shape]
+        while remaining:
+            shape = remaining.pop()
+            kind = shape.ShapeType()
+            if kind == TopAbs_SOLID:
+                self.solids.append(Solid(downcast(shape)))
+            elif kind in (TopAbs_COMPOUND, TopAbs_COMPSOLID):
+                children = TopoDS_Iterator(shape)
+                while children.More():
+                    remaining.append(children.Value())
+                    children.Next()
+            else:
+                self.non_solid_leaves += 1
+
+    @cached_property
+    def volumes(self) -> list[float]:
+        return [solid.volume for solid in self.solids]
+
+    @cached_property
+    def validity(self) -> dict:
+        invalid = sum(not solid.is_valid for solid in self.solids)
+        actual = {
+            "solid_count": len(self.solids), "invalid_solid_count": invalid,
+            "non_solid_leaf_count": self.non_solid_leaves,
+        }
+        if not self.solids or invalid:
+            return {"status": "FAIL", "actual": actual, "reason": "missing_or_invalid_solid"}
+        if self.non_solid_leaves:
+            return {"status": "UNSUPPORTED", "actual": actual, "reason": "mixed_solid_and_non_solid_topology"}
+        if any(not math.isfinite(volume) for volume in self.volumes):
+            return {"status": "UNKNOWN", "actual": actual, "reason": "nonfinite_solid_volume"}
+        nonpositive = sum(volume <= 0 for volume in self.volumes)
+        if nonpositive:
+            return {
+                "status": "FAIL", "actual": {**actual, "nonpositive_volume_solid_count": nonpositive},
+                "reason": "nonpositive_signed_solid_volume",
+            }
+        return {"status": "PASS", "actual": actual}
+
+    @cached_property
+    def bores(self):
+        from step_acceptance.holes import inspect_bores
+
+        return inspect_bores(self.solids[0])
+
+
+def _bounding_box(shape) -> dict:
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    bounds = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape, bounds, False, False)
+    if bounds.IsVoid() or bounds.IsOpen():
+        raise ValueError("STEP has no finite bounding box")
+    return {
+        "min_mm": (bounds.GetXMin(), bounds.GetYMin(), bounds.GetZMin()),
+        "max_mm": (bounds.GetXMax(), bounds.GetYMax(), bounds.GetZMax()),
+    }
+
+
+def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
+    kind = check["type"]
+    if kind not in CHECK_FIELDS:
+        return {"status": "UNSUPPORTED", "reason": "check_type_not_implemented"}
+    if kind == "solid_count":
+        actual = len(model.solids)
+        expected = check["expected"]
+        return {
+            "status": "PASS" if actual == expected else "FAIL",
+            "method": "OCCT solid instances", "expected": expected, "actual": actual,
+            "deviation": actual - expected,
+        }
+    if kind == "solid_validity":
+        return {**integrity, "expected": "one or more valid positive-volume solids and no loose topology"}
+    if integrity["status"] != "PASS":
+        return {"status": "NOT_TESTED", "reason": "artifact_integrity_check_did_not_pass"}
+    if kind == "bounding_box":
+        actual = _bounding_box(model.shape)
+        expected = {key: check[key] for key in ("min_mm", "max_mm")}
+        deviation = {key: sub(actual[key], expected[key]) for key in expected}
+        tolerance = check["tolerance_mm"]
+        error = max(abs(value) for vector in deviation.values() for value in vector)
+        return {
+            "status": "PASS" if error <= tolerance else "FAIL", "method": "OCCT optimal B-rep bounds",
+            "actual": actual, "expected": expected, "deviation": deviation, "tolerance_mm": tolerance,
+        }
+    if kind == "volume":
+        actual = math.fsum(model.volumes)
+        expected = check["expected_mm3"]
+        tolerance = check["tolerance_mm3"]
+        return {
+            "status": "PASS" if abs(actual - expected) <= tolerance else "FAIL",
+            "method": "OCCT B-rep volume summed over solid instances",
+            "actual_mm3": actual, "expected_mm3": expected,
+            "deviation_mm3": actual - expected, "tolerance_mm3": tolerance,
+        }
+    if len(model.solids) != 1:
+        return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
+
+    from step_acceptance.holes import measure_hole
+
+    return measure_hole(check, model.bores)
+
+
+STATUS_ORDER = ("PASS", "NOT_TESTED", "UNSUPPORTED", "UNKNOWN", "FAIL", "EXECUTION_ERROR")
+
+
+def _error(reason: str, error: Exception) -> dict:
+    return {"status": "EXECUTION_ERROR", "reason": reason, "detail": str(error)}
+
+
+def verify(contract: Path, artifact: Path) -> dict:
+    """Return evidence for the exact contract and artifact bytes evaluated."""
+    contract_info = {"path": str(contract)}
+    artifact_info = {"path": str(artifact), "status": "NOT_TESTED"}
+    rows = []
+    report = {
+        "report_version": 1, "scope": "declared STEP geometry checks",
+        "contract": contract_info, "artifact": artifact_info, "checks": rows,
+    }
+    try:
+        source = contract.read_bytes()
+        contract_info["sha256"] = hashlib.sha256(source).hexdigest()
+        checks = parse_contract(source)
+        contract_info["status"] = "PASS"
+    except (OSError, ValueError) as exc:
+        contract_info.update(_error("invalid_or_unreadable_contract", exc))
+        return {**report, "status": "EXECUTION_ERROR"}
+
+    model = None
+    integrity = {"status": "NOT_TESTED"}
+    try:
+        content = artifact.read_bytes()
+        artifact_info["sha256"] = hashlib.sha256(content).hexdigest()
+        artifact_info["engine"] = {
+            "build123d": version("build123d"), "cadquery-ocp-novtk": version("cadquery-ocp-novtk"),
+        }
+        model = StepGeometry(content)
+        artifact_info["status"] = "PASS"
+        artifact_info["units"] = "mm"
+        artifact_info["frame"] = "step_world"
+        try:
+            integrity = model.validity
+        except Exception as exc:
+            integrity = _error("solid_integrity_measurement_failed", exc)
+        artifact_info["integrity"] = {
+            **integrity, "method": "OCCT BRepCheck, solid-only topology and positive signed volume",
+        }
+    except Exception as exc:
+        artifact_info.update(_error("step_import_failed", exc))
+    for check in checks:
+        row = {key: check[key] for key in ("id", "type", "required")}
+        if model is None:
+            row.update(status="NOT_TESTED", reason="step_import_failed")
+        else:
+            try:
+                evidence = _evaluate(check, model, artifact_info["integrity"])
+                json.dumps(evidence, allow_nan=False)
+                row.update(evidence)
+            except Exception as exc:
+                row.update(_error("measurement_failed", exc))
+        rows.append(row)
+    statuses = [artifact_info["status"], integrity["status"]]
+    statuses.extend(row["status"] for row in rows if row["required"])
+    return {
+        **report,
+        "status": max(statuses, key=STATUS_ORDER.index),
+        "feedback": {
+            "passed": [row["id"] for row in rows if row["status"] == "PASS"],
+            "attention": [row["id"] for row in rows if row["status"] != "PASS"],
+        },
+    }
