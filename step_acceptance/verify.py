@@ -24,7 +24,7 @@ class StepGeometry:
         from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID
         from OCP.TopoDS import TopoDS_Iterator
 
-        from step_acceptance.units import validate_shape_units
+        from step_acceptance.declarations import validate_exchange_declarations
 
         reader = STEPControl_Reader()
         if reader.ReadStream("artifact.step", BytesIO(content)) != IFSelect_RetDone:
@@ -32,7 +32,7 @@ class StepGeometry:
         session = reader.WS()
         if not session.ModelCheckList().IsEmpty(True):
             raise ValueError("STEP contains OCCT model errors")
-        validate_shape_units(reader.StepModel())
+        validate_exchange_declarations(reader.StepModel())
         # Keep invalid closed shells visible to the integrity check. OCCT can
         # otherwise reverse an exterior or turn a misplaced void into a body.
         parameters = reader.GetShapeFixParameters()

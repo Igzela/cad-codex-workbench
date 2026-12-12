@@ -22,7 +22,6 @@ from OCP.StepGeom import (
     StepGeom_GeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx,
 )
 from OCP.StepRepr import StepRepr_ReprItemAndMeasureWithUnit
-from OCP.StepShape import StepShape_ShapeRepresentation
 from OCP.STEPConstruct import STEPConstruct_UnitContext
 
 
@@ -79,29 +78,50 @@ def _supported_unit(unit, si_type, si_name, get_factor, measure_type, measure_na
     return status == 0 and math.isfinite(factor) and factor > 0
 
 
-def validate_shape_units(model) -> None:
-    """Require unambiguous length and plane-angle units in every shape context."""
-    checked = set()
-    for index in range(1, model.NbEntities() + 1):
-        representation = model.Value(index)
-        if not isinstance(representation, StepShape_ShapeRepresentation):
+def validate_unit_context(context, index: int) -> None:
+    """Require unambiguous length and plane-angle units in a STEP shape context."""
+    location = f"STEP unit context of shape representation at model index {index}"
+    if not isinstance(context, UNIT_CONTEXTS):
+        raise ValueError(f"{location} is missing or unsupported")
+    units = [context.UnitsValue(slot) for slot in range(1, context.NbUnits() + 1)]
+    for name, unit_types, *support in UNIT_REQUIREMENTS:
+        found = [unit for unit in units if isinstance(unit, unit_types)]
+        if len(found) != 1:
+            raise ValueError(f"{location} must assign exactly one {name} unit (found {len(found)})")
+        if not _supported_unit(found[0], *support):
+            raise ValueError(f"{location} has an unsupported or invalid {name} unit")
+
+
+def _length_factor(unit) -> float:
+    conversion = STEPConstruct_UnitContext()
+    if conversion.ComputeFactors(unit, StepData_Factors()) != 0:
+        raise ValueError("STEP length uncertainty unit conversion failed")
+    return conversion.LengthFactor()
+
+
+def length_uncertainty(context) -> float | None:
+    """Convert declared distance accuracy to native representation coordinates."""
+    if not isinstance(context, StepGeom_GeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx):
+        return None
+    units = (context.UnitsValue(i) for i in range(1, context.NbUnits() + 1))
+    unit = next(item for item in units if isinstance(item, UNIT_REQUIREMENTS[0][1]))
+    values = []
+    for i in range(1, context.NbUncertainty() + 1):
+        measure = context.UncertaintyValue(i)
+        source = measure.UnitComponent().NamedUnit()
+        is_length = isinstance(source, UNIT_REQUIREMENTS[0][1])
+        if measure.ValueComponentMember().Name() not in ("LENGTH_MEASURE", "POSITIVE_LENGTH_MEASURE"):
+            if is_length:
+                raise ValueError("STEP length uncertainty has an inconsistent measure type")
             continue
-        context = representation.ContextOfItems()
-        if not isinstance(context, UNIT_CONTEXTS):
-            raise ValueError(f"STEP shape representation {index} has no supported unit context")
-        if context in checked:
-            continue
-        # Some OCP builds return zero when asking for the index of a linked
-        # handle. Use the index at which we visited its shape representation.
-        location = f"STEP unit context of shape representation at model index {index}"
-        units = [context.UnitsValue(slot) for slot in range(1, context.NbUnits() + 1)]
-        for name, unit_types, *support in UNIT_REQUIREMENTS:
-            found = [unit for unit in units if isinstance(unit, unit_types)]
-            if len(found) != 1:
-                raise ValueError(
-                    f"{location} must assign exactly one {name} unit "
-                    f"(found {len(found)})"
-                )
-            if not _supported_unit(found[0], *support):
-                raise ValueError(f"{location} has an unsupported or invalid {name} unit")
-        checked.add(context)
+        if not is_length:
+            raise ValueError("STEP length uncertainty requires a length unit")
+        value = measure.ValueComponent()
+        if source != unit:
+            if not _supported_unit(source, *UNIT_REQUIREMENTS[0][2:]):
+                raise ValueError("STEP length uncertainty has an unsupported length unit")
+            value *= _length_factor(source) / _length_factor(unit)
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("STEP length uncertainty must be finite and non-negative")
+        values.append(value)
+    return min(values, default=None)

@@ -109,6 +109,25 @@ The structured-family source fingerprint stays separate from this verifier.
   for a real malformed shape context. The unit gate now identifies the
   parsed shape representation by its reader index.
 
+- **Repeated shell face reference.** A genuine cavity STEP with an extra
+  copy of a declared face kept its valid-looking B-rep and original 936 mm³
+  volume. The translator corrected the shell and only issued warnings.
+  The verifier now checks parsed closed-shell face references before
+  transfer. Both outer and cavity duplicates block grading. Disabling
+  shell reorientation on its own did not expose this repair. Single-face,
+  empty and incomplete shells already failed the integrity gate.
+
+- **Shell edge directions.** Flipping one declared edge orientation or
+  face-bound orientation in the valid cavity left the post-transfer
+  result apparently valid at 936 mm³. Disabling OCCT's broader
+  `FixShellMode` rejected 14 of 26 previously accepted fixtures,
+  including cooler, FreeCAD socket and AP214 exports. The narrow
+  source-declaration check keeps ordinary transfer enabled. It flags
+  invalid loop connectivity or edge-use orientation with the shell's
+  reader index. An exploratory corpus of 22 genuine controls had
+  consistent loops and incidence. The two edited artifacts failed the
+  applicable source checks.
+
 ## Current priorities
 
 1. Make first and final trial evidence easier to grade with the locked
@@ -144,3 +163,43 @@ three bottom openings failed only the side check. No existing contract
 was edited. The 85 focused tests include axis reversal, split flat
 bottoms and unresolved punctured caps. Opening side cannot establish
 access for a tool or fastener. Next test blocked approaches separately.
+
+## Straight edge orientation
+
+On `197190e` the Linux runner completed 14 requirements and 256 tests
+with one skip. Flipping only EDGE_CURVE.same_sense on a two-member STEP
+still gave two valid 500 mm³ bodies. The preflight now rejects a straight
+edge whose endpoint progression contradicts that flag, including a LINE
+inside SURFACE_CURVE. A reversed parameterization with both direction and
+flag changed preserves 1000 mm³ and passes. The focused suite passed 68
+tests. All 13 historical STEP plus nine CadQuery and four FreeCAD assembly
+exports passed import and integrity (342 solids across 26 files).
+Investigate off-line endpoints against the representation uncertainty
+before adding a residual threshold. This sign test covers no curved edges.
+The [assembly seat work](https://github.com/Igzela/cad-codex-workbench/pull/28)
+has separate replay evidence for microscopic gaps and lifted feet.
+
+### Point-to-line residuals
+
+The straight-edge sense check alone accepted a LINE translated sideways
+by 20 mm under a 1e-7 mm length uncertainty. Native transfer produced a
+valid 1000 mm³ cube. The reader now uses OCCT gp_Lin.Distance on both
+endpoints before transfer, matched to the representation of each manifold
+solid and cavity. A 5e-8 mm offset passed. A corrupt child under a looser
+parent and a corrupt cavity both blocked all contract measurements.
+72 focused tests passed. Import replay passed all 26 files and 342 solids.
+The distance guard currently needs the same length-unit reference and
+an explicit uncertainty. Next assess mixed-unit uncertainty and circular
+edge residuals using genuine exports. Do not apply arbitrary absolute
+thresholds across different named units.
+
+### Mixed length units
+
+On a real OCCT inch export with the uncertainty rewritten equivalently
+as 1e-7 mm, the same-unit-only guard missed even a one-inch LINE shift.
+Using STEPConstruct_UnitContext gives 25.4 and 1 mm per unit and a native
+limit of 3.93700787402e-9 inch. A 1e-9 inch offset passed. Offsets of
+1e-8 and 1 inch were rejected, as were negative distance accuracy,
+radian units and angle-typed length values. Focused replay passed 78 tests
+and all 342 solids across 26 files. Missing uncertainty, non-manifold
+representations and curved-edge distances still need separate evidence.

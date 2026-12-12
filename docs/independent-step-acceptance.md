@@ -58,6 +58,24 @@ The reader leaves OCCT's shell reorientation disabled during transfer. An
 inside-out solid or a void outside its declared exterior must be visible
 to the integrity gate. A successful transfer still uses OCCT's normal
 geometric translation of faces, edges and wires.
+A closed shell declaring the same face reference more than once is
+rejected before transfer, which could otherwise discard the duplicate.
+Each declared edge loop must connect end to start at every step. In a
+closed shell built from edge and vertex loops, every referenced edge
+must have two opposing topological uses. These checks read the exchange
+declarations. The transferred solid still receives independent B-rep
+and signed-volume checks.
+For a direct LINE or the 3D LINE of a surface curve with Cartesian
+endpoints, the endpoint displacement projected onto the line must agree
+with EDGE_CURVE.same_sense. Reversing both is legal. For directly represented
+manifold solids including their void shells, the reader also checks both
+3D endpoints against the infinite line when the representation declares
+length uncertainty. Supported SI and conversion-based length units are
+converted to representation coordinates using OCCT. The report gives the largest
+point-to-line distance and limit in native STEP coordinates. Parent assembly
+uncertainty cannot relax a member's limit. This import consistency check
+never modifies the contract tolerance. Cases without declared length uncertainty
+and curved-edge residuals are outside this distance check.
 
 ### Bore selection and evidence
 
