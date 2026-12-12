@@ -259,3 +259,26 @@ Distances within 1e-6 mm of the requirement and path lengths at or below
 approach measurement. This requirement covers a straight swept sphere
 in the nominal model. Verify tool shape, fixtures, access beyond the
 segment and real machining conditions separately.
+
+### Replaying the covered socket
+
+Run `python -m pytest -q tests/test_step_approach.py` with the pinned
+Workbench dependencies. Six compressed exports in
+`tests/fixtures/step_approach` retain the independent authoring results.
+Their hashes identify input bytes. Tests re-import and measure each STEP
+against the same contract. The threshold case must return UNKNOWN for the
+radius limit, so an unrelated failure cannot satisfy it.
+
+To author new files, run each command with its own interpreter. Use
+CadQuery 2.7.0 for the first and Debian FreeCAD 1.0.0 for the second.
+The example refuses to reuse an output directory.
+
+```bash
+"$CADQUERY_PYTHON" examples/step_acceptance/approach_models.py cadquery outputs/cover-cq
+PYTHONPATH=/usr/lib/freecad/lib /usr/bin/python3 examples/step_acceptance/approach_models.py freecad outputs/cover-fc
+python scripts/verify_step.py examples/step_acceptance/socket_approach.yaml outputs/cover-cq/cadquery_cover_10.step
+```
+
+File suffixes 2, 5 and 10 give passage diameters in mm. Expect FAIL,
+UNKNOWN and PASS respectively. A fresh export can have a new timestamp.
+Review the geometry evidence before replacing any stored fixture.

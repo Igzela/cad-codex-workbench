@@ -1,3 +1,6 @@
+import gzip
+import hashlib
+import json
 from pathlib import Path
 
 from build123d import export_step
@@ -78,3 +81,27 @@ def test_approach_uses_measured_direction_and_only_passing_socket(tmp_path, nega
     else:
         expected = (10.02, 10, -20 if negative else 30)
         assert row["approach"]["end_mm"] == pytest.approx(expected)
+
+
+FIXTURES = Path(__file__).parent / "fixtures/step_approach"
+REPLAYS = json.loads((FIXTURES / "manifest.json").read_bytes())
+
+
+@pytest.mark.parametrize("case", REPLAYS, ids=lambda case: case["name"])
+def test_foreign_cover_clearance(tmp_path, case):
+    data = gzip.decompress((FIXTURES / case["name"]).read_bytes())
+    assert hashlib.sha256(data).hexdigest() == case["step_sha256"]
+    path = tmp_path / "cover.step"
+    path.write_bytes(data)
+    report = verify(EXAMPLE, path)
+    assert report["status"] == case["status"], report
+    row = report["checks"][0]
+    assert row["actual"]["opening_side"] == "positive"
+    approach = row["approach"]
+    assert approach["status"] == case["status"]
+    assert approach["actual_radius_mm"] == pytest.approx(case["radius_mm"])
+    if case["status"] == "UNKNOWN":
+        assert approach["reason"] == "approach_radius_near_limit"
+    elif case["status"] == "FAIL":
+        assert approach["reason"] == "insufficient_approach_clearance"
+        assert approach["deviation_mm"] == pytest.approx(-1.5)

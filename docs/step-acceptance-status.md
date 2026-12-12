@@ -216,3 +216,10 @@ distance for grading. The STEP suite passed 123 tests before adding a
 rounded-end control. All 13 approach cases including that control passed.
 Next consider automated replay of independent authoring tools for these
 fixtures. This check does not model fixtures or machine motion.
+
+Both optional authoring programs now share an example entry point and
+write only to new directories. All six re-exported cases were checked
+against the same reviewed contract and stored for offline CI replay.
+19 approach tests passed with the ordinary Workbench interpreter.
+Next test non-axial approach paths only if an engineering requirement
+calls for them. The present distance test makes no claim about such paths.
