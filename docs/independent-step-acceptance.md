@@ -236,3 +236,26 @@ python docs/acceptance-evidence/compare_geometry.py outputs/external-build123d o
 Add `--move-mount` to the FreeCAD clevis command to shift the mounting bore
 1 mm. The independent position check then fails while total volume passes.
 [Three-backend replay evidence](acceptance-evidence/step-backend-replay.json)
+
+### Blind socket approach clearance
+
+The optional [socket approach](../examples/step_acceptance/socket_approach.yaml)
+requires clearance around a finite straight path. Add this mapping to a
+blind cylindrical hole check.
+
+```yaml
+    approach: {length_mm: 20, minimum_radius_mm: 2.5}
+```
+
+The segment starts at the measured opening center and follows the
+measured outward axis for 20 mm. The check measures the smallest
+distance from that segment to any material of the same solid. A sphere
+of radius 2.5 mm swept along the segment includes both rounded ends.
+A shallow bottom can therefore limit clearance even at the opening.
+The report includes the actual radius, signed margin and one pair of
+nearest points when available. Multiple nearest pairs are possible.
+Distances within 1e-6 mm of the requirement and path lengths at or below
+1e-6 mm stay UNKNOWN. An unresolved or failed socket provides no
+approach measurement. This requirement covers a straight swept sphere
+in the nominal model. Verify tool shape, fixtures, access beyond the
+segment and real machining conditions separately.

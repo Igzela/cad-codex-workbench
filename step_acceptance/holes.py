@@ -450,3 +450,40 @@ def measure_hole(check: dict, inventory: tuple[list[Bore], bool]) -> dict:
                 failed.append("tip_angle")
     return {**result, "status": "FAIL" if failed else "PASS", "actual": actual,
             "deviations": deviations, "failed_dimensions": failed}
+
+
+def measure_approach(solid, bore: dict, requirement: dict) -> dict:
+    """Bound a swept sphere along the actual outward blind-bore axis."""
+    from build123d import Edge
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+
+    length = requirement["length_mm"]
+    minimum = requirement["minimum_radius_mm"]
+    evidence = {"method": "OCCT minimum distance from outward axis segment to solid",
+                **requirement, "resolution_mm": EPS_MM}
+    ends = bore["ends"]
+    openings = [end for end in ends if end["role"] == "opening"]
+    if len(openings) != 1 or len(ends) != 2:
+        return {**evidence, "status": "UNKNOWN", "reason": "unresolved_approach_direction"}
+    origin = openings[0]["position_mm"]
+    other = next(end["position_mm"] for end in ends if end["role"] != "opening")
+    target = add(origin, scale(unit(sub(origin, other)), length))
+    evidence.update(start_mm=origin, end_mm=target)
+    if length <= EPS_MM:
+        return {**evidence, "status": "UNKNOWN", "reason": "approach_length_below_resolution"}
+    segment = Edge.make_line(origin, target)
+    measure = BRepExtrema_DistShapeShape(segment.wrapped, solid.wrapped, EPS_MM)
+    if not measure.IsDone() or measure.NbSolution() < 1:
+        return {**evidence, "status": "UNKNOWN", "reason": "unresolved_approach_distance"}
+    radius = 0.0 if measure.InnerSolution() else measure.Value()
+    if not math.isfinite(radius) or radius < 0:
+        return {**evidence, "status": "UNKNOWN", "reason": "invalid_approach_distance"}
+    evidence.update(actual_radius_mm=radius, deviation_mm=radius - minimum)
+    if not measure.InnerSolution():
+        evidence.update(axis_point_mm=measure.PointOnShape1(1).Coord(),
+                        solid_point_mm=measure.PointOnShape2(1).Coord())
+    if abs(radius - minimum) <= EPS_MM:
+        return {**evidence, "status": "UNKNOWN", "reason": "approach_radius_near_limit"}
+    if radius < minimum:
+        return {**evidence, "status": "FAIL", "reason": "insufficient_approach_clearance"}
+    return {**evidence, "status": "PASS"}

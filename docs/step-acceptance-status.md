@@ -203,3 +203,16 @@ limit of 3.93700787402e-9 inch. A 1e-9 inch offset passed. Offsets of
 radian units and angle-typed length values. Focused replay passed 78 tests
 and all 342 solids across 26 files. Missing uncertainty, non-manifold
 representations and curved-edge distances still need separate evidence.
+
+### Finite approach to a blind socket
+
+With a 20 mm outward path and 2.5 mm minimum radius, build123d,
+CadQuery and FreeCAD each exported a Ø6 socket below a cover joined
+by a rib. All three cover variants passed socket dimensions alone.
+The Ø2, Ø5 and Ø10 passages gave 1 mm FAIL, 2.5 mm UNKNOWN and 3 mm
+PASS respectively in all three tools. Nearest points can be on opposite
+sides of the same rim depending on STEP parameterization. Use the
+distance for grading. The STEP suite passed 123 tests before adding a
+rounded-end control. All 13 approach cases including that control passed.
+Next consider automated replay of independent authoring tools for these
+fixtures. This check does not model fixtures or machine motion.

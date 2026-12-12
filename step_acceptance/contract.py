@@ -66,7 +66,7 @@ def _check_fields(check: dict) -> dict:
         return check
     optional = {"required"}
     if kind == "cylindrical_hole":
-        optional |= {"opening_side", "length_mm", "length_tolerance_mm", "tip_angle_deg", "tip_angle_tolerance_deg"}
+        optional |= {"approach", "opening_side", "length_mm", "length_tolerance_mm", "tip_angle_deg", "tip_angle_tolerance_deg"}
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
@@ -84,6 +84,13 @@ def _check_fields(check: dict) -> dict:
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")
+        if "approach" in check:
+            if check["kind"] != "blind":
+                raise ValueError("approach requires a blind bore with one opening")
+            approach = check["approach"]
+            fields = {"length_mm", "minimum_radius_mm"}
+            _keys(approach, fields, set(), "approach")
+            check["approach"] = {key: _number(approach, key, positive=True) for key in sorted(fields)}
         if "opening_side" in check and (
             check["kind"] != "blind" or check["opening_side"] not in ("positive", "negative")
         ):
