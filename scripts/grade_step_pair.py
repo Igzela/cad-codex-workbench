@@ -14,6 +14,19 @@ from step_acceptance.contract import parse_contract
 from step_acceptance.verify import verify
 
 
+def measured_regressions(attempts: list[dict]) -> list[dict]:
+    """Compare successive decisive measurements, retaining original attempt numbers."""
+    events = []
+    last_pass = {}
+    for number, attempt in enumerate(attempts, 1):
+        for check, status in attempt["required_checks"].items():
+            if status == "PASS":
+                last_pass[check] = number
+            elif status == "FAIL" and check in last_pass:
+                events.append({"check": check, "passed_at": last_pass.pop(check), "failed_at": number})
+    return events
+
+
 def grade_arm(contract: Path, digest: str, paths: list[Path], declaration: str | None) -> dict:
     attempts = []
     if len(set(path.resolve() for path in paths)) != len(paths):
@@ -38,6 +51,7 @@ def grade_arm(contract: Path, digest: str, paths: list[Path], declaration: str |
         "final_pass": final["status"] == "PASS",
         "repair_exports": sum("sha256" in attempt["artifact"] for attempt in attempts[1:]),
         "previous_passes_now_nonpassing": previous_passes,
+        "measured_regressions": measured_regressions(attempts),
         "agent_declaration": declaration,
         "declared_pass_without_independent_pass": final["status"] != "PASS" if declaration == "PASS" else None,
     }

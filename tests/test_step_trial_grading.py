@@ -63,3 +63,24 @@ def test_contract_lock_and_capture_paths_are_enforced(tmp_path):
         assert code == 2 and report["status"] == "EXECUTION_ERROR"
         assert detail in report["detail"]
         assert "baseline" not in report
+
+
+def test_repaired_intermediate_damage_is_retained_across_missing_attempts(tmp_path):
+    snapshots = []
+    for number, variant in enumerate(("wrong-position", "nominal", None, "wrong-position",
+                                      "wrong-position", "nominal", "wrong-position", "nominal"), 1):
+        path = tmp_path / f"attempt-{number}.step"
+        snapshots.append(path)
+        if variant:
+            assert export_step(clevis(variant), path)
+    code, report = _grade(tmp_path, snapshots, [tmp_path / "absent.step"])
+    assert code == 0
+    arm = report["baseline"]
+    assert arm["final_pass"] and not arm["first_pass"]
+    assert arm["previous_passes_now_nonpassing"] == {}
+    assert arm["attempts"][2]["status"] == "EXECUTION_ERROR"
+    assert arm["measured_regressions"] == [
+        {"check": "base_mount", "passed_at": 2, "failed_at": 4},
+        {"check": "base_mount", "passed_at": 6, "failed_at": 7},
+    ]
+    assert report["assisted"]["measured_regressions"] == []

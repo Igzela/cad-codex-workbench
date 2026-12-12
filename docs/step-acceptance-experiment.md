@@ -96,3 +96,13 @@ the grader. The local calibration uses generated nominal and displaced
 hole STEP files plus missing and corrupt control artifacts. Agent
 decisions, time, provider token usage and independently adjudicated
 defect discoveries are recorded by the trial operator.
+
+Each arm also reports `measured_regressions` in chronological order.
+An event records a required check, its last passing attempt (`passed_at`)
+and the first subsequent measured failure (`failed_at`). Numbers start at
+one. A continued failure counts once until a new pass. Missing exports
+and unresolved measurements remain in the attempt history. They neither
+count as failures here nor reset the last observed pass. The two indices
+bound the change, which may have occurred during an unmeasured attempt.
+Events remain visible after recovery. Inspect the affected geometry before
+attributing a change to an unintended edit.

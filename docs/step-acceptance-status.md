@@ -179,3 +179,14 @@ limit of 3.93700787402e-9 inch. A 1e-9 inch offset passed. Offsets of
 radian units and angle-typed length values. Focused replay passed 78 tests
 and all 342 solids across 26 files. Missing uncertainty, non-manifold
 representations and curved-edge distances still need separate evidence.
+
+### Trial regression history
+
+The grader now retains observed regressions even when the final export
+recovers. On a seeded eight-attempt sequence the first/final comparison
+was empty. The history detected the mount passing at attempt 2 and failing
+at 4, then passing at 6 and failing at 7. Attempt 3 lacked an export,
+attempt 5 repeated the failure and attempt 8 recovered. All four grader
+calibrations passed after syncing the latest import checks (81 baseline
+focused tests passed before the new case). These are fixture results.
+Authorized model access is still needed for live paired trials.
