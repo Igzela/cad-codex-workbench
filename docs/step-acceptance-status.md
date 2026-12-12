@@ -535,3 +535,35 @@ At 0, 5e-8, 1e-7 and 5e-7 mm the observed verdicts were PASS, UNKNOWN,
 UNKNOWN and FAIL (9 mm³). Both UNKNOWN reports locate the Z extrema
 and leave the difference null. Directory and regression tests passed
 (17 tests). Next examine internal changes with unchanged outer bounds.
+
+### Interior motion at Boolean resolution
+
+A radius 1000 mm through bore in 3000 mm stock shifted 1e-7 mm
+laterally leaves the stock bounds unchanged. The symmetric difference
+is approximately 1.2 mm³ (4 × radius × depth × shift). Both comparisons
+reported zero and passed a 0.5 mm³ limit. The shared check now compares
+optimal bounds of the combined analytic cylindrical faces after a zero
+result. Both report UNKNOWN and locate both X extrema. Splitting a
+cylinder across faces still passes. An allowed region spanning the
+whole bore passes. A region with identical X projection but disjoint Y
+also passed previously and now reports UNKNOWN. Thirteen single-part
+regression tests passed including the directory reproduction.
+
+This check cannot see motion hidden by other cylinders or resolve
+flattened spline-only walls. Next investigate independent distance
+witnesses for protected subregions. Keep Boolean results separate
+from the independent evidence and preserve the original volume limits.
+
+### Missing thin partition cell
+
+At a 5e-7 mm bore offset the same model had a different failure mode.
+The difference should be approximately 6 mm³. CellsBuilder reported
+only 3.0000003 mm³ removed and nothing added, passing a 4 mm³ limit.
+A relative check on each 17.6 billion mm³ stock volume could miss this.
+The additional signed balance compares added minus removed against
+the measured change of stock volume. Keep the previous balance tests
+and scale the added check by cell volume with a 64 ULP cancellation
+allowance on input volumes. An inconsistency now yields UNKNOWN with
+the conflicting measurements. Assembly, contact, regression and
+alignment stop tests passed (75). This cannot detect equal losses on
+both sides. Next investigate independent local distance witnesses.

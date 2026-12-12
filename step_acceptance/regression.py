@@ -8,7 +8,7 @@ import json
 import math
 from pathlib import Path
 
-from build123d import Solid
+from build123d import Compound, GeomType, Solid
 from build123d.topology import downcast
 from OCP.BOPAlgo import BOPAlgo_CellsBuilder
 from OCP.Message import Message_Fail, Message_Warning
@@ -98,9 +98,10 @@ def partition_solids(reference: Solid, candidate: Solid, allowed: Solid | None =
     evidence = {"shared_mm3": shared, "shared_bounds_mm": common["bounds_mm"], "whole_model": {}}
     if allowed is not None:
         evidence["outside_allowed_box"] = {}
+    initial, final = reference.volume, candidate.volume
     for label, source, other, volume in (
-        ("removed", before, after, reference.volume),
-        ("added", after, before, candidate.volume),
+        ("removed", before, after, initial),
+        ("added", after, before, final),
     ):
         whole = _region(operation, (source,), (other,))
         evidence["whole_model"][label] = whole
@@ -118,6 +119,19 @@ def partition_solids(reference: Solid, candidate: Solid, allowed: Solid | None =
             ):
                 raise PartitionUncertain("partition_cell_outside_allowed_box", {"direction": label, "bounds_mm": bounds})
             evidence["outside_allowed_box"][label] = outside
+    # Stock-sized relative tolerances can hide a missing thin cell. The
+    # shared region cancels when subtracting the two volume identities.
+    removed = evidence["whole_model"]["removed"]["volume_mm3"]
+    added = evidence["whole_model"]["added"]["volume_mm3"]
+    stock_delta = final - initial
+    cell_delta = added - removed
+    noise = max(1e-7, 1e-9 * max(added, removed),
+                64 * max(math.ulp(initial), math.ulp(final)))
+    if abs(stock_delta - cell_delta) > noise:
+        raise PartitionUncertain("signed_volume_balance_failed", {
+            "stock_delta_mm3": stock_delta, "cell_delta_mm3": cell_delta,
+            "removed_mm3": removed, "added_mm3": added, "noise_mm3": noise,
+        })
     return evidence
 
 
@@ -137,6 +151,14 @@ def _allowed_solid(allowed_box: tuple[float, ...] | None) -> tuple[Solid | None,
 
 def unresolved_extrema(reference: dict, candidate: dict, limits: dict | None = None) -> list[dict]:
     """Return measurable changes in bounds unexplained by a zero Boolean difference."""
+    # A repair window that misses both envelopes cannot explain any
+    # motion, even when its projection contains the changed coordinate.
+    if limits is not None and all(
+        any(box["max_mm"][i] < limits["min_mm"][i] or
+            box["min_mm"][i] > limits["max_mm"][i] for i in range(3))
+        for box in (reference, candidate)
+    ):
+        limits = None
     changes = []
     for key, direction in (("min_mm", -1), ("max_mm", 1)):
         for axis, (before, after) in enumerate(zip(reference[key], candidate[key])):
@@ -150,6 +172,18 @@ def unresolved_extrema(reference: dict, candidate: dict, limits: dict | None = N
                     continue
             changes.append({"extremum": key, "axis": "xyz"[axis], "deviation_mm": change})
     return changes
+
+
+def unresolved_cylinders(reference: Solid, candidate: Solid, limits: dict | None = None) -> list[dict]:
+    """Check the combined analytic cylinder envelope without matching face indices."""
+    envelopes = []
+    for solid in (reference, candidate):
+        faces = solid.faces().filter_by(GeomType.CYLINDER)
+        if not faces:
+            return []
+        envelopes.append(bounds_mm(Compound(faces).wrapped))
+    return [{"scope": "cylindrical_faces", **change}
+            for change in unresolved_extrema(*envelopes, limits)]
 
 
 def compare_steps(
@@ -206,11 +240,13 @@ def compare_steps(
         graded_volume = math.fsum(region["volume_mm3"] for region in evidence[graded_scope].values())
         json.dumps(evidence, allow_nan=False)
         comparison = {**report, "graded_scope": graded_scope, "graded_volume_mm3": graded_volume, "changes": evidence}
-        if graded_volume == 0 and (extrema := unresolved_extrema(
-            inputs["reference"]["bounds_mm"], inputs["candidate"]["bounds_mm"], limits
-        )):
-            return {**comparison, "status": "UNKNOWN", "reason": "zero_partition_with_changed_extrema",
-                    "bounds_changes": extrema}
+        if graded_volume == 0:
+            extrema = unresolved_extrema(
+                inputs["reference"]["bounds_mm"], inputs["candidate"]["bounds_mm"], limits
+            ) or unresolved_cylinders(*solids, limits)
+            if extrema:
+                return {**comparison, "status": "UNKNOWN", "reason": "zero_partition_with_changed_extrema",
+                        "bounds_changes": extrema}
         return {**comparison, "status": "PASS" if graded_volume <= tolerance_mm3 else "FAIL"}
     except PartitionUncertain as exc:
         return {**report, "status": "UNKNOWN", "reason": exc.reason, "detail": exc.detail}

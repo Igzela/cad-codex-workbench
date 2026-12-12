@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from step_acceptance.regression import unresolved_extrema
+from step_acceptance.regression import unresolved_cylinders, unresolved_extrema
 from step_acceptance.verify import StepGeometry, bounds_mm
 
 
@@ -72,6 +72,7 @@ def compare_file(base, current):
             other = remaining.pop(nearest)[-1]
             if difference == 0:
                 changes = unresolved_extrema(bounds_mm(ref.wrapped), bounds_mm(other.wrapped))
+                changes = changes or unresolved_cylinders(ref, other)
                 if changes:
                     return {**report, "status": "UNKNOWN", "bounds_changes": changes,
                             "errors": ["zero symmetric difference with changed extrema"]}
