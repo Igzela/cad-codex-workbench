@@ -206,3 +206,15 @@ Every candidate can be consumed once. Three directory tests passed,
 including a duplicate corner in place of its mate which still fails by
 56 mm³. Matching remains greedy for nonidentical envelopes and cannot
 certify persistent product identity or BOM membership.
+
+### Delivery file inventory
+
+A baseline with one unchanged STEP and a candidate also containing
+spare.step and unplanned.STP previously exited zero. Default mode remains
+a subset replay, with both STEP extensions now recognized on both sides.
+Use --exact-inventory to require a complete top-level delivery. The same
+trial returned 1 with two localized failures and an unchanged PASS.
+Four directory tests passed, including an empty strict baseline
+(NOT_TESTED) and missing directory (EXECUTION_ERROR). The name check
+does not inspect subdirectories or infer BOM identity. Next evaluate
+ambiguous spatial matches before changing the greedy assignment.

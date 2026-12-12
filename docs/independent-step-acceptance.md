@@ -203,3 +203,14 @@ python docs/acceptance-evidence/compare_geometry.py outputs/external-build123d o
 Add `--move-mount` to the FreeCAD clevis command to shift the mounting bore
 1 mm. The independent position check then fails while total volume passes.
 [Three-backend replay evidence](acceptance-evidence/step-backend-replay.json)
+
+### Exact delivery inventory
+
+Run `python docs/acceptance-evidence/compare_geometry.py baseline candidate --exact-inventory`
+when the top-level STEP file list is part of acceptance. Both modes compare
+every baseline .step or .stp entry (case-insensitive extension, exact
+filename). Default replay permits extra candidate files for legacy subsets.
+Strict mode reports each unexpected STEP name as FAIL without inventing
+a measured difference. An empty strict baseline is NOT_TESTED. Both modes
+exit nonzero without evidence. Subdirectories, other formats, product
+identity and BOM completeness are outside this comparison.
