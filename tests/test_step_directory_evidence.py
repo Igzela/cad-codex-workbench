@@ -1,0 +1,97 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from build123d import Compound, Plane, Solid, export_step
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "docs/acceptance-evidence/compare_geometry.py"
+
+
+def test_directory_rejects_lost_topology_and_reports_every_baseline(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+    block = Solid.make_box(10, 10, 10)
+    sheet = Solid.make_box(20, 20, 20).faces()[-1]
+    assert export_step(block, baseline / "mixed.step")
+    assert export_step(Compound(children=[block, sheet]), current / "mixed.step")
+    sheet = Solid.make_box(20, 20, 20).faces()[-1]
+    assert export_step(sheet, baseline / "surface.step")
+    (current / "surface.step").write_bytes((baseline / "surface.step").read_bytes())
+    for name in ("missing", "corrupt", "moved", "same"):
+        (baseline / f"{name}.step").write_bytes((baseline / "mixed.step").read_bytes())
+    (current / "corrupt.step").write_bytes(b"INVALID STEP")
+    (current / "same.step").write_bytes((baseline / "same.step").read_bytes())
+    assert export_step(Solid.make_box(10, 10, 10, Plane(origin=(1, 0, 0))), current / "moved.step")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    assert rows["mixed.step"]["status"] == "UNSUPPORTED"
+    assert "candidate: mixed_solid" in rows["mixed.step"]["errors"][0]
+    assert rows["surface.step"]["status"] == "FAIL"
+    assert rows["surface.step"]["solids"] == 0
+    for name in ("missing", "corrupt"):
+        assert rows[f"{name}.step"]["status"] == "EXECUTION_ERROR"
+    for name in ("mixed", "surface", "missing", "corrupt"):
+        assert rows[f"{name}.step"]["max_symmetric_difference_mm3"] is None
+    assert rows["same.step"]["status"] == "PASS"
+    assert rows["moved.step"]["status"] == "FAIL"
+    assert abs(rows["moved.step"]["max_symmetric_difference_mm3"] - 200) < 1e-6
+
+
+def test_equal_center_members_ignore_export_order_but_still_grade_material(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+
+    def write_pair(folder, name, radius, reverse):
+        pin = Solid.make_cylinder(radius, 10)
+        sleeve = Solid.make_cylinder(10, 10) - Solid.make_cylinder(5, 12, Plane(origin=(0, 0, -1)))
+        pair = Compound(children=[sleeve, pin] if reverse else [pin, sleeve])
+        assert export_step(pair, folder / name)
+
+    for name, radius in (("same.step", 4), ("changed.step", 3.5)):
+        write_pair(baseline, name, 4, False)
+        write_pair(current, name, radius, True)
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    assert rows["same.step"]["status"] == "PASS", rows
+    assert rows["same.step"]["max_symmetric_difference_mm3"] < 1e-6
+    assert rows["changed.step"]["status"] == "FAIL"
+    assert abs(rows["changed.step"]["max_symmetric_difference_mm3"] - 117.80972451) < 1e-6
+
+
+def test_disjoint_corner_pieces_with_identical_envelopes_and_volumes(tmp_path):
+    def corner(offset):
+        shape = (Solid.make_box(10, 1, 1, Plane(origin=(0, offset, offset)))
+                 + Solid.make_box(1, 10, 1, Plane(origin=(offset, 0, offset)))
+                 + Solid.make_box(1, 1, 10, Plane(origin=(offset, offset, 0))))
+        return shape.translate((14, 0, 0))
+
+    assert abs(corner(0).distance_to(corner(9)) - 8) < 1e-6
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    for folder, offsets in ((baseline, (0, 9)), (current, (9, 0))):
+        folder.mkdir()
+        pair = Compound(children=[corner(offset) for offset in offsets])
+        assert export_step(pair, folder / "corners.step")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)[0]["max_symmetric_difference_mm3"] < 1e-6
+
+    # Duplicating one member must not match the other member to the same
+    # candidate, even though every solid has the same envelope and volume.
+    assert export_step(Compound(children=[corner(0), corner(0)]), current / "duplicate.step")
+    (baseline / "duplicate.step").write_bytes((baseline / "corners.step").read_bytes())
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    assert rows["duplicate.step"]["status"] == "FAIL"
+    assert abs(rows["duplicate.step"]["max_symmetric_difference_mm3"] - 56) < 1e-6

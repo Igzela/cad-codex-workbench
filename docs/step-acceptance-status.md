@@ -426,3 +426,38 @@ attempt 5 repeated the failure and attempt 8 recovered. All four grader
 calibrations passed after syncing the latest import checks (81 baseline
 focused tests passed before the new case). These are fixture results.
 Authorized model access is still needed for live paired trials.
+
+### Directory evidence integrity
+
+The historical directory comparison returned PASS and 0 mm³ for a pair
+of sheet-only STEP files and also for a valid cube with an added loose
+sheet. Sampling solids alone discarded those defects. The script now
+uses the independent STEP integrity gate before pairing. The real-file
+regression reports FAIL and UNSUPPORTED respectively. Missing and
+corrupt candidates remain EXECUTION_ERROR rows, and unavailable volume
+differences are null. A translated 10 mm cube still fails at 200 mm³.
+Next investigate equal-center matching for reversed assembly order.
+
+### Concentric directory comparison
+
+Reversing the member order of a concentric Ø8 pin and Ø10/20 sleeve
+produced a false 2858.849315 mm³ difference with nearest-center matching.
+The legacy directory helper now breaks equal-center ties by envelope
+size then volume, and still measures each matched pair by intersection.
+The reversed pair passes. Reducing the pin to Ø7 produces a measured
+117.809725 mm³ difference and fails. Both regression tests passed.
+This is a baseline-file comparison. Extra candidate files are ignored.
+Matching remains greedy. Identical centers, extents and volumes can still
+leave multiple possible pairings, so inspect those cases individually.
+
+### Identical envelopes and volumes
+
+Two disjoint corner protectors 8 mm apart have the same envelope and
+28 mm³ of material each. Reversing their export order at X = 14 mm
+reproduced a 56 mm³ false difference even after the volume tie-break.
+The helper now compares occupied volume for equally ranked candidates.
+Volume difference is only a lower bound to avoid redundant intersections.
+Every candidate can be consumed once. Three directory tests passed,
+including a duplicate corner in place of its mate which still fails by
+56 mm³. Matching remains greedy for nonidentical envelopes and cannot
+certify persistent product identity or BOM membership.
