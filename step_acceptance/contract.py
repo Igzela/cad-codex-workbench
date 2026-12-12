@@ -29,6 +29,7 @@ CHECK_FIELDS = {
     "volume": {"expected_mm3", "tolerance_mm3"},
     "planar_contact": {"first_inside_mm", "second_inside_mm", "axis", "minimum_area_mm2"},
     "solid_clearance": {"first_inside_mm", "second_inside_mm", "minimum_mm"},
+    "center_of_volume": {"expected_mm", "tolerance_mm"},
     "cylindrical_hole": {
         "kind", "position_mm", "axis", "search_radius_mm",
         "diameter_mm", "diameter_tolerance_mm", "position_tolerance_mm", "angle_tolerance_deg",
@@ -118,6 +119,9 @@ def _check_fields(check: dict) -> dict:
             check["maximum_mm"] = _number(check, "maximum_mm", positive=True)
             if check["maximum_mm"] <= check["minimum_mm"]:
                 raise ValueError("maximum_mm must exceed minimum_mm")
+    elif kind == "center_of_volume":
+        check["expected_mm"] = _vector(check["expected_mm"], "expected_mm")
+        check["tolerance_mm"] = _number(check, "tolerance_mm")
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")
