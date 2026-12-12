@@ -1,6 +1,6 @@
 # Alignment stop integration trial
 
-This local integration case requires the combined acceptance branches.
+This integration case combines independent geometry checks.
 It has no registration in the structured part families. Independently
 review the contract digest before running it. The generator never reads
 the contract. The verifier accepts a directory of external STEP files
@@ -24,8 +24,10 @@ centroid target in stop.yaml. The shift case moves the locating hole
 ## Replay
 
 From the repository root, with the Workbench environment active, use a
-fresh folder and separate optional authoring environments. The supplied
-archive also includes nine exports for replay without these authoring tools.
+fresh folder and separate optional authoring environments. Run
+`python -m pytest -q tests/test_stop_trial.py` to replay nine frozen exports
+without these authoring tools. They were generated with build123d 0.13.0,
+CadQuery 2.7.0 and FreeCAD 1.0.0. SHA256SUMS covers decompressed files.
 
 ```bash
 trial=examples/step_acceptance/stop_trial

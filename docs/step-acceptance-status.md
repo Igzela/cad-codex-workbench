@@ -481,10 +481,9 @@ could not serve as a valid rotated control. No threshold was increased.
 Investigate independent evidence for the relative axis offset before
 grading rounded flattened axes.
 
-## Local integration handoff
+## Integrated replay
 
-This checkout combines review heads #20 through #32 without merging
-any GitHub PR. The acceptance tree through #31 with the original
+This trial combines review heads #20 through #32. The acceptance tree through #31 with the original
 counterbore branch was extended with the #32 directory changes and then
 the exact shared-placement proof in #23. The latter change is restricted
 to the counterbore evaluator, tests and documentation. Manual integration
@@ -498,8 +497,7 @@ tools. The shifted and reversed variants all failed as specified.
 Differences measured 14.398500 and 226.194671 mm³ respectively.
 These are controlled geometry exports. There are no live Agent metrics.
 
-Priorities are human review of branch dependencies, then automated
-replay of the cross-branch case once those interfaces land. Next isolate
+The frozen exports run in tests/test_stop_trial.py. Next isolate
 flattened FreeCAD placement rounding and ambiguous trimmed spline
 projections. Keep these cases unresolved until stronger evidence exists.
 Native SolidWorks still requires a separate Windows session.
