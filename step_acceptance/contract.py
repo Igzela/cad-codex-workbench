@@ -79,6 +79,8 @@ def _check_fields(check: dict) -> dict:
         optional |= {"length_mm", "length_tolerance_mm"}
     if kind in ("solid_clearance", "planar_contact"):
         optional |= {"first_bounds", "second_bounds"}
+    if kind == "planar_contact":
+        optional.add("support_mode")
     if kind == "solid_clearance":
         optional.add("maximum_mm")
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
@@ -99,6 +101,8 @@ def _check_fields(check: dict) -> dict:
                 _keys(check[key], CHECK_FIELDS["bounding_box"], set(), key)
                 check[key] = _box_fields(check[key])
         if kind == "planar_contact":
+            if check.get("support_mode", "single") not in ("single", "coplanar_total"):
+                raise ValueError("support_mode must be single or coplanar_total")
             if check["axis"] not in ("x", "y", "z"):
                 raise ValueError("axis must be x, y or z from first to second")
             check["minimum_area_mm2"] = _number(check, "minimum_area_mm2", positive=True)

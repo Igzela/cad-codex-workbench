@@ -245,7 +245,12 @@ optional bounds) use the same selection rules as `solid_clearance`. Orient
 `axis` along positive world x, y or z from the first solid to the second.
 The first solid must present one outward planar face at its maximum and
 the second one at its minimum. A side face or cylindrical line tangency
-cannot establish this requirement. Split supports remain unresolved.
+cannot establish this requirement. The default `support_mode: single` leaves
+split supports unresolved. Use `support_mode: coplanar_total` only for a
+combined area requirement. It groups exactly coplanar extreme patches on
+each member before taking the common area. A raised foot outside the
+resolution guard contributes no area. Distinct levels inside that guard
+remain UNKNOWN. The total cannot prove that each foot is loaded.
 
 Require coincident support coordinates, zero measured common solid volume
 and a common trimmed area above `minimum_area_mm2`. Inspect

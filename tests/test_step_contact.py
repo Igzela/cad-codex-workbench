@@ -67,9 +67,52 @@ def test_x_face_and_cylindrical_tangency(tmp_path):
     assert row["reason"] == "no_unique_axis_aligned_support_face"
 
 
-@pytest.mark.parametrize("key, value", [("axis", "xy"), ("minimum_area_mm2", 0), ("maximum_mm", 1)])
+@pytest.mark.parametrize("key, value", [("axis", "xy"), ("minimum_area_mm2", 0), ("maximum_mm", 1), ("support_mode", "any")])
 def test_invalid_contact_contract(key, value):
     contract = yaml.safe_load(EXAMPLE.read_bytes())
     contract["checks"][-1][key] = value
     with pytest.raises(ValueError, match=key):
         parse_contract(yaml.safe_dump(contract).encode())
+
+
+@pytest.mark.parametrize("lift, mode, status, area", [
+    (0, "single", "UNKNOWN", None),
+    (0, "coplanar_total", "PASS", 40),
+    (0.5, "coplanar_total", "FAIL", 20),
+    (1e-6, "coplanar_total", "FAIL", 20),
+    (1e-8, "coplanar_total", "UNKNOWN", None),
+])
+def test_split_feet_only_sum_coincident_patches(tmp_path, lift, mode, status, area):
+    from build123d import Face, Solid, Wire
+
+    # A Boolean cut can discard a microscopic lift before STEP export.
+    profile = Wire.make_polygon([
+        (0, 0, 5), (2, 0, 5), (2, 0, 7), (8, 0, 7), (8, 0, 5 + lift),
+        (10, 0, 5 + lift), (10, 0, 10), (0, 0, 10),
+    ])
+    feet = Solid.extrude(Face(profile), (0, 10, 0))
+    row = _measure(tmp_path, box(10, 10, 5), feet, support_mode=mode, second_inside_mm=[1, 2, 8])
+    assert row["status"] == status, row
+    if area is not None:
+        assert row["actual_area_mm2"] == pytest.approx(area)
+        assert row["support_face_counts"] == [1, 2 if not lift else 1]
+    elif lift:
+        assert row["reason"] == "unresolved_support_levels"
+        assert row["detail"]["levels_mm"][1] - 5 == pytest.approx(lift, abs=1e-12)
+
+
+def test_crossed_split_seats_measure_four_patches(tmp_path):
+    base = box(10, 10, 5) - box(12, 6, 3, (-1, 2, 3))
+    feet = box(10, 10, 5, (0, 0, 5)) - box(6, 12, 3, (2, -1, 4))
+    row = _measure(tmp_path, base, feet, support_mode="coplanar_total", second_inside_mm=[1, 2, 8])
+    assert row["status"] == "FAIL", row
+    assert row["support_face_counts"] == [2, 2]
+    assert row["actual_area_mm2"] == pytest.approx(16)
+
+
+def test_near_coincident_trim_cannot_pass_at_rounded_area(tmp_path):
+    # Native face common can return 100 even though the analytic area is 99.999997.
+    row = _measure(tmp_path, box(10, 10, 5), box(10, 10, 5, (3e-7, 0, 5)),
+                   second_inside_mm=[2, 2, 7], minimum_area_mm2=99.999999)
+    assert row["status"] == "UNKNOWN", row
+    assert row["reason"] == "contact_area_near_limit"

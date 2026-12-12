@@ -167,3 +167,16 @@ separate negative fixture to 28 mm² rejects the drilled support.
 Run `python -m pytest -q tests/test_step_contact.py` for the build123d replay.
 Next check split coplanar seats and near-coincident trim boundaries before
 extending support. FreeCAD replay of this specific check is pending.
+
+### Split supports
+
+Opt-in `coplanar_total` measured two 20 mm² feet as 40 mm². Lifting one
+0.5 or 0.000001 mm left 20 mm². A 1e-8 mm lift remained UNKNOWN in
+build123d and CadQuery exports. Subtracting a microscopic slice to generate
+the defect erased it before export. Extruding the actual stepped outline
+preserved the difference and exposed a false common area of 40 mm² from a
+naive face union. Crossed split supports measured four patches totaling
+16 mm². A lateral shift of 3e-7 mm yielded 100 instead of 99.999997 mm²
+from OCCT, so a threshold of 99.999999 stays UNKNOWN under the area guard.
+Next prioritize patch-level evidence for a missing foot in total-area
+checks. A total alone cannot establish support at every intended location.

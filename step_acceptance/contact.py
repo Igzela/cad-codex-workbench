@@ -11,7 +11,7 @@ from step_acceptance.regression import PartitionUncertain, _check_partition, _sh
 from step_acceptance.verify import bounds_mm
 
 
-def _support(solid, axis, sign):
+def _support(solid, axis, sign, mode):
     limit = bounds_mm(solid.wrapped)["max_mm" if sign > 0 else "min_mm"][axis]
     candidates = []
     for face in solid.faces():
@@ -23,9 +23,15 @@ def _support(solid, axis, sign):
         location = BRepAdaptor_Surface(face.wrapped).Plane().Location().Coord()[axis]
         if abs(location - limit) <= RESOLUTION_MM:
             candidates.append((face, location))
-    if len(candidates) != 1:
+    if not candidates or (mode == "single" and len(candidates) != 1):
         raise PartitionUncertain("no_unique_axis_aligned_support_face", {"sign": sign, "hits": len(candidates)})
-    return candidates[0]
+    # A face partition can silently flatten a second, slightly lifted foot.
+    # Only combine patches on the exact same imported analytic plane.
+    levels = sorted({location for _, location in candidates})
+    if len(levels) != 1:
+        raise PartitionUncertain("unresolved_support_levels", {"sign": sign, "levels_mm": levels})
+    faces = [face for face, _ in candidates]
+    return (faces[0] if len(faces) == 1 else Compound(faces)), levels[0]
 
 
 def _common_area(first, second):
@@ -52,13 +58,15 @@ def measure_contact(check, solids):
     first, second, selectors = select_pair(check, solids)
     axis = "xyz".index(check["axis"])
     required = check["minimum_area_mm2"]
+    mode = check.get("support_mode", "single")
     evidence = {**selectors, "method": "opposed support planes and OCCT face and solid partitions",
-                "axis": check["axis"], "minimum_area_mm2": required}
+                "axis": check["axis"], "minimum_area_mm2": required, "support_mode": mode}
     if first is None:
         return evidence
     try:
-        lower, high = _support(first, axis, 1)
-        upper, low = _support(second, axis, -1)
+        lower, high = _support(first, axis, 1, mode)
+        upper, low = _support(second, axis, -1, mode)
+        evidence["support_face_counts"] = [len(lower.faces()), len(upper.faces())]
         gap = low - high
         evidence.update(support_planes_mm=[high, low], signed_plane_gap_mm=gap)
         # Native common faces and distance can both collapse a tiny gap.
