@@ -68,21 +68,28 @@ def _check_closed_shell(shell, index: int, limit, residuals, rings, coverage) ->
         coverage["shells_with_unhandled_loops"] += 1
     if limit is None:
         coverage["shells_without_distance_limit"] += 1
+        if uses:
+            _record_unmeasured(coverage, next(iter(uses)), index, "missing_shell_distance_limit")
         coverage["ring_supports"]["not_tested"] += len(ring_supports)
     else:
         for edge in uses:
-            if edge in residuals:
-                edge_index, kind, distance = residuals[edge]
-                # A topological edge can use only part of a spline. Missing
-                # its natural endpoints is inconclusive for a trimmed edge.
-                if kind == "spline" and distance > limit:
-                    continue
-                coverage["endpoint_checks"][kind] += 1
-                if distance > limit:
-                    raise ValueError(
-                        f"{location} {kind} edge at model index {edge_index} has endpoint distance "
-                        f"{distance:.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
-                    )
+            if edge not in residuals:
+                _record_unmeasured(coverage, edge, index, "unsupported_curve_or_vertices")
+                continue
+            edge_index, kind, distance = residuals[edge]
+            # A topological edge can use only part of a spline. Missing
+            # its natural endpoints is inconclusive for a trimmed edge.
+            if kind == "spline" and distance > limit:
+                _record_unmeasured(coverage, edge, index, "natural_spline_endpoints_do_not_match",
+                                   edge_index=edge_index, max_endpoint_distance=distance,
+                                   length_uncertainty=limit)
+                continue
+            coverage["endpoint_checks"][kind] += 1
+            if distance > limit:
+                raise ValueError(
+                    f"{location} {kind} edge at model index {edge_index} has endpoint distance "
+                    f"{distance:.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
+                )
 
         for edge_index, ring, support in ring_supports:
             method = _check_ring_support(ring, support, limit, edge_index)
@@ -92,6 +99,26 @@ def _check_closed_shell(shell, index: int, limit, residuals, rings, coverage) ->
         unbalanced = sum(len(directions) != 2 or directions[0] == directions[1] for directions in uses.values())
         if unbalanced:
             raise ValueError(f"{location} has {unbalanced} edges without two opposing uses")
+
+
+def _record_unmeasured(coverage, edge, shell_index, reason, **details):
+    """Limit evidence to one example, in source coordinates before assembly placement."""
+    if "first_unmeasured_edge" in coverage:
+        return
+    example = {"shell_index": shell_index, "reason": reason, **details}
+    if isinstance(edge, StepShape_EdgeCurve):
+        curve = edge.EdgeGeometry()
+        if isinstance(curve, StepGeom_SurfaceCurve):
+            curve = curve.Curve3d()
+        example["curve_type"] = type(curve).__name__
+        vertices = (edge.EdgeStart(), edge.EdgeEnd())
+        if all(isinstance(v, StepShape_VertexPoint) for v in vertices):
+            points = [v.VertexGeometry() for v in vertices]
+            if all(isinstance(p, StepGeom_CartesianPoint) and p.NbCoordinates() == 3 for p in points):
+                coords = [tuple(p.CoordinatesValue(i) for i in (1, 2, 3)) for p in points]
+                if all(math.isfinite(x) for point in coords for x in point):
+                    example["endpoints"] = coords
+    coverage["first_unmeasured_edge"] = {"frame": "step_local", "units": "native", **example}
 
 
 def _position(point):

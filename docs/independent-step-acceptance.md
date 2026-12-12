@@ -233,3 +233,11 @@ Both distances must be within the representation uncertainty. A mismatch
 can indicate an interior trim, so it remains unmeasured and blocks a
 required endpoint check as UNSUPPORTED. This positive evidence does not
 establish spline shape between endpoints or parameter uniqueness.
+
+When evidence is incomplete, look for
+`artifact.exchange_coverage.first_unmeasured_edge`. It gives one example,
+including the shell reader index, reason and available curve and endpoint
+data. These coordinates are local to the STEP declaration in native units,
+before assembly placement. The distance for a spline compares its natural
+domain ends to the vertices. It cannot establish that the vertices lie
+off the trimmed curve. Reader indices are local to this artifact.

@@ -225,3 +225,15 @@ the underlying parabola or reversing poles alone left 213.333333 mm³
 unchanged but one edge unsupported. 96 focused tests passed.
 Next investigate trimmed spline projection ambiguity and off-curve cases.
 Keep positive endpoint evidence separate from proof of the full path.
+
+### Locating incomplete endpoint evidence
+
+On ea45850 the full suite passed 286 tests with one skip. A temporary
+integration with the planar seat branch 0a43e5b passed 177 STEP tests.
+Diagnostics now show the first unmeasured edge in source coordinates.
+The focused suite passed 96 tests including missing accuracy, ellipse,
+reversed poles and extended domain. On an open self-crossing spline,
+OCCT projection of the crossing returned parameters 2.828427 and
+12.957417 with distances below 3e-16. Taking a nearest parameter alone
+would lose ambiguity. Keep projections diagnostic until ordered, unique
+trim evidence can be established.

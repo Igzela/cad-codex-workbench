@@ -726,10 +726,17 @@ def test_required_shell_endpoint_evidence_is_not_vacuous(tmp_path, variant, stat
     assert coverage["shell_edges"] == sum(counts)
     assert coverage["endpoint_checks"] == {**dict(zip(("straight", "circular", "not_tested"), counts)), "spline": 0}
     if variant == "bore":
+        assert "first_unmeasured_edge" not in coverage
         assert coverage["ring_supports"] == {"maximum": 4, "sampled": 0, "not_tested": 0}
     elif variant == "missing_accuracy":
         assert coverage["ring_supports"]["not_tested"] == 4
         assert coverage["shells_without_distance_limit"] == 1
+        assert coverage["first_unmeasured_edge"]["reason"] == "missing_shell_distance_limit"
+    else:
+        sample = coverage["first_unmeasured_edge"]
+        assert sample["curve_type"] == "StepGeom_Ellipse"
+        assert sample["frame"] == "step_local" and sample["units"] == "native"
+        assert len(sample["endpoints"]) == 2
 
 
 def test_spline_endpoint_evidence_requires_matching_natural_domain(tmp_path):
@@ -771,3 +778,8 @@ def test_spline_endpoint_evidence_requires_matching_natural_domain(tmp_path):
         counts = _checks(report)["edges"]["actual"]
         assert counts["spline"] == witnessed
         assert counts["not_tested"] == 2 - witnessed
+        if status == "UNSUPPORTED":
+            sample = report["artifact"]["exchange_coverage"]["first_unmeasured_edge"]
+            assert sample["reason"] == "natural_spline_endpoints_do_not_match"
+            assert sample["max_endpoint_distance"] > sample["length_uncertainty"]
+            assert sample["endpoints"] == [(0, 0, 4), (8, 0, 4)]
