@@ -70,3 +70,33 @@ def test_nearby_counterbores_are_ambiguous(tmp_path):
     assert report["status"] == "UNKNOWN", report
     assert report["checks"][0]["reason"] == "ambiguous_counterbores"
     assert report["checks"][0]["candidate_count"] == 2
+
+
+@pytest.mark.parametrize("angle, offset, status", [
+    (15, 0, "PASS"), (30, 0, "PASS"), (90, 0, "PASS"),
+    (30, 0.001, "UNKNOWN"), (90, 0.4, "UNKNOWN"),
+])
+def test_shared_rotation_preserves_exact_local_coaxiality(tmp_path, angle, offset, status):
+    import math
+    from build123d import Axis
+
+    part = box(20, 20, 10) - cylinder(3, 12, (10, 10, -1))
+    part -= cylinder(5, 6, (10 + offset, 10, 6))
+    artifact = tmp_path / "rotated.step"
+    assert export_step(part.rotate(Axis.Y, angle), artifact)
+    sine, cosine = math.sin(math.radians(angle)), math.cos(math.radians(angle))
+    contract = yaml.safe_load(CONTRACT.read_bytes())
+    contract["checks"][0].update(axis=[sine, 0, cosine],
+                                 position_mm=[10 * cosine + 4 * sine, 10, 4 * cosine - 10 * sine])
+    source = tmp_path / "rotated.yaml"
+    source.write_text(yaml.safe_dump(contract))
+    report = verify(source, artifact)
+    assert report["status"] == status, report
+    row = report["checks"][0]
+    if offset:
+        assert row["reason"] == "no_proven_counterbore_at_datum"
+    else:
+        assert row["actual"]["counterbore_depth_mm"] == pytest.approx(4)
+        assert row["actual"]["shoulder_mm"] == pytest.approx(
+            (10 * cosine + 6 * sine, 10, 6 * cosine - 10 * sine), abs=1e-9,
+        )

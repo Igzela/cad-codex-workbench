@@ -234,3 +234,10 @@ python docs/acceptance-evidence/compare_geometry.py outputs/external-build123d o
 Add `--move-mount` to the FreeCAD clevis command to shift the mounting bore
 1 mm. The independent position check then fails while total volume passes.
 [Three-backend replay evidence](acceptance-evidence/step-backend-replay.json)
+
+A shared STEP placement allows the counterbore check to compare both
+analytic cylinder axes exactly in their common local frame. Positions
+and opening directions in the report stay in STEP world coordinates.
+An export that bakes the rotation into independently rounded cylinder
+origins can still yield UNKNOWN. Positional tolerance on a mounting
+hole does not authorize eccentricity between pilot and recess.

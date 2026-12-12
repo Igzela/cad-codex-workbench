@@ -6,6 +6,9 @@ from dataclasses import dataclass
 import math
 
 from build123d import GeomType
+from OCP.BRep import BRep_Tool
+from OCP.Geom import Geom_CylindricalSurface
+from OCP.TopLoc import TopLoc_Location
 
 from step_acceptance.holes import (
     EPS_MM,
@@ -32,6 +35,21 @@ def _neighbor(neighbors_by_edge, edge, wall):
     return neighbors[0] if len(neighbors) == 1 else None
 
 
+def _coaxial(pilot, recess, axes) -> bool:
+    # A shared rigid placement preserves coincidence. Testing the local
+    # axes avoids subtracting two independently transformed world points.
+    first, second = TopLoc_Location(), TopLoc_Location()
+    a = BRep_Tool.Surface_s(pilot.wrapped, first)
+    b = BRep_Tool.Surface_s(recess.wrapped, second)
+    if first.IsEqual(second) and all(isinstance(s, Geom_CylindricalSurface) for s in (a, b)):
+        position, axis = a.Axis().Location().Coord(), a.Axis().Direction().Coord()
+        other, direction = b.Axis().Location().Coord(), b.Axis().Direction().Coord()
+    else:
+        position, axis = axes[pilot]
+        other, direction = axes[recess]
+    return cross(axis, direction) == (0, 0, 0) and cross(sub(other, position), axis) == (0, 0, 0)
+
+
 def _join_shoulder(solid, pilot, rim_index, profiles, neighbors_by_edge, axes) -> Counterbore | None:
     position, axis = axes[pilot]
     rims, stations = profiles[pilot]
@@ -48,8 +66,7 @@ def _join_shoulder(solid, pilot, rim_index, profiles, neighbors_by_edge, axes) -
     recess = _neighbor(neighbors_by_edge, outer, shoulder)
     if recess not in profiles or recess.radius <= pilot.radius:
         return None
-    recess_pos, recess_axis = axes[recess]
-    if cross(axis, recess_axis) != (0, 0, 0) or cross(sub(recess_pos, position), axis) != (0, 0, 0):
+    if not _coaxial(pilot, recess, axes):
         return None
     recess_rims, _ = profiles[recess]
     if outer not in recess_rims:
