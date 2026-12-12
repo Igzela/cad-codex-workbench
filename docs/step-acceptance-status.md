@@ -461,3 +461,22 @@ Every candidate can be consumed once. Three directory tests passed,
 including a duplicate corner in place of its mate which still fails by
 56 mm³. Matching remains greedy for nonidentical envelopes and cannot
 certify persistent product identity or BOM membership.
+
+### Rotated counterbores
+
+Rotating a known coaxial pair about Y by 15°, 30° and 90° yielded
+UNKNOWN in build123d exports. The measured world-coordinate cross
+products had residuals from 2.2e-16 to 8.9e-16 mm. OCCT BRep_Tool.Surface
+with an output TopLoc_Location exposes the untransformed analytic axes.
+When the placements are identical, testing their exact local coincidence
+preserves the same requirement. In all other cases the original exact
+world comparison remains. The pilot position, direction and shoulder
+are still measured in world coordinates.
+
+All six rotated build123d and CadQuery cases passed. The 0.001 and 0.4 mm
+offset controls remained UNKNOWN. Direct FreeCAD 1.0 export flattened
+the placements into rounded coordinates and all three remained UNKNOWN.
+A single-feature document export retained an unrotated solid, so it
+could not serve as a valid rotated control. No threshold was increased.
+Investigate independent evidence for the relative axis offset before
+grading rounded flattened axes.

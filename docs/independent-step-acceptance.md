@@ -491,3 +491,10 @@ on a boundary, including a face seam, is unresolved unless the other
 member definitely misses it. A projected point off the plane fails outside
 the resolution guard. These local tests establish neither minimum area
 per foot nor continuous contact between the points.
+
+A shared STEP placement allows the counterbore check to compare both
+analytic cylinder axes exactly in their common local frame. Positions
+and opening directions in the report stay in STEP world coordinates.
+An export that bakes the rotation into independently rounded cylinder
+origins can still yield UNKNOWN. Positional tolerance on a mounting
+hole does not authorize eccentricity between pilot and recess.
