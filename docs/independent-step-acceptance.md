@@ -275,3 +275,21 @@ python scripts/verify_step.py examples/step_acceptance/split_seat.yaml "$out/sea
 The two feet supply 40 mm² against a 25 mm² minimum. Repeat in fresh
 directories with `--lift-mm 0.5` for a 20 mm² failure or `--lift-mm 1e-8`
 for unresolved support levels.
+
+### Local support requirements
+
+For a separate design requirement that both feet touch at specified world
+locations, add the following field to a reviewed copy of the split seat
+check. Preserve the original total-area contract for comparison.
+
+```yaml
+    contact_points_mm: [[1, 2, 5], [9, 2, 5]]
+```
+
+Each point must lie on the support plane and strictly inside one trimmed
+support face per member. The report lists results in contract order and
+`support_states` in first, second order. A point in a hole fails. A point
+on a boundary, including a face seam, is unresolved unless the other
+member definitely misses it. A projected point off the plane fails outside
+the resolution guard. These local tests establish neither minimum area
+per foot nor continuous contact between the points.

@@ -186,3 +186,15 @@ and UNKNOWN for lifts 0, 0.5, 1e-6 and 1e-8 mm. Direct compound export
 exited without writing a file here. FreeCAD document features plus
 `Import.export` preserved both members. The existing shaft example passed
 after sharing that export path. [Reproduction](independent-step-acceptance.md#split-seat-replay)
+
+### Missing foot localization
+
+A single widened foot and two normal feet each supplied 40 mm². The
+original total-area rule accepts both. With the optional two-point
+requirement, the widened foot leaves [9, 2, 5] outside the second support.
+The correct left location still passes. CadQuery and FreeCAD exports of
+the lifted-foot series returned the same localized evidence and preserved
+UNKNOWN at the 1e-8 mm lift. A point in a bore fails and a point at the
+rim stays UNKNOWN. Next test nominal CAD seams in third-party exports
+before attempting to resolve edge points. Do not infer pressure or minimum
+pad area from a point.

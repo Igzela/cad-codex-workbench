@@ -116,3 +116,34 @@ def test_near_coincident_trim_cannot_pass_at_rounded_area(tmp_path):
                    second_inside_mm=[2, 2, 7], minimum_area_mm2=99.999999)
     assert row["status"] == "UNKNOWN", row
     assert row["reason"] == "contact_area_near_limit"
+
+
+@pytest.mark.parametrize("point, status", [
+    ([9, 2, 5], "PASS"), ([8.5, 5, 5], "FAIL"), ([7.5, 5, 5], "UNKNOWN"),
+    ([9, 2, 5.1], "FAIL"), ([9, 2, 5.00000001], "UNKNOWN"),
+])
+def test_required_seat_points_exclude_holes_edges_and_wrong_planes(tmp_path, point, status):
+    seat = box(10, 10, 5) - cylinder(1, 7, (8.5, 5, -1))
+    row = _measure(tmp_path, seat, box(10, 10, 5, (7, 0, 5)), contact_points_mm=[point])
+    assert row["actual_area_mm2"] > row["minimum_area_mm2"]
+    assert row["status"] == status, row
+    assert row["contact_points"][0]["status"] == status
+
+
+def test_wide_left_foot_cannot_mask_missing_right_contact(tmp_path):
+    base = box(10, 10, 5)
+    bridge = box(10, 10, 5, (0, 0, 5)) - box(7, 12, 3, (4, -1, 4))
+    row = _measure(tmp_path, base, bridge, second_inside_mm=[1, 2, 8],
+                   contact_points_mm=[[1, 2, 5], [9, 2, 5]])
+    assert row["actual_area_mm2"] == pytest.approx(40)
+    assert row["status"] == "FAIL", row
+    assert row["contact_points"][0]["status"] == "PASS"
+    assert row["contact_points"][1]["support_states"] == ["IN", "OUT"]
+
+
+@pytest.mark.parametrize("points", [[], 42, [[1, 2]], [[1, 2, True]]])
+def test_bad_contact_points_are_invalid(points):
+    contract = yaml.safe_load(EXAMPLE.read_bytes())
+    contract["checks"][-1]["contact_points_mm"] = points
+    with pytest.raises(ValueError, match="contact_points_mm"):
+        parse_contract(yaml.safe_dump(contract).encode())

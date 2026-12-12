@@ -5,6 +5,9 @@ import math
 from build123d import Compound, GeomType
 from OCP.BOPAlgo import BOPAlgo_CellsBuilder
 from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepClass import BRepClass_FaceClassifier
+from OCP.TopAbs import TopAbs_IN, TopAbs_OUT
+from OCP.gp import gp_Pnt
 
 from step_acceptance.assembly import RESOLUTION_MM, select_pair
 from step_acceptance.regression import PartitionUncertain, _check_partition, _shape_list, partition_solids
@@ -54,6 +57,28 @@ def _common_area(first, second):
     return area
 
 
+def _point_status(point, support):
+    states = [BRepClass_FaceClassifier(face.wrapped, point, RESOLUTION_MM).State()
+              for face in support.faces()]
+    if all(state == TopAbs_OUT for state in states):
+        return "OUT"
+    if states.count(TopAbs_IN) == 1 and states.count(TopAbs_OUT) == len(states) - 1:
+        return "IN"
+    return "UNKNOWN"
+
+
+def _contact_point(coords, axis, level, lower, upper):
+    # The 3D face classifier projects onto its surface. Check the plane separately.
+    offset = coords[axis] - level
+    if offset:
+        return {"point_mm": coords, "plane_offset_mm": offset,
+                "status": "UNKNOWN" if abs(offset) <= RESOLUTION_MM else "FAIL"}
+    point = gp_Pnt(*coords)
+    states = [_point_status(point, support) for support in (lower, upper)]
+    status = "FAIL" if "OUT" in states else "UNKNOWN" if "UNKNOWN" in states else "PASS"
+    return {"point_mm": coords, "support_states": states, "status": status}
+
+
 def measure_contact(check, solids):
     first, second, selectors = select_pair(check, solids)
     axis = "xyz".index(check["axis"])
@@ -84,6 +109,13 @@ def measure_contact(check, solids):
         area = _common_area(lower, upper)
         guard = RESOLUTION_MM * math.fsum(edge.length for face in (lower, upper) for edge in face.edges())
         evidence.update(actual_area_mm2=area, deviation_mm2=area - required, area_guard_mm2=guard)
+        if "contact_points_mm" in check:
+            points = [_contact_point(p, axis, high, lower, upper) for p in check["contact_points_mm"]]
+            evidence["contact_points"] = points
+            if any(p["status"] == "FAIL" for p in points):
+                return {**evidence, "status": "FAIL", "reason": "missing_contact_at_required_point"}
+            if any(p["status"] == "UNKNOWN" for p in points) and area >= required - guard:
+                raise PartitionUncertain("unresolved_contact_point")
         if not math.isfinite(guard) or abs(area - required) <= guard:
             raise PartitionUncertain("contact_area_near_limit")
         if area < required:

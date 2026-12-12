@@ -80,7 +80,7 @@ def _check_fields(check: dict) -> dict:
     if kind in ("solid_clearance", "planar_contact"):
         optional |= {"first_bounds", "second_bounds"}
     if kind == "planar_contact":
-        optional.add("support_mode")
+        optional |= {"support_mode", "contact_points_mm"}
     if kind == "solid_clearance":
         optional.add("maximum_mm")
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
@@ -101,6 +101,11 @@ def _check_fields(check: dict) -> dict:
                 _keys(check[key], CHECK_FIELDS["bounding_box"], set(), key)
                 check[key] = _box_fields(check[key])
         if kind == "planar_contact":
+            if "contact_points_mm" in check:
+                points = check["contact_points_mm"]
+                if not isinstance(points, list) or not points:
+                    raise ValueError("contact_points_mm must be a nonempty list of world points")
+                check["contact_points_mm"] = [_vector(p, "contact_points_mm") for p in points]
             if check.get("support_mode", "single") not in ("single", "coplanar_total"):
                 raise ValueError("support_mode must be single or coplanar_total")
             if check["axis"] not in ("x", "y", "z"):
