@@ -129,3 +129,31 @@ def test_strict_inventory_distinguishes_extra_exports_from_baseline_replay(tmp_p
     (current / "body.STP").unlink()
     code, rows = run("--exact-inventory")
     assert code == 1 and rows[0]["status"] == "NOT_TESTED"
+
+
+def test_offset_sleeve_does_not_steal_the_pin_match(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+
+    def write(folder, name, pin_x, sleeve_x, reverse):
+        pin = Solid.make_cylinder(4, 10, Plane(origin=(pin_x, 0, 0)))
+        sleeve = Solid.make_cylinder(10, 10, Plane(origin=(sleeve_x, 0, 0)))
+        sleeve -= Solid.make_cylinder(5, 12, Plane(origin=(sleeve_x, 0, -1)))
+        pair = [pin, sleeve]
+        assert export_step(Compound(children=pair[::-1] if reverse else pair), folder / name)
+
+    for name, shift, reverse in (("direct.step", 0.0005, False),
+                                 ("reverse.step", 0.0005, True),
+                                 ("excess.step", 0.005, True)):
+        write(baseline, name, 0, 0.0005, False)
+        write(current, name, shift, 0, reverse)
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    for name in ("direct.step", "reverse.step"):
+        assert rows[name]["status"] == "PASS", rows
+        assert abs(rows[name]["max_symmetric_difference_mm3"] - 0.3) < 1e-5
+    assert rows["excess.step"]["status"] == "FAIL"

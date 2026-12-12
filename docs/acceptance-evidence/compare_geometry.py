@@ -13,6 +13,9 @@ if str(ROOT) not in sys.path:
 from step_acceptance.verify import StepGeometry
 
 
+MAX_DIFFERENCE_MM3 = 0.5
+
+
 def _key(solid):
     bounds = solid.bounding_box()
     return (bounds.min + bounds.max) * 0.5, bounds.size, solid.volume
@@ -36,13 +39,17 @@ def compare_file(base, current):
     if len(old) != len(new):
         return {**report, "status": "FAIL", "errors": ["solid count"]}
 
-    # Keep center distance primary. Extents and volume disambiguate concentric parts.
     try:
         remaining = [(*_key(solid), solid) for solid in new]
         worst = 0.0
         for ref in old:
             center, size, volume = _key(ref)
-            distances = [((c - center).length, (extent - size).length) for c, extent, _, _ in remaining]
+            # A closer center cannot rescue an impossible volume match.
+            # Keep all candidates for diagnostics if none can meet the limit.
+            distances = [
+                (abs(v - volume) > MAX_DIFFERENCE_MM3, (c - center).length, (extent - size).length)
+                for c, extent, v, _ in remaining
+            ]
             closest = min(distances)
             tied = [i for i, key in enumerate(distances) if key == closest]
             # Volume difference bounds the symmetric difference from below.
@@ -63,7 +70,7 @@ def compare_file(base, current):
                     nearest, difference = i, max(0, delta)
             remaining.pop(nearest)
             worst = max(worst, difference)
-            if difference > 0.5:
+            if difference > MAX_DIFFERENCE_MM3:
                 report["errors"].append(f"symmetric difference {difference} mm3")
     except Exception as exc:
         return {**report, "status": "EXECUTION_ERROR", "errors": [f"comparison: {exc}"]}

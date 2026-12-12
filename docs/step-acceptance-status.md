@@ -513,3 +513,14 @@ Four directory tests passed, including an empty strict baseline
 (NOT_TESTED) and missing directory (EXECUTION_ERROR). The name check
 does not inspect subdirectories or infer BOM identity. Next evaluate
 ambiguous spatial matches before changing the greedy assignment.
+
+### Near-concentric members
+
+A 0.0005 mm exchange of center positions between a 4 mm radius pin
+and a 5 to 10 mm radius sleeve (both 10 mm long) confused nearest-center
+matching. Both export orders failed with 2858.849315 mm³. The absolute
+volume difference is a lower bound on symmetric difference. Prefer
+candidates within the existing 0.5 mm³ limit before sorting by center.
+The maximum measured result is now 0.3 mm³ in either order. A 0.005 mm
+pin displacement still fails. All five directory tests passed. Matching
+remains greedy among feasible candidates.
