@@ -187,3 +187,18 @@ translation of this radius-2 circle changes the radial distance there by
 only about 2.5e-13 mm. Next test a complete ring against its declared
 cylindrical support, including split arcs and oblique intersections.
 Avoid treating every circle as a bore or every trim as a full ring.
+
+### Closed ring support
+
+A shifted center and smaller radius preserved the original seam vertex.
+With pcurves present the transferred body was valid and measured
+890.044257 mm³. The source circle missed its cylindrical support by
+2 mm. A first four-point probe caught that case but missed a simultaneous
+9e-8 mm shift along X and Y. The maximum radial deviation of 1.272792e-7
+mm exceeds the declared 1e-7 mm. Both direct and surface-curve versions
+now fail using analytic extrema for planes and parallel cylinders.
+Oblique cylinders use only sampled evidence. Open arcs are never treated
+as full circles. Focused suite 92 passed. All 26 replay files and 342
+solids passed. Next prioritize regression fixtures for localized or
+partial trims and report what source checks were applicable. A passing
+import cannot certify arbitrary STEP declarations.

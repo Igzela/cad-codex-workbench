@@ -77,7 +77,13 @@ uncertainty cannot relax a member's limit. This import consistency check
 never modifies the contract tolerance. Circles use distance to the
 circumference in its own plane, including axial displacement. Endpoint
 checks cannot prove the path between endpoints, particularly for a closed
-circle with one seam vertex. Other curved edges and representations without
+circle with one seam vertex. For a circular edge returning to its start
+vertex the reader also checks declared planar and cylindrical supports.
+It computes the maximum plane distance from the center offset and tilt,
+and the maximum parallel-cylinder deviation from the two radial extrema.
+For oblique cylinder axes, four samples can expose contradictions but
+cannot bound the maximum. Open arcs receive only the endpoint check.
+Other curved edges and representations without
 declared length uncertainty are outside this distance check.
 
 ### Bore selection and evidence

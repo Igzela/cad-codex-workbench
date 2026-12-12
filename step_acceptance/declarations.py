@@ -3,12 +3,17 @@
 from collections import defaultdict
 import math
 
-from OCP.StepGeom import StepGeom_CartesianPoint, StepGeom_Circle, StepGeom_Line, StepGeom_SurfaceCurve
+from OCP.ElCLib import ElCLib
+from OCP.StepGeom import (
+    StepGeom_CartesianPoint, StepGeom_Circle, StepGeom_CylindricalSurface,
+    StepGeom_Line, StepGeom_Plane, StepGeom_SurfaceCurve,
+)
 from OCP.StepShape import (
     StepShape_BrepWithVoids,
     StepShape_ClosedShell,
     StepShape_EdgeCurve,
     StepShape_EdgeLoop,
+    StepShape_FaceSurface,
     StepShape_ManifoldSolidBrep,
     StepShape_OrientedClosedShell,
     StepShape_OrientedFace,
@@ -16,18 +21,19 @@ from OCP.StepShape import (
     StepShape_VertexLoop,
     StepShape_VertexPoint,
 )
-from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pnt
+from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pln, gp_Pnt, gp_Vec
 
 from step_acceptance.units import length_uncertainty, validate_unit_context
 
 
-def _check_closed_shell(shell, index: int, limit, residuals) -> None:
+def _check_closed_shell(shell, index: int, limit, residuals, rings) -> None:
     location = f"STEP closed shell at model index {index}"
     faces = [shell.CfsFacesValue(slot) for slot in range(1, shell.NbCfsFaces() + 1)]
     if len(set(faces)) != len(faces):
         raise ValueError(f"{location} repeats a face reference")
 
     uses = defaultdict(list)
+    ring_supports = []
     all_loops_supported = True
     for face_slot, face in enumerate(faces, 1):
         face_forward = True
@@ -49,7 +55,10 @@ def _check_closed_shell(shell, index: int, limit, residuals) -> None:
                 raise ValueError(f"{location} has a disconnected edge loop at face {face_slot}, bound {bound_slot}")
             follows_face = face_forward == boundary.Orientation()
             for edge in edges:
-                uses[edge.EdgeElement()].append(edge.Orientation() == follows_face)
+                element = edge.EdgeElement()
+                uses[element].append(edge.Orientation() == follows_face)
+                if element in rings and isinstance(face, StepShape_FaceSurface):
+                    ring_supports.append((*rings[element], face.FaceGeometry()))
 
     if limit is not None:
         for edge in uses:
@@ -60,6 +69,9 @@ def _check_closed_shell(shell, index: int, limit, residuals) -> None:
                         f"{location} {kind} edge at model index {edge_index} has endpoint distance "
                         f"{distance:.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
                     )
+
+        for edge_index, ring, support in ring_supports:
+            _check_ring_support(ring, support, limit, edge_index)
 
     if all_loops_supported:
         unbalanced = sum(len(directions) != 2 or directions[0] == directions[1] for directions in uses.values())
@@ -80,16 +92,49 @@ def _circle(curve, index):
     radius = curve.Radius()
     if not math.isfinite(radius) or radius <= 0:
         raise ValueError(f"STEP circular edge at model index {index} needs a positive radius")
+    return gp_Circ(_frame(placement, index), radius)
+
+
+def _frame(placement, index):
     normal = gp_Dir(0, 0, 1)
     if placement.HasAxis():
         axis = placement.Axis()
         if axis.NbDirectionRatios() != 3:
             raise ValueError(f"STEP circular edge at model index {index} needs a 3D axis")
         normal = gp_Dir(*(axis.DirectionRatiosValue(i) for i in (1, 2, 3)))
-    return gp_Circ(gp_Ax2(_position(placement.Location()), normal), radius)
+    return gp_Ax2(_position(placement.Location()), normal)
 
 
-def _edge_residual(edge, index: int) -> tuple[str, float] | None:
+def _check_ring_support(ring, support, limit, index):
+    """Reject witnessed deviations on a closed circle, never extrapolate an arc."""
+    if not isinstance(support, (StepGeom_Plane, StepGeom_CylindricalSurface)):
+        return
+    frame = _frame(support.Position(), index)
+    sine = gp_Vec(frame.Direction()).CrossMagnitude(gp_Vec(ring.Axis().Direction()))
+    radius = ring.Radius()
+    method = "maximum"
+    if isinstance(support, StepGeom_Plane):
+        plane = gp_Pln(frame.Location(), frame.Direction())
+        errors = [plane.Distance(ring.Location()) + radius * sine]
+    else:
+        axis = gp_Lin(frame.Location(), frame.Direction())
+        if sine == 0:
+            # Exact radial extrema include diagonal offsets between the axes.
+            offset = axis.Distance(ring.Location())
+            distances = [abs(offset - radius), offset + radius]
+        else:
+            # On an oblique cylinder these witnesses give only a lower bound.
+            method = "sampled"
+            distances = [axis.Distance(ElCLib.Value_s(i * math.pi / 2, ring)) for i in range(4)]
+        errors = [abs(distance - support.Radius()) for distance in distances]
+    if not all(map(math.isfinite, errors)) or max(errors) > limit:
+        raise ValueError(
+            f"STEP circular edge at model index {index} has {method} support distance "
+            f"{max(errors):.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
+        )
+
+
+def _edge_residual(edge, index: int, rings) -> tuple[str, float] | None:
     """Check straight-edge sense and measure both endpoints in native units."""
     curve = edge.EdgeGeometry()
     if isinstance(curve, StepGeom_SurfaceCurve):
@@ -105,6 +150,8 @@ def _edge_residual(edge, index: int) -> tuple[str, float] | None:
     if isinstance(curve, StepGeom_Circle):
         kind = "circular"
         geometry = _circle(curve, index)
+        if geometry is not None and start == end:
+            rings[edge] = (index, geometry)
     else:
         kind = "straight"
         geometry = _line(curve, points, edge.SameSense(), index)
@@ -154,6 +201,7 @@ def validate_exchange_declarations(model) -> None:
     shells = []
     limits = {}
     residuals = {}
+    rings = {}
     for index in range(1, model.NbEntities() + 1):
         entity = model.Value(index)
         if isinstance(entity, StepShape_ShapeRepresentation):
@@ -164,10 +212,10 @@ def validate_exchange_declarations(model) -> None:
             if checked_contexts[context] is not None:
                 _record_shell_limits(entity, checked_contexts[context], limits)
         elif isinstance(entity, StepShape_EdgeCurve):
-            residual = _edge_residual(entity, index)
+            residual = _edge_residual(entity, index, rings)
             if residual and residual[1]:
                 residuals[entity] = (index, *residual)
         elif isinstance(entity, StepShape_ClosedShell) and not isinstance(entity, StepShape_OrientedClosedShell):
             shells.append((entity, index))
     for shell, index in shells:
-        _check_closed_shell(shell, index, limits.get(shell), residuals)
+        _check_closed_shell(shell, index, limits.get(shell), residuals, rings)

@@ -672,3 +672,28 @@ def test_displaced_step_circle_cannot_be_healed_into_a_pass(tmp_path, pcurves, d
     assert "circular edge" in report["artifact"]["detail"]
     assert "exceeding length uncertainty" in report["artifact"]["detail"]
     assert _checks(report)["volume"]["status"] == "NOT_TESTED"
+
+
+@pytest.mark.parametrize("pcurves", [True, False])
+@pytest.mark.parametrize("defect", ["same_seam", "rotated_plane", "tangential_shift", "diagonal"])
+def test_ring_support_can_disagree_away_from_seam(tmp_path, pcurves, defect):
+    artifact = _step(tmp_path, box(10, 10, 10) - cylinder(2, 12, (5, 5, -1)), write_pcurves=pcurves)
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"})
+    raw = artifact.read_bytes()
+    circle = re.search(
+        rb"CIRCLE\('',(#\d+),2\.\);\s*\1 = AXIS2_PLACEMENT_3D\('',(#\d+),(#\d+),#\d+\);\s*"
+        rb"\2 = CARTESIAN_POINT\('',\(5\.,5\.,10\.\)\);\s*\3 = DIRECTION\('',\(0\.,0\.,1\.\)\);", raw,
+    )
+    assert circle
+    # Both centers and radii below put the seam vertex at (7, 5, 10).
+    changes = {
+        "same_seam": circle[0].replace(b",2.);", b",1.);").replace(b"(5.,5.,10.", b"(6.,5.,10."),
+        "rotated_plane": circle[0].replace(b"(0.,0.,1.)", b"(0.,1.,0.)"),
+        "diagonal": circle[0].replace(b"(5.,5.,10.", b"(5.00000009,5.00000009,10."),
+        "tangential_shift": circle[0].replace(b"(5.,5.,10.", b"(5.,5.000001,10."),
+    }
+    artifact.write_bytes(raw.replace(circle[0], changes[defect]))
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "maximum support distance" in report["artifact"]["detail"]
+    assert _checks(report)["valid"]["status"] == "NOT_TESTED"
