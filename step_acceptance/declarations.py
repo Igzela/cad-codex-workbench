@@ -5,7 +5,7 @@ import math
 
 from OCP.ElCLib import ElCLib
 from OCP.StepGeom import (
-    StepGeom_CartesianPoint, StepGeom_Circle, StepGeom_CylindricalSurface,
+    StepGeom_BSplineCurveWithKnots, StepGeom_CartesianPoint, StepGeom_Circle, StepGeom_CylindricalSurface,
     StepGeom_Line, StepGeom_Plane, StepGeom_SurfaceCurve,
 )
 from OCP.StepShape import (
@@ -21,6 +21,7 @@ from OCP.StepShape import (
     StepShape_VertexLoop,
     StepShape_VertexPoint,
 )
+from OCP.StepToGeom import StepToGeom
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pln, gp_Pnt, gp_Vec
 
 from step_acceptance.units import length_uncertainty, validate_unit_context
@@ -72,6 +73,10 @@ def _check_closed_shell(shell, index: int, limit, residuals, rings, coverage) ->
         for edge in uses:
             if edge in residuals:
                 edge_index, kind, distance = residuals[edge]
+                # A topological edge can use only part of a spline. Missing
+                # its natural endpoints is inconclusive for a trimmed edge.
+                if kind == "spline" and distance > limit:
+                    continue
                 coverage["endpoint_checks"][kind] += 1
                 if distance > limit:
                     raise ValueError(
@@ -150,7 +155,7 @@ def _edge_residual(edge, index: int, rings) -> tuple[str, float] | None:
     curve = edge.EdgeGeometry()
     if isinstance(curve, StepGeom_SurfaceCurve):
         curve = curve.Curve3d()
-    if not isinstance(curve, (StepGeom_Line, StepGeom_Circle)):
+    if not isinstance(curve, (StepGeom_Line, StepGeom_Circle, StepGeom_BSplineCurveWithKnots)):
         return
     start, end = edge.EdgeStart(), edge.EdgeEnd()
     if not all(isinstance(vertex, StepShape_VertexPoint) for vertex in (start, end)):
@@ -158,6 +163,17 @@ def _edge_residual(edge, index: int, rings) -> tuple[str, float] | None:
     points = start.VertexGeometry(), end.VertexGeometry()
     if not all(isinstance(point, StepGeom_CartesianPoint) for point in points):
         return
+    if isinstance(curve, StepGeom_BSplineCurveWithKnots):
+        geometry = StepToGeom.MakeCurve_s(curve)
+        if geometry is None:
+            return None
+        parameters = [geometry.FirstParameter(), geometry.LastParameter()]
+        if not edge.SameSense():
+            parameters.reverse()
+        distances = [_position(p).Distance(geometry.Value(t)) for p, t in zip(points, parameters)]
+        if not all(map(math.isfinite, distances)):
+            return None
+        return "spline", max(distances)
     if isinstance(curve, StepGeom_Circle):
         kind = "circular"
         geometry = _circle(curve, index)
@@ -231,7 +247,7 @@ def validate_exchange_declarations(model) -> dict:
     coverage = {
         "closed_shells": len(shells), "shells_without_distance_limit": 0,
         "shells_with_unhandled_loops": 0, "shells_without_edges": 0, "shell_edges": 0,
-        "endpoint_checks": {"straight": 0, "circular": 0},
+        "endpoint_checks": {"straight": 0, "circular": 0, "spline": 0},
         "ring_supports": {"maximum": 0, "sampled": 0, "not_tested": 0},
     }
     for shell, index in shells:

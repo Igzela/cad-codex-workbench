@@ -83,7 +83,7 @@ It computes the maximum plane distance from the center offset and tilt,
 and the maximum parallel-cylinder deviation from the two radial extrema.
 For oblique cylinder axes, four samples can expose contradictions but
 cannot bound the maximum. Open arcs receive only the endpoint check.
-Other curved edges and representations without
+Other curved edges apart from the spline witnesses described below and representations without
 declared length uncertainty are outside this distance check.
 
 ### Bore selection and evidence
@@ -226,3 +226,10 @@ zero residuals. It also distinguishes maximum, sampled and untested ring
 support incidences. Endpoints alone cannot establish complete edge paths
 or topology beyond the supported STEP entities. Counts describe source
 declarations and can differ from placed instance counts.
+
+For B_SPLINE_CURVE_WITH_KNOTS the verifier asks OCCT StepToGeom for the
+natural parameter endpoints and accounts for the declared edge direction.
+Both distances must be within the representation uncertainty. A mismatch
+can indicate an interior trim, so it remains unmeasured and blocks a
+required endpoint check as UNSUPPORTED. This positive evidence does not
+establish spline shape between endpoints or parameter uniqueness.

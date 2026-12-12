@@ -214,3 +214,14 @@ accuracy on the drilled block yielded UNKNOWN with all 15 unmeasured.
 95 focused tests passed. Next investigate full-domain spline endpoint
 witnesses using StepToGeom, without assuming every edge uses the whole
 spline domain.
+
+### Spline endpoint witnesses
+
+OCCT StepToGeom.MakeCurve_s supplied the natural domain of all 47
+previously unmeasured B-splines. The unchanged strict check passed 26/26
+replays with 4,447 straight, 7,542 circular and 47 spline edges. A
+quadratic extrusion passed in either consistent direction. Extending
+the underlying parabola or reversing poles alone left 213.333333 mm³
+unchanged but one edge unsupported. 96 focused tests passed.
+Next investigate trimmed spline projection ambiguity and off-curve cases.
+Keep positive endpoint evidence separate from proof of the full path.

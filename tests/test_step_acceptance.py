@@ -724,9 +724,50 @@ def test_required_shell_endpoint_evidence_is_not_vacuous(tmp_path, variant, stat
     assert _checks(report)["edges"]["status"] == status
     coverage = report["artifact"]["exchange_coverage"]
     assert coverage["shell_edges"] == sum(counts)
-    assert coverage["endpoint_checks"] == dict(zip(("straight", "circular", "not_tested"), counts))
+    assert coverage["endpoint_checks"] == {**dict(zip(("straight", "circular", "not_tested"), counts)), "spline": 0}
     if variant == "bore":
         assert coverage["ring_supports"] == {"maximum": 4, "sampled": 0, "not_tested": 0}
     elif variant == "missing_accuracy":
         assert coverage["ring_supports"]["not_tested"] == 4
         assert coverage["shells_without_distance_limit"] == 1
+
+
+def test_spline_endpoint_evidence_requires_matching_natural_domain(tmp_path):
+    from build123d import Edge, Face, Wire
+
+    profile = Wire([
+        Edge.make_spline([(0, 0, 0), (4, -1, 0), (8, 0, 0)]),
+        Edge.make_line((8, 0, 0), (8, 6, 0)),
+        Edge.make_line((8, 6, 0), (0, 6, 0)),
+        Edge.make_line((0, 6, 0), (0, 0, 0)),
+    ])
+    artifact = _step(tmp_path, Solid.extrude(Face(profile), (0, 0, 4)), write_pcurves=False)
+    contract = _contract(tmp_path, {"id": "edges", "type": "shell_edge_endpoints"}, {
+        "id": "volume", "type": "volume", "expected_mm3": 640 / 3, "tolerance_mm3": 0.001,
+    })
+    raw = artifact.read_bytes()
+    spline = re.search(rb"(#\d+) = B_SPLINE_CURVE_WITH_KNOTS\('',2,\((#\d+),(#\d+),(#\d+)\)", raw)
+    assert spline
+    curve, a, b, c = spline.groups()
+    reversed_poles = raw.replace(b",".join([a, b, c]), b",".join([c, b, a]), 1)
+    reversed_edge = reversed_poles.replace(curve + b",.T.);", curve + b",.F.);", 1)
+    # Extend the same parabola from t in [0,1] to [-0.5,1.5]. The trimmed
+    # edge retains its vertices, but neither is now a natural spline endpoint.
+    extended = raw
+    for pole, xy in ((a, b"-4.,3."), (b, b"4.,-5."), (c, b"12.,3.")):
+        extended, n = re.subn(
+            pole + rb" = CARTESIAN_POINT\('',\([^,]+,[^,]+,",
+            pole + b" = CARTESIAN_POINT('',(" + xy + b",", extended,
+        )
+        assert n == 1
+    for data, status, witnessed in (
+        (raw, "PASS", 2), (reversed_edge, "PASS", 2),
+        (reversed_poles, "UNSUPPORTED", 1), (extended, "UNSUPPORTED", 1),
+    ):
+        artifact.write_bytes(data)
+        report = verify(contract, artifact)
+        assert report["status"] == status, report
+        assert _checks(report)["volume"]["status"] == "PASS"
+        counts = _checks(report)["edges"]["actual"]
+        assert counts["spline"] == witnessed
+        assert counts["not_tested"] == 2 - witnessed
