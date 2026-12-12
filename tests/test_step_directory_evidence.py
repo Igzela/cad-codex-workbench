@@ -41,3 +41,27 @@ def test_directory_rejects_lost_topology_and_reports_every_baseline(tmp_path):
     assert rows["same.step"]["status"] == "PASS"
     assert rows["moved.step"]["status"] == "FAIL"
     assert abs(rows["moved.step"]["max_symmetric_difference_mm3"] - 200) < 1e-6
+
+
+def test_equal_center_members_ignore_export_order_but_still_grade_material(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+
+    def write_pair(folder, name, radius, reverse):
+        pin = Solid.make_cylinder(radius, 10)
+        sleeve = Solid.make_cylinder(10, 10) - Solid.make_cylinder(5, 12, Plane(origin=(0, 0, -1)))
+        pair = Compound(children=[sleeve, pin] if reverse else [pin, sleeve])
+        assert export_step(pair, folder / name)
+
+    for name, radius in (("same.step", 4), ("changed.step", 3.5)):
+        write_pair(baseline, name, 4, False)
+        write_pair(current, name, radius, True)
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    assert rows["same.step"]["status"] == "PASS", rows
+    assert rows["same.step"]["max_symmetric_difference_mm3"] < 1e-6
+    assert rows["changed.step"]["status"] == "FAIL"
+    assert abs(rows["changed.step"]["max_symmetric_difference_mm3"] - 117.80972451) < 1e-6

@@ -182,3 +182,15 @@ regression reports FAIL and UNSUPPORTED respectively. Missing and
 corrupt candidates remain EXECUTION_ERROR rows, and unavailable volume
 differences are null. A translated 10 mm cube still fails at 200 mm³.
 Next investigate equal-center matching for reversed assembly order.
+
+### Concentric directory comparison
+
+Reversing the member order of a concentric Ø8 pin and Ø10/20 sleeve
+produced a false 2858.849315 mm³ difference with nearest-center matching.
+The legacy directory helper now breaks equal-center ties by envelope
+size then volume, and still measures each matched pair by intersection.
+The reversed pair passes. Reducing the pin to Ø7 produces a measured
+117.809725 mm³ difference and fails. Both regression tests passed.
+This is a baseline-file comparison. Extra candidate files are ignored.
+Matching remains greedy. Identical centers, extents and volumes can still
+leave multiple possible pairings, so inspect those cases individually.

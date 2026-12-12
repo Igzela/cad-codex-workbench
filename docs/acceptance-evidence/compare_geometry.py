@@ -12,9 +12,9 @@ if str(ROOT) not in sys.path:
 from step_acceptance.verify import StepGeometry
 
 
-def _center(solid):
+def _key(solid):
     bounds = solid.bounding_box()
-    return (bounds.min + bounds.max) * 0.5
+    return (bounds.min + bounds.max) * 0.5, bounds.size, solid.volume
 
 
 def compare_file(base, current):
@@ -35,20 +35,24 @@ def compare_file(base, current):
     if len(old) != len(new):
         return {**report, "status": "FAIL", "errors": ["solid count"]}
 
-    # Preserve the historic nearest-center pairing and per-solid tolerance.
+    # Keep center distance primary. Extents and volume disambiguate concentric parts.
     try:
-        remaining = [(_center(solid), solid) for solid in new]
+        remaining = [(*_key(solid), solid) for solid in new]
         worst = 0.0
         for ref in old:
-            center = _center(ref)
-            nearest = min(range(len(remaining)), key=lambda i: (remaining[i][0] - center).length)
-            _, other = remaining.pop(nearest)
+            center, size, volume = _key(ref)
+            nearest = min(range(len(remaining)), key=lambda i: (
+                (remaining[i][0] - center).length,
+                (remaining[i][1] - size).length,
+                abs(remaining[i][2] - volume),
+            ))
+            _, _, other_volume, other = remaining.pop(nearest)
             overlap = ref.intersect(other)
             common = 0 if overlap is None else (
                 overlap.volume if hasattr(overlap, "volume") else math.fsum(s.volume for s in overlap)
             )
-            difference = ref.volume + other.volume - 2 * common
-            if not math.isfinite(difference) or common < 0 or common > min(ref.volume, other.volume) + 1e-7:
+            difference = volume + other_volume - 2 * common
+            if not math.isfinite(difference) or common < 0 or common > min(volume, other_volume) + 1e-7:
                 return {**report, "status": "UNKNOWN", "errors": ["inconsistent intersection volume"]}
             worst = max(worst, difference)
             if difference > 0.5:
