@@ -212,3 +212,17 @@ python docs/acceptance-evidence/compare_geometry.py outputs/external-build123d o
 Add `--move-mount` to the FreeCAD clevis command to shift the mounting bore
 1 mm. The independent position check then fails while total volume passes.
 [Three-backend replay evidence](acceptance-evidence/step-backend-replay.json)
+
+### Requiring endpoint coverage
+
+Add `- {id: edge_evidence, type: shell_edge_endpoints}` to require both
+endpoint distances for every distinct edge per declared closed shell.
+An empty shell inventory or missing distance limit yields UNKNOWN.
+Unhandled loops or curves yield UNSUPPORTED. This is optional for existing
+contracts. Definite source contradictions still block import in every mode.
+
+`artifact.exchange_coverage` counts shell edges once per shell, including
+zero residuals. It also distinguishes maximum, sampled and untested ring
+support incidences. Endpoints alone cannot establish complete edge paths
+or topology beyond the supported STEP entities. Counts describe source
+declarations and can differ from placed instance counts.

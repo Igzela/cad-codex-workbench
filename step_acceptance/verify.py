@@ -32,7 +32,7 @@ class StepGeometry:
         session = reader.WS()
         if not session.ModelCheckList().IsEmpty(True):
             raise ValueError("STEP contains OCCT model errors")
-        validate_exchange_declarations(reader.StepModel())
+        self.exchange_coverage = validate_exchange_declarations(reader.StepModel())
         # Keep invalid closed shells visible to the integrity check. OCCT can
         # otherwise reverse an exterior or turn a misplaced void into a body.
         parameters = reader.GetShapeFixParameters()
@@ -124,6 +124,17 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
         return {**integrity, "expected": "one or more valid positive-volume solids and no loose topology"}
     if integrity["status"] != "PASS":
         return {"status": "NOT_TESTED", "reason": "artifact_integrity_check_did_not_pass"}
+    if kind == "shell_edge_endpoints":
+        coverage = model.exchange_coverage
+        result = {"method": "declared shell edge endpoints against native curves and STEP uncertainty",
+                  "actual": coverage["endpoint_checks"]}
+        if not coverage["closed_shells"] or coverage["shells_without_edges"]:
+            return {**result, "status": "UNKNOWN", "reason": "missing_shell_edge_evidence"}
+        if coverage["shells_without_distance_limit"]:
+            return {**result, "status": "UNKNOWN", "reason": "missing_shell_distance_limit"}
+        if coverage["shells_with_unhandled_loops"] or coverage["endpoint_checks"]["not_tested"]:
+            return {**result, "status": "UNSUPPORTED", "reason": "unmeasured_shell_edges_or_loops"}
+        return {**result, "status": "PASS"}
     if kind == "bounding_box":
         actual = _bounding_box(model.shape)
         expected = {key: check[key] for key in ("min_mm", "max_mm")}
@@ -187,6 +198,7 @@ def verify(contract: Path, artifact: Path) -> dict:
         }
         model = StepGeometry(content)
         artifact_info["status"] = "PASS"
+        artifact_info["exchange_coverage"] = model.exchange_coverage
         artifact_info["units"] = "mm"
         artifact_info["frame"] = "step_world"
         try:

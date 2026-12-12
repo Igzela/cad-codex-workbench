@@ -697,3 +697,36 @@ def test_ring_support_can_disagree_away_from_seam(tmp_path, pcurves, defect):
     assert report["status"] == "EXECUTION_ERROR", report
     assert "maximum support distance" in report["artifact"]["detail"]
     assert _checks(report)["valid"]["status"] == "NOT_TESTED"
+
+
+@pytest.mark.parametrize("variant, status, counts", [
+    ("bore", "PASS", (13, 2, 0)),
+    ("missing_accuracy", "UNKNOWN", (0, 0, 15)),
+    ("ellipse", "UNSUPPORTED", (1, 0, 2)),
+])
+def test_required_shell_endpoint_evidence_is_not_vacuous(tmp_path, variant, status, counts):
+    from build123d import Edge, Face, Wire
+
+    if variant == "ellipse":
+        solid = Solid.extrude(Face(Wire([Edge.make_ellipse(10, 5)])), (0, 0, 3))
+    else:
+        solid = box(10, 10, 10) - cylinder(2, 12, (5, 5, -1))
+    artifact = _step(tmp_path, solid)
+    if variant == "missing_accuracy":
+        raw, count = re.subn(rb"GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT\(\(#\d+\)\)", b"", artifact.read_bytes())
+        assert count == 1
+        artifact.write_bytes(raw)
+    contract = _contract(tmp_path, {"id": "body", "type": "solid_validity"},
+                         {"id": "edges", "type": "shell_edge_endpoints"})
+    report = verify(contract, artifact)
+    assert report["status"] == status, report
+    assert _checks(report)["body"]["status"] == "PASS"
+    assert _checks(report)["edges"]["status"] == status
+    coverage = report["artifact"]["exchange_coverage"]
+    assert coverage["shell_edges"] == sum(counts)
+    assert coverage["endpoint_checks"] == dict(zip(("straight", "circular", "not_tested"), counts))
+    if variant == "bore":
+        assert coverage["ring_supports"] == {"maximum": 4, "sampled": 0, "not_tested": 0}
+    elif variant == "missing_accuracy":
+        assert coverage["ring_supports"]["not_tested"] == 4
+        assert coverage["shells_without_distance_limit"] == 1

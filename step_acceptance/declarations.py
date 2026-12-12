@@ -26,7 +26,7 @@ from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pln, gp_Pnt, gp_Vec
 from step_acceptance.units import length_uncertainty, validate_unit_context
 
 
-def _check_closed_shell(shell, index: int, limit, residuals, rings) -> None:
+def _check_closed_shell(shell, index: int, limit, residuals, rings, coverage) -> None:
     location = f"STEP closed shell at model index {index}"
     faces = [shell.CfsFacesValue(slot) for slot in range(1, shell.NbCfsFaces() + 1)]
     if len(set(faces)) != len(faces):
@@ -60,10 +60,19 @@ def _check_closed_shell(shell, index: int, limit, residuals, rings) -> None:
                 if element in rings and isinstance(face, StepShape_FaceSurface):
                     ring_supports.append((*rings[element], face.FaceGeometry()))
 
-    if limit is not None:
+    coverage["shell_edges"] += len(uses)
+    if not uses:
+        coverage["shells_without_edges"] += 1
+    if not all_loops_supported:
+        coverage["shells_with_unhandled_loops"] += 1
+    if limit is None:
+        coverage["shells_without_distance_limit"] += 1
+        coverage["ring_supports"]["not_tested"] += len(ring_supports)
+    else:
         for edge in uses:
             if edge in residuals:
                 edge_index, kind, distance = residuals[edge]
+                coverage["endpoint_checks"][kind] += 1
                 if distance > limit:
                     raise ValueError(
                         f"{location} {kind} edge at model index {edge_index} has endpoint distance "
@@ -71,7 +80,8 @@ def _check_closed_shell(shell, index: int, limit, residuals, rings) -> None:
                     )
 
         for edge_index, ring, support in ring_supports:
-            _check_ring_support(ring, support, limit, edge_index)
+            method = _check_ring_support(ring, support, limit, edge_index)
+            coverage["ring_supports"][method] += 1
 
     if all_loops_supported:
         unbalanced = sum(len(directions) != 2 or directions[0] == directions[1] for directions in uses.values())
@@ -108,7 +118,7 @@ def _frame(placement, index):
 def _check_ring_support(ring, support, limit, index):
     """Reject witnessed deviations on a closed circle, never extrapolate an arc."""
     if not isinstance(support, (StepGeom_Plane, StepGeom_CylindricalSurface)):
-        return
+        return "not_tested"
     frame = _frame(support.Position(), index)
     sine = gp_Vec(frame.Direction()).CrossMagnitude(gp_Vec(ring.Axis().Direction()))
     radius = ring.Radius()
@@ -132,6 +142,7 @@ def _check_ring_support(ring, support, limit, index):
             f"STEP circular edge at model index {index} has {method} support distance "
             f"{max(errors):.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
         )
+    return method
 
 
 def _edge_residual(edge, index: int, rings) -> tuple[str, float] | None:
@@ -196,7 +207,7 @@ def _record_shell_limits(representation, limit, limits):
             limits[shell] = min(limit, limits.get(shell, limit))
 
 
-def validate_exchange_declarations(model) -> None:
+def validate_exchange_declarations(model) -> dict:
     checked_contexts = {}
     shells = []
     limits = {}
@@ -213,9 +224,18 @@ def validate_exchange_declarations(model) -> None:
                 _record_shell_limits(entity, checked_contexts[context], limits)
         elif isinstance(entity, StepShape_EdgeCurve):
             residual = _edge_residual(entity, index, rings)
-            if residual and residual[1]:
+            if residual is not None:
                 residuals[entity] = (index, *residual)
         elif isinstance(entity, StepShape_ClosedShell) and not isinstance(entity, StepShape_OrientedClosedShell):
             shells.append((entity, index))
+    coverage = {
+        "closed_shells": len(shells), "shells_without_distance_limit": 0,
+        "shells_with_unhandled_loops": 0, "shells_without_edges": 0, "shell_edges": 0,
+        "endpoint_checks": {"straight": 0, "circular": 0},
+        "ring_supports": {"maximum": 0, "sampled": 0, "not_tested": 0},
+    }
     for shell, index in shells:
-        _check_closed_shell(shell, index, limits.get(shell), residuals, rings)
+        _check_closed_shell(shell, index, limits.get(shell), residuals, rings, coverage)
+    checked = sum(coverage["endpoint_checks"].values())
+    coverage["endpoint_checks"]["not_tested"] = coverage["shell_edges"] - checked
+    return coverage

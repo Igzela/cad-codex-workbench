@@ -202,3 +202,15 @@ as full circles. Focused suite 92 passed. All 26 replay files and 342
 solids passed. Next prioritize regression fixtures for localized or
 partial trims and report what source checks were applicable. A passing
 import cannot certify arbitrary STEP declarations.
+
+### Coverage before spline work
+
+The optional shell_edge_endpoints requirement passed 23 of 26 replays.
+bc-05 and both coolers returned UNSUPPORTED. The inventory found 4,447
+straight edges, 7,542 circular and 47 unmeasured B-splines with knots.
+Without that additional requirement all historical models still passed
+integrity. The ellipse control reported two unmeasured edges. Removing
+accuracy on the drilled block yielded UNKNOWN with all 15 unmeasured.
+95 focused tests passed. Next investigate full-domain spline endpoint
+witnesses using StepToGeom, without assuming every edge uses the whole
+spline domain.

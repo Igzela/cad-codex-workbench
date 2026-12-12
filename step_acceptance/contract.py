@@ -24,6 +24,7 @@ class ContractLoader(yaml.SafeLoader):
 CHECK_FIELDS = {
     "solid_count": {"expected"},
     "solid_validity": set(),
+    "shell_edge_endpoints": set(),
     "bounding_box": {"min_mm", "max_mm", "tolerance_mm"},
     "volume": {"expected_mm3", "tolerance_mm3"},
     "cylindrical_hole": {
