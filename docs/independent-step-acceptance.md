@@ -260,3 +260,18 @@ An area within the combined boundary length times 1e-7 mm of the threshold
 also stays UNKNOWN. This guard is a numerical precaution. It does not
 estimate physical tolerances. A PASS covers nominal geometry only. Surface
 finish, preload, deformation and contact pressure require separate evidence.
+
+### Split seat replay
+
+Use a fresh directory. On Debian with FreeCAD 1.0.0, run the generator
+using the system interpreter and the verifier in the project environment.
+
+```bash
+out=$(mktemp -d)
+PYTHONPATH=/usr/lib/freecad/lib /usr/bin/python3 examples/step_acceptance/freecad_models.py split_seat "$out/seat.step" --lift-mm 0
+python scripts/verify_step.py examples/step_acceptance/split_seat.yaml "$out/seat.step"
+```
+
+The two feet supply 40 mm² against a 25 mm² minimum. Repeat in fresh
+directories with `--lift-mm 0.5` for a 20 mm² failure or `--lift-mm 1e-8`
+for unresolved support levels.

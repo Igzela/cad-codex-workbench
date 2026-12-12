@@ -166,7 +166,7 @@ A Ø2 through bore reduced 30 to 26.858407 mm². Raising the requirement in a
 separate negative fixture to 28 mm² rejects the drilled support.
 Run `python -m pytest -q tests/test_step_contact.py` for the build123d replay.
 Next check split coplanar seats and near-coincident trim boundaries before
-extending support. FreeCAD replay of this specific check is pending.
+extending support. FreeCAD replay is recorded below.
 
 ### Split supports
 
@@ -180,3 +180,9 @@ naive face union. Crossed split supports measured four patches totaling
 from OCCT, so a threshold of 99.999999 stays UNKNOWN under the area guard.
 Next prioritize patch-level evidence for a missing foot in total-area
 checks. A total alone cannot establish support at every intended location.
+
+FreeCAD 1.0.0 headless replay also produced 40 PASS, 20 FAIL, 20 FAIL,
+and UNKNOWN for lifts 0, 0.5, 1e-6 and 1e-8 mm. Direct compound export
+exited without writing a file here. FreeCAD document features plus
+`Import.export` preserved both members. The existing shaft example passed
+after sharing that export path. [Reproduction](independent-step-acceptance.md#split-seat-replay)
