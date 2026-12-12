@@ -91,7 +91,7 @@ declared length uncertainty are outside this distance check.
 `position_mm` and the unit vector `axis` define a plane through the expected
 bore center, perpendicular to that vector. Place the datum on an opening or
 within the straight cylindrical region you intend to measure. For coaxial
-holes in different walls, use one plane per wall. The axis is undirected.
+holes in different walls, use one plane per wall. Angular alignment treats the axis as undirected.
 Position error is the in-plane distance from the expected center to the
 intersection of the measured axis and the datum plane. The angle is the
 smaller angle between the two axes.
@@ -105,25 +105,58 @@ Multiple candidates produce `UNKNOWN`.
 
 A supported wall wraps fully around its axis. A through bore has two planar
 open rims and a clear axial line through the solid. Connected analytic
-patches of the same cylinder can form one through wall when their area and
-both rings prove full coverage. The verifier checks the arcs for gaps and
+patches of the same cylinder can form one wall when their area and both
+rings prove full coverage. The verifier checks the arcs for gaps and
 overlap and measures the original imported geometry. `wall_face_count`
-reports the number of contributing faces. A blind bore has a planar open rim and flat circular bottom. The
+reports the number of contributing faces. By default, a blind bore has a
+planar open rim and flat circular bottom. A split bottom may pass when its
+coplanar faces share every non-perimeter edge and their total area equals
+the complete circular disk. The
 first axial boundary in the drilling direction must be that bottom. A
 convex external cylinder is excluded. A nearby incomplete cylinder, including
 a cylinder with an oblique mouth, can yield `UNKNOWN`. Counterbores and
-chamfers at the measured opening are unresolved. Split blind sockets, spline cylinders,
-drill-tip bottoms, intersecting bores, and complex exit geometry have limited
+chamfers at the measured opening are unresolved. Spline cylinders,
+intersecting bores, and complex exit geometry have limited
 coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Acceptance
 compares measured checks against the contract tolerances. A resolved bore
 reports its axial length and the world coordinates of both ends, ordered
 along the contract axis. The end roles identify openings and flat bottoms.
+
+For a blind socket, add `opening_side: positive` to require an opening
+at the higher end along the declared axis. Use `negative` for the lower
+end. For example, along [0, 0, 1] a top opening is positive. Reversing
+the axis swaps these labels. The verifier orders measured ends along the
+contract axis after resolving the bore. Side never selects a preferred
+candidate among ambiguous bores. Omitting this field leaves the side
+unconstrained. It is invalid on a through bore.
 
 Supply both `length_mm` and `length_tolerance_mm` on a cylindrical-hole
 check to grade that length. For the supported flat-bottom blind geometry it
 is the depth from the opening plane to the bottom. For a through bore it is
 the axial span between the two openings. A candidate with unresolved
 topology provides neither an authoritative length nor end locations.
+
+For a drilled blind socket, specify both `tip_angle_deg` and
+`tip_angle_tolerance_deg` to require and measure a coaxial conical tip. The
+angle is the full included angle. The verifier uses the actual closed
+analytic cone, circular joint and apex, including an independent axial
+intersection. Here `length_mm` measures only the straight cylinder from
+the opening to the tip start. The report also gives the conical depth and
+apex position in world coordinates. A measured flat bottom fails a tip
+requirement. Truncated, off-axis or otherwise unresolved tips cannot pass.
+
+```bash
+# Use the Python runtime that can import FreeCAD for the export.
+python examples/step_acceptance/freecad_models.py drilled_socket outputs/drilled_socket.step
+python scripts/verify_step.py examples/step_acceptance/drilled_socket.yaml outputs/drilled_socket.step
+```
+
+The [split blind block](../examples/step_acceptance/split_blind_block.yaml)
+passes with a three-face wall, a 6 mm diameter and 5 mm depth in both
+build123d and headless FreeCAD exports. Both model scripts accept
+`split_blind_block`. A through version fails the blind requirement and
+a punctured bottom remains `UNKNOWN`. Split conical tips require
+additional topology proof.
 
 ### Results
 
@@ -241,3 +274,49 @@ data. These coordinates are local to the STEP declaration in native units,
 before assembly placement. The distance for a spline compares its natural
 domain ends to the vertices. It cannot establish that the vertices lie
 off the trimmed curve. Reader indices are local to this artifact.
+
+### Blind socket approach clearance
+
+The optional [socket approach](../examples/step_acceptance/socket_approach.yaml)
+requires clearance around a finite straight path. Add this mapping to a
+blind cylindrical hole check.
+
+```yaml
+    approach: {length_mm: 20, minimum_radius_mm: 2.5}
+```
+
+The segment starts at the measured opening center and follows the
+measured outward axis for 20 mm. The check measures the smallest
+distance from that segment to any material of the same solid. A sphere
+of radius 2.5 mm swept along the segment includes both rounded ends.
+A shallow bottom can therefore limit clearance even at the opening.
+The report includes the actual radius, signed margin and one pair of
+nearest points when available. Multiple nearest pairs are possible.
+Distances within 1e-6 mm of the requirement and path lengths at or below
+1e-6 mm stay UNKNOWN. An unresolved or failed socket provides no
+approach measurement. This requirement covers a straight swept sphere
+in the nominal model. Verify tool shape, fixtures, access beyond the
+segment and real machining conditions separately.
+
+### Replaying the covered socket
+
+Run `python -m pytest -q tests/test_step_approach.py` with the pinned
+Workbench dependencies. Six compressed exports in
+`tests/fixtures/step_approach` retain the independent authoring results.
+Their hashes identify input bytes. Tests re-import and measure each STEP
+against the same contract. The threshold case must return UNKNOWN for the
+radius limit, so an unrelated failure cannot satisfy it.
+
+To author new files, run each command with its own interpreter. Use
+CadQuery 2.7.0 for the first and Debian FreeCAD 1.0.0 for the second.
+The example refuses to reuse an output directory.
+
+```bash
+"$CADQUERY_PYTHON" examples/step_acceptance/approach_models.py cadquery outputs/cover-cq
+PYTHONPATH=/usr/lib/freecad/lib /usr/bin/python3 examples/step_acceptance/approach_models.py freecad outputs/cover-fc
+python scripts/verify_step.py examples/step_acceptance/socket_approach.yaml outputs/cover-cq/cadquery_cover_10.step
+```
+
+File suffixes 2, 5 and 10 give passage diameters in mm. Expect FAIL,
+UNKNOWN and PASS respectively. A fresh export can have a new timestamp.
+Review the geometry evidence before replacing any stored fixture.

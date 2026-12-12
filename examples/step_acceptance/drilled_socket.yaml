@@ -1,0 +1,17 @@
+version: 1
+artifact: {format: step, units: mm, frame: step_world}
+checks:
+  - id: threaded_stock_bore
+    type: cylindrical_hole
+    kind: blind
+    position_mm: [10, 9, 10]
+    axis: [0, 0, 1]
+    search_radius_mm: 2
+    diameter_mm: 6
+    diameter_tolerance_mm: 0.05
+    position_tolerance_mm: 0.05
+    angle_tolerance_deg: 0.2
+    length_mm: 6
+    length_tolerance_mm: 0.05
+    tip_angle_deg: 118
+    tip_angle_tolerance_deg: 0.5

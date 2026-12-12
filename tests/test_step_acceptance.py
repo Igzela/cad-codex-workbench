@@ -42,6 +42,64 @@ def _mount_check(**updates):
     return {**checks[-1], **updates}
 
 
+@pytest.mark.parametrize("variant, status", [
+    ("nominal", "PASS"),
+    ("opposite_opening", "PASS"),
+    ("wrong_angle", "FAIL"),
+    ("flat_bottom", "FAIL"),
+    ("truncated_tip", "UNKNOWN"),
+    ("offset_tip", "UNKNOWN"),
+    ("ungraded_tip", "UNKNOWN"),
+])
+def test_conical_blind_socket_from_exported_step(tmp_path, variant, status):
+    opening = -1 if variant == "opposite_opening" else 1
+    angle = 90 if variant == "wrong_angle" else 118
+    cutter = cylinder(3, 7, (10, 9, 6), (0, 0, opening))
+    if variant != "flat_bottom":
+        small_radius = 0.3 if variant == "truncated_tip" else 0
+        cone_x = 10.2 if variant == "offset_tip" else 10
+        depth = (3 - small_radius) / math.tan(math.radians(angle / 2))
+        cutter += Solid.make_cone(
+            3, small_radius, depth, Plane(origin=(cone_x, 9, 6), z_dir=(0, 0, -opening)),
+        )
+    artifact = _step(tmp_path, box(24, 20, 12) - cutter)
+    check = yaml.safe_load((EXAMPLES / "drilled_socket.yaml").read_text())["checks"][0]
+    if opening == -1:
+        check["position_mm"][2] = 2
+    if variant == "ungraded_tip":
+        del check["tip_angle_deg"], check["tip_angle_tolerance_deg"]
+    contract = _contract(tmp_path, check)
+    report = verify(contract, artifact)
+    row = _checks(report)[check["id"]]
+    assert report["status"] == status, report
+    if status == "UNKNOWN":
+        assert row["reason"] == "unresolved_bore_topology"
+        assert "drill_tip" not in row["candidate"]
+    elif variant == "flat_bottom":
+        assert row["failed_dimensions"] == ["drill_tip"]
+    else:
+        assert row["actual"]["drill_tip"]["angle_deg"] == pytest.approx(angle)
+        assert row["actual"]["drill_tip"]["depth_mm"] == pytest.approx(depth)
+        assert row["actual"]["drill_tip"]["apex_mm"] == pytest.approx((10, 9, 6 - opening * depth))
+        assert row["actual"]["length_mm"] == pytest.approx(6)
+        assert set(end["role"] for end in row["actual"]["ends"]) == {"tip_start", "opening"}
+        if variant == "wrong_angle":
+            assert row["failed_dimensions"] == ["tip_angle"]
+            assert row["deviations"]["tip_angle_deg"] == pytest.approx(-28)
+
+
+@pytest.mark.parametrize("fields", [
+    {"tip_angle_deg": 118},
+    {"tip_angle_deg": 180, "tip_angle_tolerance_deg": 0.5, "kind": "blind"},
+    {"tip_angle_deg": 118, "tip_angle_tolerance_deg": 0.5, "kind": "through"},
+])
+def test_contract_rejects_invalid_tip_angle(tmp_path, fields):
+    report = verify(_contract(tmp_path, _mount_check(**fields)), tmp_path / "unopened.step")
+    assert report["status"] == "EXECUTION_ERROR"
+    assert report["contract"]["reason"] == "invalid_or_unreadable_contract"
+    assert report["artifact"]["status"] == "NOT_TESTED"
+
+
 @pytest.mark.parametrize("shell", [0, 1], ids=["outer", "void"])
 def test_repeated_closed_shell_face_declaration_is_rejected(tmp_path, shell):
     artifact = _step(tmp_path, box(10, 10, 10) - box(4, 4, 4, (3, 3, 3)))
@@ -467,6 +525,35 @@ def test_split_cylindrical_wall_measured_as_one_bore(tmp_path, radius, status):
     assert bore["failed_dimensions"] == ([] if status == "PASS" else ["diameter"])
 
 
+@pytest.mark.parametrize("variant, status, failed", [
+    ("nominal", "PASS", []),
+    ("narrow", "FAIL", ["diameter"]),
+    ("shallow", "FAIL", ["length"]),
+    ("through", "FAIL", ["kind", "length"]),
+    ("punctured_bottom", "UNKNOWN", []),
+])
+def test_split_blind_wall_and_closed_bottom_are_measured(tmp_path, variant, status, failed):
+    from build123d.topology import SkipClean
+
+    bottom_z = {"through": -2, "shallow": 4}.get(variant, 3)
+    shape = split_block(2.5 if variant == "narrow" else 3, bottom_z=bottom_z)
+    if variant == "punctured_bottom":
+        with SkipClean():
+            shape -= cylinder(0.5, 5, (11, 10, -1))
+    report = verify(EXAMPLES / "split_blind_block.yaml", _step(tmp_path, shape))
+    assert report["status"] == status, report
+    row = _checks(report)["split_blind_socket"]
+    if status == "UNKNOWN":
+        assert row["reason"] == "unresolved_bore_topology"
+        assert "actual" not in row
+    else:
+        assert row["actual"]["wall_face_count"] >= 2
+        assert row["failed_dimensions"] == failed
+        if variant != "through":
+            assert row["actual"]["ends"][0]["role"] == "bottom"
+            assert row["actual"]["ends"][0]["position_mm"] == pytest.approx((10, 10, bottom_z))
+
+
 @pytest.mark.parametrize("defect", ["step", "interruption"])
 def test_split_wall_with_changed_boundary_remains_unresolved(tmp_path, defect):
     from build123d.topology import SkipClean
@@ -569,6 +656,59 @@ def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, 
     if status == "EXECUTION_ERROR":
         assert "plane angle unit" in report["artifact"]["detail"]
         assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
+@pytest.mark.parametrize("tip", [False, True])
+@pytest.mark.parametrize("side", [1, -1])
+def test_blind_opening_follows_contract_axis_not_step_parameterization(tmp_path, tip, side):
+    check = yaml.safe_load((EXAMPLES / "drilled_socket.yaml").read_text())["checks"][0]
+    check["position_mm"][2] = 5
+    origin = (10, 9, 5 - side)
+    cutter = cylinder(3, 7, origin, (0, 0, side))
+    if tip:
+        cutter += Solid.make_cone(3, 0, 3 / math.tan(math.radians(59)),
+                                  Plane(origin=origin, z_dir=(0, 0, -side)))
+    else:
+        del check["tip_angle_deg"], check["tip_angle_tolerance_deg"]
+    path = _step(tmp_path, box(24, 20, 10) - cutter)
+    assert verify(_contract(tmp_path, check), path)["status"] == "PASS"
+    for axis in (1, -1):
+        check["axis"] = [0, 0, axis]
+        measured = "positive" if axis == side else "negative"
+        for expected in ("positive", "negative"):
+            report = verify(_contract(tmp_path, dict(check, opening_side=expected)), path)
+            row = _checks(report)[check["id"]]
+            assert report["status"] == ("PASS" if measured == expected else "FAIL"), report
+            assert row["failed_dimensions"] == ([] if measured == expected else ["opening_side"])
+            assert row["actual"]["opening_side"] == measured
+            assert row["expected"]["opening_side"] == expected
+            end = next(e for e in row["actual"]["ends"] if e["role"] == "opening")
+            assert end["position_mm"][2] == pytest.approx(10 if side == 1 else 0)
+
+
+@pytest.mark.parametrize("kind, side", [("through", "positive"), ("blind", "top"), ("blind", True)])
+def test_opening_side_requires_blind_bore_and_explicit_side(tmp_path, kind, side):
+    check = _mount_check(kind=kind, opening_side=side)
+    report = verify(_contract(tmp_path, check), tmp_path / "unused.step")
+    assert report["status"] == "EXECUTION_ERROR"
+    assert "opening_side" in report["contract"]["detail"]
+    assert report["artifact"]["status"] == "NOT_TESTED"
+
+
+def test_split_socket_side_and_unresolved_bottom(tmp_path):
+    from build123d.topology import SkipClean
+
+    check = yaml.safe_load((EXAMPLES / "split_blind_block.yaml").read_bytes())["checks"][0]
+    contract = _contract(tmp_path, dict(check, opening_side="negative"))
+    shape = split_block(bottom_z=3)
+    report = verify(contract, _step(tmp_path, shape))
+    assert report["status"] == "FAIL"
+    assert _checks(report)[check["id"]]["failed_dimensions"] == ["opening_side"]
+    with SkipClean():
+        shape -= cylinder(0.5, 5, (11, 10, -1))
+    report = verify(contract, _step(tmp_path, shape))
+    assert report["status"] == "UNKNOWN"
+    assert "opening_side" not in _checks(report)[check["id"]]["candidate"]
 
 
 def test_line_reparameterization_preserves_valid_reverse_sense(tmp_path):

@@ -40,10 +40,10 @@ def sensor_block():
     return part
 
 
-def split_block(radius=3):
+def split_block(radius=3, *, bottom_z=-2):
     """Keep the face divisions where two separately drilled halves meet."""
     with SkipClean():
-        cutter = cylinder(radius, 12, (10, 10, -2))
+        cutter = cylinder(radius, 10 - bottom_z, (10, 10, bottom_z))
         left = box(10, 20, 8) - cutter
         right = box(10, 20, 8, (10, 0, 0)) - cutter
         return left.fuse(right)
@@ -51,7 +51,7 @@ def split_block(radius=3):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", choices=("clevis", "sensor_block", "split_block"))
+    parser.add_argument("model", choices=("clevis", "sensor_block", "split_block", "split_blind_block"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--variant", choices=VARIANTS, default="nominal")
     args = parser.parse_args()
@@ -61,6 +61,8 @@ def main():
         part = clevis(args.variant)
     elif args.model == "sensor_block":
         part = sensor_block()
+    elif args.model == "split_blind_block":
+        part = split_block(bottom_z=3)
     else:
         part = split_block()
     if not export_step(part, args.output):

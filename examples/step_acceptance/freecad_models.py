@@ -1,10 +1,11 @@
 """Author the contract fixtures with FreeCAD's headless Part API."""
 
 import argparse
+import math
 from pathlib import Path
 
 from FreeCAD import Vector
-from Part import makeBox, makeCylinder
+from Part import makeBox, makeCone, makeCylinder
 
 
 def box(dx, dy, dz, origin=(0, 0, 0)):
@@ -31,16 +32,26 @@ def sensor_block():
     return body.cut(cylinder(2.5, 22, (34, 19, -1))).removeSplitter()
 
 
-def split_block():
-    cutter = cylinder(3, 12, (10, 10, -2))
+def split_block(bottom_z=-2):
+    cutter = cylinder(3, 10 - bottom_z, (10, 10, bottom_z))
     left = box(10, 20, 8).cut(cutter)
     right = box(10, 20, 8, (10, 0, 0)).cut(cutter)
     return left.fuse(right)
 
 
+def drilled_socket():
+    start = (10, 9, 6)
+    tip_depth = 3 / math.tan(math.radians(59))
+    drill = cylinder(3, 7, start).fuse(makeCone(3, 0, tip_depth, Vector(*start), Vector(0, 0, -1)))
+    return box(24, 20, 12).cut(drill)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    models = {"clevis": clevis, "sensor_block": sensor_block, "split_block": split_block}
+    models = {
+        "clevis": clevis, "sensor_block": sensor_block, "split_block": split_block,
+        "split_blind_block": lambda: split_block(3), "drilled_socket": drilled_socket,
+    }
     parser.add_argument("model", choices=models)
     parser.add_argument("output", type=Path)
     parser.add_argument("--move-mount", action="store_true", help="move the clevis mounting bore by 1 mm")

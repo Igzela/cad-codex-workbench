@@ -67,7 +67,7 @@ def _check_fields(check: dict) -> dict:
         return check
     optional = {"required"}
     if kind == "cylindrical_hole":
-        optional |= {"length_mm", "length_tolerance_mm"}
+        optional |= {"approach", "opening_side", "length_mm", "length_tolerance_mm", "tip_angle_deg", "tip_angle_tolerance_deg"}
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
@@ -85,6 +85,17 @@ def _check_fields(check: dict) -> dict:
     elif kind == "cylindrical_hole":
         if check["kind"] not in ("through", "blind"):
             raise ValueError("hole kind must be through or blind")
+        if "approach" in check:
+            if check["kind"] != "blind":
+                raise ValueError("approach requires a blind bore with one opening")
+            approach = check["approach"]
+            fields = {"length_mm", "minimum_radius_mm"}
+            _keys(approach, fields, set(), "approach")
+            check["approach"] = {key: _number(approach, key, positive=True) for key in sorted(fields)}
+        if "opening_side" in check and (
+            check["kind"] != "blind" or check["opening_side"] not in ("positive", "negative")
+        ):
+            raise ValueError("opening_side must be positive or negative on a blind bore")
         for key in ("position_mm", "axis"):
             check[key] = _vector(check[key], key)
         if abs(norm(check["axis"]) - 1.0) > 1e-6:
@@ -102,6 +113,13 @@ def _check_fields(check: dict) -> dict:
         if "length_mm" in check:
             check["length_mm"] = _number(check, "length_mm", positive=True)
             check["length_tolerance_mm"] = _number(check, "length_tolerance_mm")
+        if ("tip_angle_deg" in check) != ("tip_angle_tolerance_deg" in check):
+            raise ValueError("tip_angle_deg and tip_angle_tolerance_deg must be supplied together")
+        if "tip_angle_deg" in check:
+            check["tip_angle_deg"] = _number(check, "tip_angle_deg", positive=True)
+            check["tip_angle_tolerance_deg"] = _number(check, "tip_angle_tolerance_deg")
+            if check["kind"] != "blind" or check["tip_angle_deg"] >= 180:
+                raise ValueError("tip angle must be below 180 degrees and requires a blind bore")
     return check
 
 

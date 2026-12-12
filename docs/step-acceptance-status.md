@@ -75,6 +75,26 @@ The structured-family source fingerprint stays separate from this verifier.
   length still pass. Degree conversions receive the same check.
   [OCCT conversion](https://github.com/Open-Cascade-SAS/OCCT/blob/4dbfdcc448c0b3e565488afcd626c84483172db9/src/DataExchange/TKDESTEP/STEPConstruct/STEPConstruct_UnitContext.cxx)
 
+- **Conical drill tips.** build123d and headless FreeCAD exported a Ø6 mm
+  cylindrical socket with a 6 mm straight depth and a 118° drill tip.
+  The original cylindrical proof could only return `UNKNOWN`. An explicit
+  tip requirement now checks the full circular joint, conical surface and
+  apex. Both backends measured a 1.802582 mm conical depth and apex
+  [10, 9, 4.197418] mm. A genuine 90° cutter fails by −28°. Truncated
+  tips remain inconclusive, and a proven flat bottom fails the added tip
+  requirement. The original contract behavior applies without the opt-in.
+  [Example](../examples/step_acceptance/drilled_socket.yaml)
+
+- **Split flat-bottom socket.** build123d and FreeCAD independently
+  exported an equivalent flat-bottom blind bore with three cylindrical
+  wall patches and two planar bottom patches. Area alone cannot prove a
+  bottom. The verifier now requires a complete circular perimeter and a
+  coplanar disk whose non-perimeter edges are all shared by cap faces. The
+  first axial hit independently agrees with the cap. Both valid exports
+  measure Ø6 × 5 mm. A smaller diameter and shallower socket fail their
+  respective dimensions. A punctured bottom remains `UNKNOWN`.
+  [Example](../examples/step_acceptance/split_blind_block.yaml)
+
 - **Silent shell repair.** Default OCCT transfer reoriented an inside-out
   solid, turned an exterior void into another positive solid, and returned
   an apparently valid solid for reversed or nested-wrong-way cavities.
@@ -131,6 +151,18 @@ Linux pipeline and full tests. The paired Agent trial needs authorized model
 access. The recorded HTTP 401 still blocks it. Real Windows/SolidWorks execution
 needs its own evidence.
 [Agent trial protocol](step-acceptance-experiment.md)
+
+### Blind bore opening side
+
+A centered datum at [10, 9, 5] selected opposite Ø6 × 6 straight bores
+with 118° tips in otherwise identical 24 × 20 × 10 mm blocks. The same
+undirected contract passed all six build123d, CadQuery 2.7 and FreeCAD
+1.0 exports. With the additional reviewed requirement
+`opening_side: positive` on +Z, all three top openings passed and all
+three bottom openings failed only the side check. No existing contract
+was edited. The 85 focused tests include axis reversal, split flat
+bottoms and unresolved punctured caps. Opening side cannot establish
+access for a tool or fastener. Next test blocked approaches separately.
 
 ## Straight edge orientation
 
@@ -237,3 +269,23 @@ OCCT projection of the crossing returned parameters 2.828427 and
 12.957417 with distances below 3e-16. Taking a nearest parameter alone
 would lose ambiguity. Keep projections diagnostic until ordered, unique
 trim evidence can be established.
+
+### Finite approach to a blind socket
+
+With a 20 mm outward path and 2.5 mm minimum radius, build123d,
+CadQuery and FreeCAD each exported a Ø6 socket below a cover joined
+by a rib. All three cover variants passed socket dimensions alone.
+The Ø2, Ø5 and Ø10 passages gave 1 mm FAIL, 2.5 mm UNKNOWN and 3 mm
+PASS respectively in all three tools. Nearest points can be on opposite
+sides of the same rim depending on STEP parameterization. Use the
+distance for grading. The STEP suite passed 123 tests before adding a
+rounded-end control. All 13 approach cases including that control passed.
+Next consider automated replay of independent authoring tools for these
+fixtures. This check does not model fixtures or machine motion.
+
+Both optional authoring programs now share an example entry point and
+write only to new directories. All six re-exported cases were checked
+against the same reviewed contract and stored for offline CI replay.
+19 approach tests passed with the ordinary Workbench interpreter.
+Next test non-axial approach paths only if an engineering requirement
+calls for them. The present distance test makes no claim about such paths.
