@@ -42,6 +42,48 @@ def _mount_check(**updates):
     return {**checks[-1], **updates}
 
 
+@pytest.mark.parametrize("shell", [0, 1], ids=["outer", "void"])
+def test_repeated_closed_shell_face_declaration_is_rejected(tmp_path, shell):
+    artifact = _step(tmp_path, box(10, 10, 10) - box(4, 4, 4, (3, 3, 3)))
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"}, {
+        "id": "volume", "type": "volume", "expected_mm3": 936, "tolerance_mm3": 0.05,
+    })
+    assert verify(contract, artifact)["status"] == "PASS"
+    source = artifact.read_bytes()
+    declarations = list(re.finditer(rb"\bCLOSED_SHELL\('',\((#\d+)([^)]*)\)\)", source))
+    assert len(declarations) == 2
+    chosen = declarations[shell]
+    replacement = chosen[0][:-2] + b"," + chosen[1] + b"))"
+    artifact.write_bytes(source[:chosen.start()] + replacement + source[chosen.end():])
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "repeats a face reference" in report["artifact"]["detail"]
+    assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
+@pytest.mark.parametrize("entity, reason", [
+    ("EDGE_CURVE", "same_sense inconsistent"),
+    ("ORIENTED_EDGE", "disconnected edge loop"),
+    ("FACE_BOUND", "edges without two opposing uses"),
+])
+def test_closed_shell_with_wrong_edge_or_bound_orientation_is_rejected(tmp_path, entity, reason):
+    artifact = _step(tmp_path, box(10, 10, 10) - box(4, 4, 4, (3, 3, 3)))
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"})
+    assert verify(contract, artifact)["status"] == "PASS"
+    raw = artifact.read_bytes()
+    pattern = rb"(\b" + entity.encode() + rb"\s*\([^;]*?,\s*)\.(T|F)\.(\s*\))"
+    flipped, count = re.subn(
+        pattern, lambda part: part[1] + (b".F." if part[2] == b"T" else b".T.") + part[3],
+        raw, count=1,
+    )
+    assert count == 1
+    artifact.write_bytes(flipped)
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert reason in report["artifact"]["detail"]
+    assert _checks(report)["valid"]["status"] == "NOT_TESTED"
+
+
 @pytest.mark.parametrize("variant, status, reason", [
     ("valid_void", "PASS", None),
     ("backwards_void", "FAIL", "missing_or_invalid_solid"),
@@ -189,14 +231,7 @@ def test_non_axis_aligned_bore_and_angle_deviation(tmp_path):
     assert check["deviations"]["angle_deg"] == pytest.approx(1)
 
 
-@pytest.mark.parametrize("conversion, status", [
-    ("original", "PASS"),
-    ("generic_typed", "PASS"),
-    ("wrong_exponents", "EXECUTION_ERROR"),
-    ("wrong_measure_value", "EXECUTION_ERROR"),
-    ("wrong_measure_entity", "EXECUTION_ERROR"),
-])
-def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
+def _inch_step(tmp_path):
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.Interface import Interface_Static
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
@@ -213,6 +248,44 @@ def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
         Interface_Static.SetCVal_s("write.step.unit", previous)
     content = artifact.read_bytes()
     assert b"CONVERSION_BASED_UNIT('INCH'" in content
+    return artifact
+
+
+@pytest.mark.parametrize("offset, status", [
+    (1e-9, "PASS"), (1e-8, "EXECUTION_ERROR"), (1, "EXECUTION_ERROR"),
+])
+def test_millimetre_uncertainty_for_inch_geometry(tmp_path, offset, status):
+    artifact = _inch_step(tmp_path)
+    raw = artifact.read_bytes()
+    millimetre = re.search(rb"(#\d+) = \( LENGTH_UNIT\(\) NAMED_UNIT\(\*\) SI_UNIT\(\.MILLI\.,\.METRE\.\)", raw)
+    assert millimetre
+    raw, count = re.subn(
+        rb"(UNCERTAINTY_MEASURE_WITH_UNIT\(LENGTH_MEASURE\()[^)]+\),\s*#\d+",
+        lambda m: m[1] + b"1.E-07)," + millimetre[1], raw,
+    )
+    assert count == 1
+    raw, count = re.subn(
+        rb"(LINE\('',(#\d+),#\d+\);\s*\2 = CARTESIAN_POINT\('',\()([^,]+),",
+        lambda m: m[1] + f"{float(m[3]) + offset:.12f},".encode(), raw, count=1,
+    )
+    assert count == 1
+    artifact.write_bytes(raw)
+    report = verify(_contract(tmp_path, {"id": "valid", "type": "solid_validity"}), artifact)
+    assert report["status"] == status, report
+    if status == "EXECUTION_ERROR":
+        assert "exceeding length uncertainty 3.93700787402e-09" in report["artifact"]["detail"]
+
+
+@pytest.mark.parametrize("conversion, status", [
+    ("original", "PASS"),
+    ("generic_typed", "PASS"),
+    ("wrong_exponents", "EXECUTION_ERROR"),
+    ("wrong_measure_value", "EXECUTION_ERROR"),
+    ("wrong_measure_entity", "EXECUTION_ERROR"),
+])
+def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
+    artifact = _inch_step(tmp_path)
+    content = artifact.read_bytes()
     if conversion == "wrong_exponents":
         assert b"DIMENSIONAL_EXPONENTS(1.," in content
         artifact.write_bytes(content.replace(b"DIMENSIONAL_EXPONENTS(1.,", b"DIMENSIONAL_EXPONENTS(2.,", 1))
@@ -496,3 +569,79 @@ def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, 
     if status == "EXECUTION_ERROR":
         assert "plane angle unit" in report["artifact"]["detail"]
         assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
+def test_line_reparameterization_preserves_valid_reverse_sense(tmp_path):
+    artifact = _step(tmp_path, box(10, 10, 10), write_pcurves=False)
+    contract = _contract(tmp_path, {
+        "id": "volume", "type": "volume", "expected_mm3": 1000, "tolerance_mm3": 0.001,
+    })
+    raw = artifact.read_bytes()
+    # The first box edge is parameterized upward on the Z axis.
+    upward = b"DIRECTION('',(0.,0.,1.))"
+    header, edge = raw.split(b"EDGE_CURVE", 1)
+    assert upward in edge
+    reversed_direction = header + b"EDGE_CURVE" + edge.replace(upward, b"DIRECTION('',(0.,0.,-1.))", 1)
+    artifact.write_bytes(reversed_direction)
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "same_sense inconsistent" in report["artifact"]["detail"]
+    consistent, count = re.subn(rb"(EDGE_CURVE\([^;]*,)\.T\.", rb"\g<1>.F.", reversed_direction, count=1)
+    assert count == 1
+    artifact.write_bytes(consistent)
+    report = verify(contract, artifact)
+    assert report["status"] == "PASS", report
+    assert _checks(report)["volume"]["actual_mm3"] == pytest.approx(1000)
+
+
+@pytest.mark.parametrize("variant, offset, status", [
+    ("single", 20, "EXECUTION_ERROR"),
+    ("single", 0.00000005, "PASS"),
+    ("assembly", 0.000001, "EXECUTION_ERROR"),
+    ("void", 0.01, "EXECUTION_ERROR"),
+])
+def test_line_endpoint_distance_uses_own_shell_accuracy(tmp_path, variant, offset, status):
+    base = box(10, 10, 10)
+    if variant == "assembly":
+        base = Compound(children=[base, box(5, 5, 5, (20, 0, 0))])
+    elif variant == "void":
+        base = base - box(4, 4, 4, (3, 3, 3))
+    path = _step(tmp_path, base, write_pcurves=False)
+    contract = _contract(tmp_path, {"id": "valid", "type": "solid_validity"})
+    assert verify(contract, path)["status"] == "PASS"
+    raw = path.read_bytes()
+    if variant == "assembly":
+        # A looser parent context must not mask corruption inside a child.
+        raw = raw.replace(b"LENGTH_MEASURE(1.E-07)", b"LENGTH_MEASURE(0.01)", 1)
+    shells = list(re.finditer(rb"\bCLOSED_SHELL\(", raw))
+    assert len(shells) == (1 if variant == "single" else 2)
+    start = shells[-1].start()
+    point = re.search(rb"LINE\('',(#\d+),#\d+\);\s*\1 = CARTESIAN_POINT\('',\(([^,]+),", raw[start:])
+    assert point
+    changed = f"{float(point[2]) + offset:.12f}".encode()
+    path.write_bytes(raw[:start + point.start(2)] + changed + raw[start + point.end(2):])
+    report = verify(contract, path)
+    assert report["status"] == status, report
+    if status == "EXECUTION_ERROR":
+        assert "exceeding length uncertainty" in report["artifact"]["detail"]
+        assert _checks(report)["valid"]["status"] == "NOT_TESTED"
+
+
+@pytest.mark.parametrize("defect", ["angle_unit", "angle_measure", "negative"])
+def test_invalid_distance_uncertainty_blocks_transfer(tmp_path, defect):
+    artifact = _step(tmp_path, box(10, 10, 10))
+    raw = artifact.read_bytes()
+    radian = re.search(rb"(#\d+) = [^;]*SI_UNIT\(\$,\.RADIAN\.\)", raw)
+    assert radian
+    match = re.search(rb"UNCERTAINTY_MEASURE_WITH_UNIT\(LENGTH_MEASURE\(1.E-07\),(#\d+)", raw)
+    assert match
+    replacements = {
+        "angle_unit": match[0].replace(match[1], radian[1]),
+        "angle_measure": match[0].replace(b"LENGTH_MEASURE", b"PLANE_ANGLE_MEASURE"),
+        "negative": match[0].replace(b"1.E-07", b"-1.E-07"),
+    }
+    artifact.write_bytes(raw.replace(match[0], replacements[defect]))
+    report = verify(_contract(tmp_path, {"id": "valid", "type": "solid_validity"}), artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "length uncertainty" in report["artifact"]["detail"]
+    assert _checks(report)["valid"]["status"] == "NOT_TESTED"
