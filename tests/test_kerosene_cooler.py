@@ -357,3 +357,149 @@ def test_package_refuses_changed_artifact_after_validation(generated, tmp_path):
     with pytest.raises(ValueError, match="artifact SHA mismatch"):
         package(source, tmp_path / "package", names=("kerosene_cooler_small",))
     assert not (tmp_path / "package").exists()
+
+
+@pytest.mark.parametrize("change, message", [
+    ("remove", "required dimension(s) for nozzle_id"),
+    ("move", "nozzle_id: dimension is outside the declared sheet or layer"),
+    ("duplicate", "duplicate dimension handle"),
+    ("nonfinite", "nozzle_id dimension: measured nan"),
+])
+def test_drawing_requires_actual_dimensions_on_their_sheets(generated, tmp_path, change, message):
+    import json
+    import shutil
+
+    import ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    evidence_path = dxf.with_suffix(".drawing.json")
+    evidence = json.loads(evidence_path.read_text())
+    dim = next(row for row in evidence["dimensions"] if row["field"] == "nozzle_id")
+    doc = ezdxf.readfile(dxf)
+    entity = doc.entitydb[dim["handle"]]
+    if change == "remove":
+        entity.get_layout().delete_entity(entity)
+        evidence["dimensions"].remove(dim)
+    elif change == "move":
+        entity.get_layout().move_to_layout(entity, doc.layouts.get("02-bundle"))
+    elif change == "duplicate":
+        evidence["dimensions"].append(dim.copy())
+    else:
+        point = entity.dxf.defpoint2
+        entity.dxf.defpoint2 = (math.nan, point.y, point.z)
+    doc.saveas(dxf)
+    evidence_path.write_text(json.dumps(evidence))
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any(message in error for error in errors), errors
+
+
+def test_section_area_alone_cannot_hide_a_moved_hatch(generated, tmp_path):
+    import shutil
+
+    import ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    doc = ezdxf.readfile(dxf)
+    section = doc.layouts.get("01-assembly")
+    hatch = next(entity for entity in section.query("HATCH") if entity.has_xdata("CAD_WORKBENCH"))
+    hatch.translate(18, 7, 0)
+    doc.saveas(dxf)
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any("section hatch placement" in error for error in errors), errors
+    assert all("section area" not in error for error in errors), errors
+
+
+@pytest.mark.parametrize("change, message", [
+    ("remove", "expected two DXF circle contours"),
+    ("shift", "inner contour offset x"),
+    ("resize", "inner radius"),
+])
+def test_tube_end_round_contours_match_the_step_projection(generated, tmp_path, change, message):
+    import shutil
+
+    import ezdxf
+
+    spec = generated / "kerosene_cooler_small.yaml"
+    for source in generated.glob("kerosene_cooler_small.*"):
+        if source.suffix != ".yaml":
+            shutil.copy2(source, tmp_path / source.name)
+    dxf = tmp_path / "kerosene_cooler_small.dxf"
+    doc = ezdxf.readfile(dxf)
+    bundle = doc.layouts.get("02-bundle")
+    inner = min(bundle.query('CIRCLE[layer=="TUBE_END_VISIBLE"]'), key=lambda entity: entity.dxf.radius)
+    if change == "remove":
+        bundle.delete_entity(inner)
+    elif change == "shift":
+        inner.translate(3, 0, 0)
+    else:
+        inner.dxf.radius -= 1
+    doc.saveas(dxf)
+    errors = validate_cooler_dxf(spec, dxf)
+    assert any(message in error for error in errors), errors
+    assert all("TUBE_END paper extent" not in error for error in errors), errors
+
+
+@pytest.mark.parametrize("operators", [
+    b"q\nQ\n",
+    b"0 0 m\n20 20 l\nn\nS\n",
+    b"0 0 m\nS\n20 20 l\nS\n",
+])
+def test_pdf_with_only_padded_nonmarking_content_fails(tmp_path, operators):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    writer = PdfWriter()
+    for _ in range(3):
+        page = writer.add_blank_page(width=1189 * 72 / 25.4, height=841 * 72 / 25.4)
+        contents = DecodedStreamObject()
+        contents.set_data(operators * 400)
+        page[NameObject("/Contents")] = writer._add_object(contents)
+    path = tmp_path / "blank.pdf"
+    with path.open("wb") as output:
+        writer.write(output)
+    errors = validate_pdf(path)
+    assert errors == [f"PDF page {index} has no marking instructions" for index in (1, 2, 3)]
+
+
+@pytest.mark.parametrize("field, value", [("/UserUnit", 2), ("/Rotate", 90)])
+def test_pdf_grades_effective_paper_dimensions(generated, tmp_path, field, value):
+    from pypdf import PdfWriter
+    from pypdf.generic import NameObject, NumberObject
+
+    writer = PdfWriter(clone_from=generated / "kerosene_cooler_small.pdf")
+    writer.pages[0][NameObject(field)] = NumberObject(value)
+    path = tmp_path / "altered.pdf"
+    with path.open("wb") as output:
+        writer.write(output)
+    errors = validate_pdf(path)
+    assert any("PDF page 1 width mm" in issue for issue in errors)
+    assert any("PDF page 1 height mm" in issue for issue in errors)
+
+
+@pytest.mark.parametrize("crop, expected_dimensions", [
+    ((400, 200, 0, 0), {"width", "height"}),
+    ((400, 0, 400, 0), {"width"}),
+    ((-400, -200, 400, 200), set()),
+])
+def test_pdf_grades_viewport_intersection_with_an_unchanged_media_box(generated, tmp_path, crop, expected_dimensions):
+    from pypdf import PdfWriter
+    from pypdf.generic import RectangleObject
+
+    writer = PdfWriter(clone_from=generated / "kerosene_cooler_small.pdf")
+    page = writer.pages[0]
+    page.cropbox = RectangleObject(tuple(float(value) + offset for value, offset in zip(page.mediabox, crop)))
+    path = tmp_path / "cropped.pdf"
+    with path.open("wb") as output:
+        writer.write(output)
+    errors = validate_pdf(path)
+    assert len(errors) == len(expected_dimensions), errors
+    for dim in expected_dimensions:
+        assert any(issue.startswith(f"PDF page 1 visible {dim} mm") for issue in errors), errors
