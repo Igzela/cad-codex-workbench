@@ -144,6 +144,10 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
             "actual_mm3": actual, "expected_mm3": expected,
             "deviation_mm3": actual - expected, "tolerance_mm3": tolerance,
         }
+    if kind == "planar_contact":
+        from step_acceptance.contact import measure_contact
+
+        return measure_contact(check, model.solids)
     if kind == "solid_clearance":
         from step_acceptance.assembly import measure_clearance
 

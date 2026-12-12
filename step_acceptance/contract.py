@@ -26,6 +26,7 @@ CHECK_FIELDS = {
     "solid_validity": set(),
     "bounding_box": {"min_mm", "max_mm", "tolerance_mm"},
     "volume": {"expected_mm3", "tolerance_mm3"},
+    "planar_contact": {"first_inside_mm", "second_inside_mm", "axis", "minimum_area_mm2"},
     "solid_clearance": {"first_inside_mm", "second_inside_mm", "minimum_mm"},
     "cylindrical_hole": {
         "kind", "position_mm", "axis", "search_radius_mm",
@@ -76,8 +77,10 @@ def _check_fields(check: dict) -> dict:
     optional = {"required"}
     if kind == "cylindrical_hole":
         optional |= {"length_mm", "length_tolerance_mm"}
+    if kind in ("solid_clearance", "planar_contact"):
+        optional |= {"first_bounds", "second_bounds"}
     if kind == "solid_clearance":
-        optional |= {"first_bounds", "second_bounds", "maximum_mm"}
+        optional.add("maximum_mm")
     _keys(check, {"id", "type"} | CHECK_FIELDS[kind], optional, check["id"])
 
     if kind == "solid_count":
@@ -88,13 +91,18 @@ def _check_fields(check: dict) -> dict:
     elif kind == "volume":
         check["expected_mm3"] = _number(check, "expected_mm3", positive=True)
         check["tolerance_mm3"] = _number(check, "tolerance_mm3")
-    elif kind == "solid_clearance":
+    elif kind in ("solid_clearance", "planar_contact"):
         for key in ("first_inside_mm", "second_inside_mm"):
             check[key] = _vector(check[key], key)
         for key in ("first_bounds", "second_bounds"):
             if key in check:
                 _keys(check[key], CHECK_FIELDS["bounding_box"], set(), key)
                 check[key] = _box_fields(check[key])
+        if kind == "planar_contact":
+            if check["axis"] not in ("x", "y", "z"):
+                raise ValueError("axis must be x, y or z from first to second")
+            check["minimum_area_mm2"] = _number(check, "minimum_area_mm2", positive=True)
+            return check
         check["minimum_mm"] = _number(check, "minimum_mm", positive=True)
         if "maximum_mm" in check:
             check["maximum_mm"] = _number(check, "maximum_mm", positive=True)

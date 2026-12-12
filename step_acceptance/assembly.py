@@ -69,24 +69,33 @@ def _material_owner(solids, point: tuple, expected_bounds: dict | None) -> tuple
     return inside[0], {**evidence, "status": "PASS"}
 
 
-def measure_clearance(check: dict, solids: list) -> dict:
+def select_pair(check: dict, solids: list) -> tuple:
     first, first_evidence = _material_owner(solids, check["first_inside_mm"], check.get("first_bounds"))
     second, second_evidence = _material_owner(solids, check["second_inside_mm"], check.get("second_bounds"))
+    evidence = {"selectors": {"first": first_evidence, "second": second_evidence}}
+    if first is None or second is None:
+        statuses = (first_evidence["status"], second_evidence["status"])
+        return None, None, {**evidence, "status": "FAIL" if "FAIL" in statuses else "UNKNOWN",
+                "reason": "solid_selection_did_not_resolve"}
+    if first.wrapped.IsSame(second.wrapped):
+        return None, None, {**evidence, "status": "FAIL", "reason": "witnesses_select_the_same_solid"}
+
+    return first, second, evidence
+
+
+def measure_clearance(check: dict, solids: list) -> dict:
+    first, second, selectors = select_pair(check, solids)
     expected = check["minimum_mm"]
     maximum = check.get("maximum_mm")
     evidence = {
         "method": "OCCT solid classification, B-rep minimum distance and occupied-volume partition",
         "minimum_mm": expected, "resolution_mm": RESOLUTION_MM,
-        "selectors": {"first": first_evidence, "second": second_evidence},
+        **selectors,
     }
     if maximum is not None:
         evidence["maximum_mm"] = maximum
-    if first is None or second is None:
-        statuses = (first_evidence["status"], second_evidence["status"])
-        return {**evidence, "status": "FAIL" if "FAIL" in statuses else "UNKNOWN",
-                "reason": "solid_selection_did_not_resolve"}
-    if first.wrapped.IsSame(second.wrapped):
-        return {**evidence, "status": "FAIL", "reason": "witnesses_select_the_same_solid"}
+    if first is None:
+        return evidence
 
     measure = BRepExtrema_DistShapeShape(first.wrapped, second.wrapped, RESOLUTION_MM)
     if not measure.IsDone() or measure.NbSolution() < 1:

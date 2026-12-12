@@ -1,0 +1,85 @@
+"""Nominal contact between two opposed, axis-aligned support planes."""
+
+import math
+
+from build123d import Compound, GeomType
+from OCP.BOPAlgo import BOPAlgo_CellsBuilder
+from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+from step_acceptance.assembly import RESOLUTION_MM, select_pair
+from step_acceptance.regression import PartitionUncertain, _check_partition, _shape_list, partition_solids
+from step_acceptance.verify import bounds_mm
+
+
+def _support(solid, axis, sign):
+    limit = bounds_mm(solid.wrapped)["max_mm" if sign > 0 else "min_mm"][axis]
+    candidates = []
+    for face in solid.faces():
+        if face.geom_type != GeomType.PLANE:
+            continue
+        normal = tuple(face.normal_at())
+        if any(value != (sign if i == axis else 0) for i, value in enumerate(normal)):
+            continue
+        location = BRepAdaptor_Surface(face.wrapped).Plane().Location().Coord()[axis]
+        if abs(location - limit) <= RESOLUTION_MM:
+            candidates.append((face, location))
+    if len(candidates) != 1:
+        raise PartitionUncertain("no_unique_axis_aligned_support_face", {"sign": sign, "hits": len(candidates)})
+    return candidates[0]
+
+
+def _common_area(first, second):
+    op = BOPAlgo_CellsBuilder()
+    op.SetNonDestructive(True)
+    op.AddArgument(first.wrapped)
+    op.AddArgument(second.wrapped)
+    op.Perform()
+    _check_partition(op)
+    op.AddToResult(_shape_list((first.wrapped, second.wrapped)), _shape_list(()))
+    _check_partition(op)
+    if op.Shape().IsNull():
+        raise PartitionUncertain("null_contact_partition")
+    common = Compound(op.Shape())
+    if not common.is_valid:
+        raise PartitionUncertain("invalid_contact_partition")
+    area = common.area
+    if not math.isfinite(area) or area < 0 or area > min(first.area, second.area) + 1e-9:
+        raise PartitionUncertain("inconsistent_contact_area")
+    return area
+
+
+def measure_contact(check, solids):
+    first, second, selectors = select_pair(check, solids)
+    axis = "xyz".index(check["axis"])
+    required = check["minimum_area_mm2"]
+    evidence = {**selectors, "method": "opposed support planes and OCCT face and solid partitions",
+                "axis": check["axis"], "minimum_area_mm2": required}
+    if first is None:
+        return evidence
+    try:
+        lower, high = _support(first, axis, 1)
+        upper, low = _support(second, axis, -1)
+        gap = low - high
+        evidence.update(support_planes_mm=[high, low], signed_plane_gap_mm=gap)
+        # Native common faces and distance can both collapse a tiny gap.
+        if not math.isfinite(gap) or 0 < abs(gap) <= RESOLUTION_MM:
+            raise PartitionUncertain("unresolved_plane_separation")
+        if gap > 0:
+            return {**evidence, "status": "FAIL", "reason": "separated_support_planes"}
+        partition = partition_solids(first, second)
+        evidence["overlap_mm3"] = partition["shared_mm3"]
+        if partition["shared_mm3"] > 0:
+            return {**evidence, "status": "FAIL", "reason": "solid_interference",
+                    "interference_bounds_mm": partition["shared_bounds_mm"]}
+        if gap < 0:
+            return {**evidence, "status": "FAIL", "reason": "support_planes_out_of_order"}
+        area = _common_area(lower, upper)
+        guard = RESOLUTION_MM * math.fsum(edge.length for face in (lower, upper) for edge in face.edges())
+        evidence.update(actual_area_mm2=area, deviation_mm2=area - required, area_guard_mm2=guard)
+        if not math.isfinite(guard) or abs(area - required) <= guard:
+            raise PartitionUncertain("contact_area_near_limit")
+        if area < required:
+            return {**evidence, "status": "FAIL", "reason": "insufficient_contact_area"}
+        return {**evidence, "status": "PASS"}
+    except PartitionUncertain as exc:
+        return {**evidence, "status": "UNKNOWN", "reason": exc.reason, "detail": exc.detail}

@@ -154,3 +154,16 @@ Linux pipeline and full tests. The paired Agent trial needs authorized model
 access. The recorded HTTP 401 still blocks it. Real Windows/SolidWorks execution
 needs its own evidence.
 [Agent trial protocol](step-acceptance-experiment.md)
+
+## Planar seat branch based on assembly clearance
+
+A replay of two 10 × 10 mm faces with a 1e-8 mm axial gap produced both
+zero OCCT minimum distance and 100 mm² of common face. The new check reads
+analytic plane locations independently and returns UNKNOWN for this gap.
+For a 25 mm² minimum, real build123d and CadQuery 2.7 exports gave 30 mm²
+PASS, 20 mm² FAIL, 1e-8 mm separation UNKNOWN and 3 mm³ interference FAIL.
+A Ø2 through bore reduced 30 to 26.858407 mm². Raising the requirement in a
+separate negative fixture to 28 mm² rejects the drilled support.
+Run `python -m pytest -q tests/test_step_contact.py` for the build123d replay.
+Next check split coplanar seats and near-coincident trim boundaries before
+extending support. FreeCAD replay of this specific check is pending.

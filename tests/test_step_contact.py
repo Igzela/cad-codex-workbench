@@ -1,0 +1,75 @@
+from pathlib import Path
+import math
+
+from build123d import Compound, export_step
+import pytest
+import yaml
+
+from examples.step_acceptance.build123d_models import box, cylinder
+from step_acceptance.contract import parse_contract
+from step_acceptance.verify import verify
+
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples/step_acceptance/planar_contact.yaml"
+
+
+def _measure(tmp_path, first, second, **updates):
+    path = tmp_path / "seat.step"
+    assert export_step(Compound(children=[second, first]), path)
+    contract = yaml.safe_load(EXAMPLE.read_bytes())
+    contract["checks"][-1].update(updates)
+    source = tmp_path / "contact.yaml"
+    source.write_text(yaml.safe_dump(contract))
+    report = verify(source, path)
+    row = report["checks"][-1]
+    assert report["status"] == row["status"], report
+    return row
+
+
+@pytest.mark.parametrize("x, gap, status, reason, area", [
+    (7, 0, "PASS", None, 30),
+    (8, 0, "FAIL", "insufficient_contact_area", 20),
+    (10, 0, "FAIL", "insufficient_contact_area", 0),
+    (11, 0, "FAIL", "insufficient_contact_area", 0),
+    (7.5, 0, "UNKNOWN", "contact_area_near_limit", 25),
+    (7, 0.01, "FAIL", "separated_support_planes", None),
+    (7, 2e-7, "FAIL", "separated_support_planes", None),
+    (7, 1e-8, "UNKNOWN", "unresolved_plane_separation", None),
+    (7, -1e-8, "UNKNOWN", "unresolved_plane_separation", None),
+    (7, -0.1, "FAIL", "solid_interference", None),
+])
+def test_support_contact(tmp_path, x, gap, status, reason, area):
+    row = _measure(tmp_path, box(10, 10, 5), box(10, 10, 5, (x, 0, 5 + gap)))
+    assert row["status"] == status, row
+    assert row.get("reason") == reason
+    assert row["signed_plane_gap_mm"] == pytest.approx(gap, abs=1e-12)
+    if area is None:
+        assert "actual_area_mm2" not in row
+    else:
+        assert row["actual_area_mm2"] == pytest.approx(area)
+    if reason == "solid_interference":
+        assert row["overlap_mm3"] == pytest.approx(3)
+
+
+def test_trimmed_face_excludes_through_bore(tmp_path):
+    support = box(10, 10, 5) - cylinder(1, 7, (8.5, 5, -1))
+    row = _measure(tmp_path, support, box(10, 10, 5, (7, 0, 5)), minimum_area_mm2=28)
+    assert row["status"] == "FAIL", row
+    assert row["actual_area_mm2"] == pytest.approx(30 - math.pi)
+
+
+def test_x_face_and_cylindrical_tangency(tmp_path):
+    row = _measure(tmp_path, box(10, 10, 10), box(5, 10, 10, (10, 0, 0)), axis="x")
+    assert row["status"] == "PASS", row
+    assert row["actual_area_mm2"] == pytest.approx(100)
+    row = _measure(tmp_path, cylinder(5, 10, (5, 5, 0)), box(5, 10, 10, (10, 0, 0)), axis="x")
+    assert row["status"] == "UNKNOWN", row
+    assert row["reason"] == "no_unique_axis_aligned_support_face"
+
+
+@pytest.mark.parametrize("key, value", [("axis", "xy"), ("minimum_area_mm2", 0), ("maximum_mm", 1)])
+def test_invalid_contact_contract(key, value):
+    contract = yaml.safe_load(EXAMPLE.read_bytes())
+    contract["checks"][-1][key] = value
+    with pytest.raises(ValueError, match=key):
+        parse_contract(yaml.safe_dump(contract).encode())

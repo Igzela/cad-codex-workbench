@@ -236,3 +236,22 @@ python docs/acceptance-evidence/compare_geometry.py outputs/external-build123d o
 Add `--move-mount` to the FreeCAD clevis command to shift the mounting bore
 1 mm. The independent position check then fails while total volume passes.
 [Three-backend replay evidence](acceptance-evidence/step-backend-replay.json)
+
+## Opposed planar seats
+
+Use [planar_contact.yaml](../examples/step_acceptance/planar_contact.yaml)
+for a nominal seat between distinct solids. The two material witnesses (and
+optional bounds) use the same selection rules as `solid_clearance`. Orient
+`axis` along positive world x, y or z from the first solid to the second.
+The first solid must present one outward planar face at its maximum and
+the second one at its minimum. A side face or cylindrical line tangency
+cannot establish this requirement. Split supports remain unresolved.
+
+Require coincident support coordinates, zero measured common solid volume
+and a common trimmed area above `minimum_area_mm2`. Inspect
+`signed_plane_gap_mm`, `overlap_mm3`, `actual_area_mm2` and `deviation_mm2`
+where available. Nonzero plane offsets within 1e-7 mm stay UNKNOWN.
+An area within the combined boundary length times 1e-7 mm of the threshold
+also stays UNKNOWN. This guard is a numerical precaution. It does not
+estimate physical tolerances. A PASS covers nominal geometry only. Surface
+finish, preload, deformation and contact pressure require separate evidence.
