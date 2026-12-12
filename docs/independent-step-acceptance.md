@@ -69,13 +69,16 @@ For a direct LINE or the 3D LINE of a surface curve with Cartesian
 endpoints, the endpoint displacement projected onto the line must agree
 with EDGE_CURVE.same_sense. Reversing both is legal. For directly represented
 manifold solids including their void shells, the reader also checks both
-3D endpoints against the infinite line when the representation declares
+3D endpoints against the infinite line or the 3D circle when the representation declares
 length uncertainty. Supported SI and conversion-based length units are
 converted to representation coordinates using OCCT. The report gives the largest
 point-to-line distance and limit in native STEP coordinates. Parent assembly
 uncertainty cannot relax a member's limit. This import consistency check
-never modifies the contract tolerance. Cases without declared length uncertainty
-and curved-edge residuals are outside this distance check.
+never modifies the contract tolerance. Circles use distance to the
+circumference in its own plane, including axial displacement. Endpoint
+checks cannot prove the path between endpoints, particularly for a closed
+circle with one seam vertex. Other curved edges and representations without
+declared length uncertainty are outside this distance check.
 
 ### Bore selection and evidence
 

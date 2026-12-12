@@ -645,3 +645,30 @@ def test_invalid_distance_uncertainty_blocks_transfer(tmp_path, defect):
     assert report["status"] == "EXECUTION_ERROR", report
     assert "length uncertainty" in report["artifact"]["detail"]
     assert _checks(report)["valid"]["status"] == "NOT_TESTED"
+
+
+@pytest.mark.parametrize("pcurves", [True, False])
+@pytest.mark.parametrize("defect", ["translated_center", "wrong_radius", "wrong_plane"])
+def test_displaced_step_circle_cannot_be_healed_into_a_pass(tmp_path, pcurves, defect):
+    artifact = _step(tmp_path, box(10, 10, 10) - cylinder(2, 12, (5, 5, -1)), write_pcurves=pcurves)
+    contract = _contract(tmp_path, {
+        "id": "volume", "type": "volume", "expected_mm3": 1000 - 40 * math.pi, "tolerance_mm3": 0.001,
+    })
+    assert verify(contract, artifact)["status"] == "PASS"
+    raw = artifact.read_bytes()
+    circle = re.search(
+        rb"CIRCLE\('',(#\d+),2\.\);\s*\1 = AXIS2_PLACEMENT_3D\('',(#\d+),#\d+,#\d+\);\s*"
+        rb"\2 = CARTESIAN_POINT\('',\(5\.,5\.,([^,\)]+)\)\);", raw,
+    )
+    assert circle
+    changed = {
+        "translated_center": circle[0].replace(b"(5.,5.,", b"(5.,25.,"),
+        "wrong_radius": circle[0].replace(b",2.);", b",2.1);"),
+        "wrong_plane": circle[0].replace(b"(5.,5.," + circle[3], b"(5.,5.,4."),
+    }
+    artifact.write_bytes(raw.replace(circle[0], changed[defect]))
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "circular edge" in report["artifact"]["detail"]
+    assert "exceeding length uncertainty" in report["artifact"]["detail"]
+    assert _checks(report)["volume"]["status"] == "NOT_TESTED"

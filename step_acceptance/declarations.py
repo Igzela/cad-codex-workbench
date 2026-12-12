@@ -3,7 +3,7 @@
 from collections import defaultdict
 import math
 
-from OCP.StepGeom import StepGeom_CartesianPoint, StepGeom_Line, StepGeom_SurfaceCurve
+from OCP.StepGeom import StepGeom_CartesianPoint, StepGeom_Circle, StepGeom_Line, StepGeom_SurfaceCurve
 from OCP.StepShape import (
     StepShape_BrepWithVoids,
     StepShape_ClosedShell,
@@ -16,7 +16,7 @@ from OCP.StepShape import (
     StepShape_VertexLoop,
     StepShape_VertexPoint,
 )
-from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
+from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pnt
 
 from step_acceptance.units import length_uncertainty, validate_unit_context
 
@@ -54,10 +54,10 @@ def _check_closed_shell(shell, index: int, limit, residuals) -> None:
     if limit is not None:
         for edge in uses:
             if edge in residuals:
-                edge_index, distance = residuals[edge]
+                edge_index, kind, distance = residuals[edge]
                 if distance > limit:
                     raise ValueError(
-                        f"{location} straight edge at model index {edge_index} has endpoint distance "
+                        f"{location} {kind} edge at model index {edge_index} has endpoint distance "
                         f"{distance:.12g} exceeding length uncertainty {limit:.12g} in STEP coordinates"
                     )
 
@@ -67,12 +67,34 @@ def _check_closed_shell(shell, index: int, limit, residuals) -> None:
             raise ValueError(f"{location} has {unbalanced} edges without two opposing uses")
 
 
-def _check_line(edge, index: int) -> float | None:
-    """Validate parameter order and return the maximum 3D endpoint residual."""
+def _position(point):
+    if point.NbCoordinates() != 3:
+        raise ValueError("STEP 3D edge needs three-dimensional coordinates")
+    return gp_Pnt(*(point.CoordinatesValue(i) for i in (1, 2, 3)))
+
+
+def _circle(curve, index):
+    placement = curve.Position().Axis2Placement3d()
+    if placement is None:
+        return None
+    radius = curve.Radius()
+    if not math.isfinite(radius) or radius <= 0:
+        raise ValueError(f"STEP circular edge at model index {index} needs a positive radius")
+    normal = gp_Dir(0, 0, 1)
+    if placement.HasAxis():
+        axis = placement.Axis()
+        if axis.NbDirectionRatios() != 3:
+            raise ValueError(f"STEP circular edge at model index {index} needs a 3D axis")
+        normal = gp_Dir(*(axis.DirectionRatiosValue(i) for i in (1, 2, 3)))
+    return gp_Circ(gp_Ax2(_position(placement.Location()), normal), radius)
+
+
+def _edge_residual(edge, index: int) -> tuple[str, float] | None:
+    """Check straight-edge sense and measure both endpoints in native units."""
     curve = edge.EdgeGeometry()
     if isinstance(curve, StepGeom_SurfaceCurve):
         curve = curve.Curve3d()
-    if not isinstance(curve, StepGeom_Line):
+    if not isinstance(curve, (StepGeom_Line, StepGeom_Circle)):
         return
     start, end = edge.EdgeStart(), edge.EdgeEnd()
     if not all(isinstance(vertex, StepShape_VertexPoint) for vertex in (start, end)):
@@ -80,6 +102,21 @@ def _check_line(edge, index: int) -> float | None:
     points = start.VertexGeometry(), end.VertexGeometry()
     if not all(isinstance(point, StepGeom_CartesianPoint) for point in points):
         return
+    if isinstance(curve, StepGeom_Circle):
+        kind = "circular"
+        geometry = _circle(curve, index)
+    else:
+        kind = "straight"
+        geometry = _line(curve, points, edge.SameSense(), index)
+    if geometry is None:
+        return None
+    distances = [geometry.Distance(_position(point)) for point in points]
+    if not all(map(math.isfinite, distances)):
+        raise ValueError(f"STEP {kind} edge at model index {index} has nonfinite endpoint distance")
+    return kind, max(distances)
+
+
+def _line(curve, points, same_sense, index):
     direction = curve.Dir().Orientation()
     location = f"STEP straight edge at model index {index}"
     dimensions = direction.NbDirectionRatios()
@@ -92,18 +129,11 @@ def _check_line(edge, index: int) -> float | None:
     magnitude = curve.Dir().Magnitude()
     if not math.isfinite(magnitude) or magnitude <= 0 or not math.isfinite(delta) or delta == 0:
         raise ValueError(f"{location} has no usable line direction")
-    if (delta > 0) != edge.SameSense():
+    if (delta > 0) != same_sense:
         raise ValueError(f"{location} has same_sense inconsistent with its endpoint order")
 
     if dimensions == 3:
-        def position(point):
-            return gp_Pnt(*(point.CoordinatesValue(i) for i in (1, 2, 3)))
-
-        line = gp_Lin(position(curve.Pnt()), gp_Dir(*(direction.DirectionRatiosValue(i) for i in (1, 2, 3))))
-        distances = [line.Distance(position(point)) for point in points]
-        if not all(map(math.isfinite, distances)):
-            raise ValueError(f"{location} has nonfinite endpoint distance")
-        return max(distances)
+        return gp_Lin(_position(curve.Pnt()), gp_Dir(*(direction.DirectionRatiosValue(i) for i in (1, 2, 3))))
     return None
 
 
@@ -134,9 +164,9 @@ def validate_exchange_declarations(model) -> None:
             if checked_contexts[context] is not None:
                 _record_shell_limits(entity, checked_contexts[context], limits)
         elif isinstance(entity, StepShape_EdgeCurve):
-            residual = _check_line(entity, index)
-            if residual:
-                residuals[entity] = (index, residual)
+            residual = _edge_residual(entity, index)
+            if residual and residual[1]:
+                residuals[entity] = (index, *residual)
         elif isinstance(entity, StepShape_ClosedShell) and not isinstance(entity, StepShape_OrientedClosedShell):
             shells.append((entity, index))
     for shell, index in shells:

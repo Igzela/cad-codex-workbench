@@ -171,3 +171,19 @@ limit of 3.93700787402e-9 inch. A 1e-9 inch offset passed. Offsets of
 radian units and angle-typed length values. Focused replay passed 78 tests
 and all 342 solids across 26 files. Missing uncertainty, non-manifold
 representations and curved-edge distances still need separate evidence.
+
+### Circular edge endpoint consistency
+
+On parent 3b2fba3 the full suite passed 268 tests with one skip. Moving
+a Ø4 bore rim circle's center sideways 20 mm still produced a valid
+874.336294 mm³ block on native import, with and without pcurves. Checking
+both declared endpoints using OCCT gp_Circ.Distance exposed 18.099751 mm
+of residual at the seam. Center, radius and plane mutations all blocked
+acceptance. The focused suite passed 84 tests and replay passed 26 STEP
+files with 342 solids. No extra runtime dependency.
+
+One seam vertex cannot constrain the whole circle. A tangential 1e-6 mm
+translation of this radius-2 circle changes the radial distance there by
+only about 2.5e-13 mm. Next test a complete ring against its declared
+cylindrical support, including split arcs and oblique intersections.
+Avoid treating every circle as a bore or every trim as a full ring.
