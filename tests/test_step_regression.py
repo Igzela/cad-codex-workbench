@@ -183,3 +183,22 @@ def test_unresolved_internal_bore_shift_with_unchanged_stock(tmp_path):
     assert compare_steps(reference, candidate, 0, allowed)["status"] == "PASS"
     unrelated = (450, 3200, -1, 2550, 3300, 3001)
     assert compare_steps(reference, candidate, 0, unrelated)["status"] == "UNKNOWN"
+
+
+def test_stock_scale_cannot_hide_missing_partition_cell(tmp_path):
+    def drilled(x):
+        return box(3000, 3000, 3000) - cylinder(1000, 3002, (1500 + x, 1500, -1))
+
+    before = _export(tmp_path, "before", drilled(0))
+    after = _export(tmp_path, "after", drilled(5e-7))
+    # Two crescents of approximately 3 mm³ each. OCCT 8 returns only one.
+    report = compare_steps(before, after, 4)
+    if report["status"] == "FAIL":
+        assert report["graded_volume_mm3"] == pytest.approx(6, abs=1e-4)
+    else:
+        assert report["status"] == "UNKNOWN", report
+        assert report["reason"] == "signed_volume_balance_failed"
+        detail = report["detail"]
+        assert abs(detail["stock_delta_mm3"]) < 1e-4
+        assert abs(detail["cell_delta_mm3"]) == pytest.approx(3, abs=1e-4)
+        assert detail["noise_mm3"] < 0.001

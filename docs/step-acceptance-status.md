@@ -553,3 +553,17 @@ This check cannot see motion hidden by other cylinders or resolve
 flattened spline-only walls. Next investigate independent distance
 witnesses for protected subregions. Keep Boolean results separate
 from the independent evidence and preserve the original volume limits.
+
+### Missing thin partition cell
+
+At a 5e-7 mm bore offset the same model had a different failure mode.
+The difference should be approximately 6 mm³. CellsBuilder reported
+only 3.0000003 mm³ removed and nothing added, passing a 4 mm³ limit.
+A relative check on each 17.6 billion mm³ stock volume could miss this.
+The additional signed balance compares added minus removed against
+the measured change of stock volume. Keep the previous balance tests
+and scale the added check by cell volume with a 64 ULP cancellation
+allowance on input volumes. An inconsistency now yields UNKNOWN with
+the conflicting measurements. Assembly, contact, regression and
+alignment stop tests passed (75). This cannot detect equal losses on
+both sides. Next investigate independent local distance witnesses.

@@ -98,9 +98,10 @@ def partition_solids(reference: Solid, candidate: Solid, allowed: Solid | None =
     evidence = {"shared_mm3": shared, "shared_bounds_mm": common["bounds_mm"], "whole_model": {}}
     if allowed is not None:
         evidence["outside_allowed_box"] = {}
+    initial, final = reference.volume, candidate.volume
     for label, source, other, volume in (
-        ("removed", before, after, reference.volume),
-        ("added", after, before, candidate.volume),
+        ("removed", before, after, initial),
+        ("added", after, before, final),
     ):
         whole = _region(operation, (source,), (other,))
         evidence["whole_model"][label] = whole
@@ -118,6 +119,19 @@ def partition_solids(reference: Solid, candidate: Solid, allowed: Solid | None =
             ):
                 raise PartitionUncertain("partition_cell_outside_allowed_box", {"direction": label, "bounds_mm": bounds})
             evidence["outside_allowed_box"][label] = outside
+    # Stock-sized relative tolerances can hide a missing thin cell. The
+    # shared region cancels when subtracting the two volume identities.
+    removed = evidence["whole_model"]["removed"]["volume_mm3"]
+    added = evidence["whole_model"]["added"]["volume_mm3"]
+    stock_delta = final - initial
+    cell_delta = added - removed
+    noise = max(1e-7, 1e-9 * max(added, removed),
+                64 * max(math.ulp(initial), math.ulp(final)))
+    if abs(stock_delta - cell_delta) > noise:
+        raise PartitionUncertain("signed_volume_balance_failed", {
+            "stock_delta_mm3": stock_delta, "cell_delta_mm3": cell_delta,
+            "removed_mm3": removed, "added_mm3": added, "noise_mm3": noise,
+        })
     return evidence
 
 
