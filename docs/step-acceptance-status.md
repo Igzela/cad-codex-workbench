@@ -132,3 +132,15 @@ Linux pipeline and full tests. The paired Agent trial needs authorized model
 access. The recorded HTTP 401 still blocks it. Real Windows/SolidWorks execution
 needs its own evidence.
 [Agent trial protocol](step-acceptance-experiment.md)
+
+### Blind bore opening side
+
+A centered datum at [10, 9, 5] selected opposite Ø6 × 6 straight bores
+with 118° tips in otherwise identical 24 × 20 × 10 mm blocks. The same
+undirected contract passed all six build123d, CadQuery 2.7 and FreeCAD
+1.0 exports. With the additional reviewed requirement
+`opening_side: positive` on +Z, all three top openings passed and all
+three bottom openings failed only the side check. No existing contract
+was edited. The 85 focused tests include axis reversal, split flat
+bottoms and unresolved punctured caps. Opening side cannot establish
+access for a tool or fastener. Next test blocked approaches separately.

@@ -64,7 +64,7 @@ geometric translation of faces, edges and wires.
 `position_mm` and the unit vector `axis` define a plane through the expected
 bore center, perpendicular to that vector. Place the datum on an opening or
 within the straight cylindrical region you intend to measure. For coaxial
-holes in different walls, use one plane per wall. The axis is undirected.
+holes in different walls, use one plane per wall. Angular alignment treats the axis as undirected.
 Position error is the in-plane distance from the expected center to the
 intersection of the measured axis and the datum plane. The angle is the
 smaller angle between the two axes.
@@ -94,6 +94,14 @@ coverage. The topology recognizer uses its own 1e-6 mm numerical epsilon. Accept
 compares measured checks against the contract tolerances. A resolved bore
 reports its axial length and the world coordinates of both ends, ordered
 along the contract axis. The end roles identify openings and flat bottoms.
+
+For a blind socket, add `opening_side: positive` to require an opening
+at the higher end along the declared axis. Use `negative` for the lower
+end. For example, along [0, 0, 1] a top opening is positive. Reversing
+the axis swaps these labels. The verifier orders measured ends along the
+contract axis after resolving the bore. Side never selects a preferred
+candidate among ambiguous bores. Omitting this field leaves the side
+unconstrained. It is invalid on a through bore.
 
 Supply both `length_mm` and `length_tolerance_mm` on a cylindrical-hole
 check to grade that length. For the supported flat-bottom blind geometry it

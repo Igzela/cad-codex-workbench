@@ -583,3 +583,56 @@ def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, 
     if status == "EXECUTION_ERROR":
         assert "plane angle unit" in report["artifact"]["detail"]
         assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
+@pytest.mark.parametrize("tip", [False, True])
+@pytest.mark.parametrize("side", [1, -1])
+def test_blind_opening_follows_contract_axis_not_step_parameterization(tmp_path, tip, side):
+    check = yaml.safe_load((EXAMPLES / "drilled_socket.yaml").read_text())["checks"][0]
+    check["position_mm"][2] = 5
+    origin = (10, 9, 5 - side)
+    cutter = cylinder(3, 7, origin, (0, 0, side))
+    if tip:
+        cutter += Solid.make_cone(3, 0, 3 / math.tan(math.radians(59)),
+                                  Plane(origin=origin, z_dir=(0, 0, -side)))
+    else:
+        del check["tip_angle_deg"], check["tip_angle_tolerance_deg"]
+    path = _step(tmp_path, box(24, 20, 10) - cutter)
+    assert verify(_contract(tmp_path, check), path)["status"] == "PASS"
+    for axis in (1, -1):
+        check["axis"] = [0, 0, axis]
+        measured = "positive" if axis == side else "negative"
+        for expected in ("positive", "negative"):
+            report = verify(_contract(tmp_path, dict(check, opening_side=expected)), path)
+            row = _checks(report)[check["id"]]
+            assert report["status"] == ("PASS" if measured == expected else "FAIL"), report
+            assert row["failed_dimensions"] == ([] if measured == expected else ["opening_side"])
+            assert row["actual"]["opening_side"] == measured
+            assert row["expected"]["opening_side"] == expected
+            end = next(e for e in row["actual"]["ends"] if e["role"] == "opening")
+            assert end["position_mm"][2] == pytest.approx(10 if side == 1 else 0)
+
+
+@pytest.mark.parametrize("kind, side", [("through", "positive"), ("blind", "top"), ("blind", True)])
+def test_opening_side_requires_blind_bore_and_explicit_side(tmp_path, kind, side):
+    check = _mount_check(kind=kind, opening_side=side)
+    report = verify(_contract(tmp_path, check), tmp_path / "unused.step")
+    assert report["status"] == "EXECUTION_ERROR"
+    assert "opening_side" in report["contract"]["detail"]
+    assert report["artifact"]["status"] == "NOT_TESTED"
+
+
+def test_split_socket_side_and_unresolved_bottom(tmp_path):
+    from build123d.topology import SkipClean
+
+    check = yaml.safe_load((EXAMPLES / "split_blind_block.yaml").read_bytes())["checks"][0]
+    contract = _contract(tmp_path, dict(check, opening_side="negative"))
+    shape = split_block(bottom_z=3)
+    report = verify(contract, _step(tmp_path, shape))
+    assert report["status"] == "FAIL"
+    assert _checks(report)[check["id"]]["failed_dimensions"] == ["opening_side"]
+    with SkipClean():
+        shape -= cylinder(0.5, 5, (11, 10, -1))
+    report = verify(contract, _step(tmp_path, shape))
+    assert report["status"] == "UNKNOWN"
+    assert "opening_side" not in _checks(report)[check["id"]]["candidate"]

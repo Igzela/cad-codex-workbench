@@ -381,6 +381,8 @@ def measure_hole(check: dict, inventory: tuple[list[Bore], bool]) -> dict:
     tolerances = {key: check[key] for key in (
         "position_tolerance_mm", "angle_tolerance_deg", "diameter_tolerance_mm", "search_radius_mm",
     )}
+    if "opening_side" in check:
+        expected["opening_side"] = check["opening_side"]
     if "length_mm" in check:
         expected["length_mm"] = check["length_mm"]
         tolerances["length_tolerance_mm"] = check["length_tolerance_mm"]
@@ -417,6 +419,15 @@ def measure_hole(check: dict, inventory: tuple[list[Bore], bool]) -> dict:
     failed = []
     if actual["kind"] != expected["kind"]:
         failed.append("kind")
+    elif "opening_side" in expected:
+        # at_datum orders measured ends along the contract axis, independent
+        # of the parameter direction chosen by the STEP author.
+        roles = [end["role"] for end in actual["ends"]]
+        if roles.count("opening") != 1:
+            return {**result, "status": "UNKNOWN", "reason": "unresolved_opening_side", "candidate": actual}
+        actual["opening_side"] = "negative" if roles[0] == "opening" else "positive"
+        if actual["opening_side"] != expected["opening_side"]:
+            failed.append("opening_side")
     if abs(diameter_error) > check["diameter_tolerance_mm"]:
         failed.append("diameter")
     if actual["position_error_mm"] > check["position_tolerance_mm"]:
