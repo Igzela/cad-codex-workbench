@@ -131,3 +131,18 @@ Linux pipeline and full tests. The paired Agent trial needs authorized model
 access. The recorded HTTP 401 still blocks it. Real Windows/SolidWorks execution
 needs its own evidence.
 [Agent trial protocol](step-acceptance-experiment.md)
+
+## Straight edge orientation
+
+On `197190e` the Linux runner completed 14 requirements and 256 tests
+with one skip. Flipping only EDGE_CURVE.same_sense on a two-member STEP
+still gave two valid 500 mm³ bodies. The preflight now rejects a straight
+edge whose endpoint progression contradicts that flag, including a LINE
+inside SURFACE_CURVE. A reversed parameterization with both direction and
+flag changed preserves 1000 mm³ and passes. The focused suite passed 68
+tests. All 13 historical STEP plus nine CadQuery and four FreeCAD assembly
+exports passed import and integrity (342 solids across 26 files).
+Investigate off-line endpoints against the representation uncertainty
+before adding a residual threshold. This sign test covers no curved edges.
+The [assembly seat work](https://github.com/Igzela/cad-codex-workbench/pull/28)
+has separate replay evidence for microscopic gaps and lifted feet.

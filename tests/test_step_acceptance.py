@@ -62,6 +62,7 @@ def test_repeated_closed_shell_face_declaration_is_rejected(tmp_path, shell):
 
 
 @pytest.mark.parametrize("entity, reason", [
+    ("EDGE_CURVE", "same_sense inconsistent"),
     ("ORIENTED_EDGE", "disconnected edge loop"),
     ("FACE_BOUND", "edges without two opposing uses"),
 ])
@@ -537,3 +538,26 @@ def test_step_plane_angle_context_is_explicit_and_dimensionally_valid(tmp_path, 
     if status == "EXECUTION_ERROR":
         assert "plane angle unit" in report["artifact"]["detail"]
         assert all(row["status"] == "NOT_TESTED" for row in report["checks"])
+
+
+def test_line_reparameterization_preserves_valid_reverse_sense(tmp_path):
+    artifact = _step(tmp_path, box(10, 10, 10), write_pcurves=False)
+    contract = _contract(tmp_path, {
+        "id": "volume", "type": "volume", "expected_mm3": 1000, "tolerance_mm3": 0.001,
+    })
+    raw = artifact.read_bytes()
+    # The first box edge is parameterized upward on the Z axis.
+    upward = b"DIRECTION('',(0.,0.,1.))"
+    header, edge = raw.split(b"EDGE_CURVE", 1)
+    assert upward in edge
+    reversed_direction = header + b"EDGE_CURVE" + edge.replace(upward, b"DIRECTION('',(0.,0.,-1.))", 1)
+    artifact.write_bytes(reversed_direction)
+    report = verify(contract, artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "same_sense inconsistent" in report["artifact"]["detail"]
+    consistent, count = re.subn(rb"(EDGE_CURVE\([^;]*,)\.T\.", rb"\g<1>.F.", reversed_direction, count=1)
+    assert count == 1
+    artifact.write_bytes(consistent)
+    report = verify(contract, artifact)
+    assert report["status"] == "PASS", report
+    assert _checks(report)["volume"]["actual_mm3"] == pytest.approx(1000)

@@ -1,14 +1,18 @@
 """Check STEP exchange declarations that transfer can silently repair."""
 
 from collections import defaultdict
+import math
 
+from OCP.StepGeom import StepGeom_CartesianPoint, StepGeom_Line, StepGeom_SurfaceCurve
 from OCP.StepShape import (
     StepShape_ClosedShell,
+    StepShape_EdgeCurve,
     StepShape_EdgeLoop,
     StepShape_OrientedClosedShell,
     StepShape_OrientedFace,
     StepShape_ShapeRepresentation,
     StepShape_VertexLoop,
+    StepShape_VertexPoint,
 )
 
 from step_acceptance.units import validate_unit_context
@@ -50,6 +54,35 @@ def _check_closed_shell(shell, index: int) -> None:
             raise ValueError(f"{location} has {unbalanced} edges without two opposing uses")
 
 
+def _check_line_sense(edge, index: int) -> None:
+    """The sign of the parameter advance of a straight edge is unit independent."""
+    curve = edge.EdgeGeometry()
+    if isinstance(curve, StepGeom_SurfaceCurve):
+        curve = curve.Curve3d()
+    if not isinstance(curve, StepGeom_Line):
+        return
+    start, end = edge.EdgeStart(), edge.EdgeEnd()
+    if not all(isinstance(vertex, StepShape_VertexPoint) for vertex in (start, end)):
+        return
+    points = start.VertexGeometry(), end.VertexGeometry()
+    if not all(isinstance(point, StepGeom_CartesianPoint) for point in points):
+        return
+    direction = curve.Dir().Orientation()
+    location = f"STEP straight edge at model index {index}"
+    dimensions = direction.NbDirectionRatios()
+    if dimensions not in (2, 3) or any(point.NbCoordinates() != dimensions for point in points):
+        raise ValueError(f"{location} has inconsistent coordinate and direction dimensions")
+    delta = math.fsum(
+        (points[1].CoordinatesValue(i) - points[0].CoordinatesValue(i)) * direction.DirectionRatiosValue(i)
+        for i in range(1, dimensions + 1)
+    )
+    magnitude = curve.Dir().Magnitude()
+    if not math.isfinite(magnitude) or magnitude <= 0 or not math.isfinite(delta) or delta == 0:
+        raise ValueError(f"{location} has no usable line direction")
+    if (delta > 0) != edge.SameSense():
+        raise ValueError(f"{location} has same_sense inconsistent with its endpoint order")
+
+
 def validate_exchange_declarations(model) -> None:
     checked_contexts = set()
     for index in range(1, model.NbEntities() + 1):
@@ -59,5 +92,7 @@ def validate_exchange_declarations(model) -> None:
             if context not in checked_contexts:
                 validate_unit_context(context, index)
                 checked_contexts.add(context)
+        elif isinstance(entity, StepShape_EdgeCurve):
+            _check_line_sense(entity, index)
         elif isinstance(entity, StepShape_ClosedShell) and not isinstance(entity, StepShape_OrientedClosedShell):
             _check_closed_shell(entity, index)
