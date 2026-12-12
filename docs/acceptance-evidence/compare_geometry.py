@@ -41,19 +41,26 @@ def compare_file(base, current):
         worst = 0.0
         for ref in old:
             center, size, volume = _key(ref)
-            nearest = min(range(len(remaining)), key=lambda i: (
-                (remaining[i][0] - center).length,
-                (remaining[i][1] - size).length,
-                abs(remaining[i][2] - volume),
-            ))
-            _, _, other_volume, other = remaining.pop(nearest)
-            overlap = ref.intersect(other)
-            common = 0 if overlap is None else (
-                overlap.volume if hasattr(overlap, "volume") else math.fsum(s.volume for s in overlap)
-            )
-            difference = volume + other_volume - 2 * common
-            if not math.isfinite(difference) or common < 0 or common > min(volume, other_volume) + 1e-7:
-                return {**report, "status": "UNKNOWN", "errors": ["inconsistent intersection volume"]}
+            distances = [((c - center).length, (extent - size).length) for c, extent, _, _ in remaining]
+            closest = min(distances)
+            tied = [i for i, key in enumerate(distances) if key == closest]
+            # Volume difference bounds the symmetric difference from below.
+            # Only a measured intersection can resolve equal-envelope ties.
+            difference = math.inf
+            for i in sorted(tied, key=lambda i: abs(remaining[i][2] - volume)):
+                _, _, other_volume, other = remaining[i]
+                if abs(volume - other_volume) >= difference:
+                    break
+                overlap = ref.intersect(other)
+                common = 0 if overlap is None else (
+                    overlap.volume if hasattr(overlap, "volume") else math.fsum(s.volume for s in overlap)
+                )
+                delta = volume + other_volume - 2 * common
+                if not math.isfinite(delta) or common < 0 or common > min(volume, other_volume) + 1e-7:
+                    return {**report, "status": "UNKNOWN", "errors": ["inconsistent intersection volume"]}
+                if delta < difference:
+                    nearest, difference = i, max(0, delta)
+            remaining.pop(nearest)
             worst = max(worst, difference)
             if difference > 0.5:
                 report["errors"].append(f"symmetric difference {difference} mm3")

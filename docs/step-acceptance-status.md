@@ -194,3 +194,15 @@ The reversed pair passes. Reducing the pin to Ø7 produces a measured
 This is a baseline-file comparison. Extra candidate files are ignored.
 Matching remains greedy. Identical centers, extents and volumes can still
 leave multiple possible pairings, so inspect those cases individually.
+
+### Identical envelopes and volumes
+
+Two disjoint corner protectors 8 mm apart have the same envelope and
+28 mm³ of material each. Reversing their export order at X = 14 mm
+reproduced a 56 mm³ false difference even after the volume tie-break.
+The helper now compares occupied volume for equally ranked candidates.
+Volume difference is only a lower bound to avoid redundant intersections.
+Every candidate can be consumed once. Three directory tests passed,
+including a duplicate corner in place of its mate which still fails by
+56 mm³. Matching remains greedy for nonidentical envelopes and cannot
+certify persistent product identity or BOM membership.

@@ -65,3 +65,33 @@ def test_equal_center_members_ignore_export_order_but_still_grade_material(tmp_p
     assert rows["same.step"]["max_symmetric_difference_mm3"] < 1e-6
     assert rows["changed.step"]["status"] == "FAIL"
     assert abs(rows["changed.step"]["max_symmetric_difference_mm3"] - 117.80972451) < 1e-6
+
+
+def test_disjoint_corner_pieces_with_identical_envelopes_and_volumes(tmp_path):
+    def corner(offset):
+        shape = (Solid.make_box(10, 1, 1, Plane(origin=(0, offset, offset)))
+                 + Solid.make_box(1, 10, 1, Plane(origin=(offset, 0, offset)))
+                 + Solid.make_box(1, 1, 10, Plane(origin=(offset, offset, 0))))
+        return shape.translate((14, 0, 0))
+
+    assert abs(corner(0).distance_to(corner(9)) - 8) < 1e-6
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    for folder, offsets in ((baseline, (0, 9)), (current, (9, 0))):
+        folder.mkdir()
+        pair = Compound(children=[corner(offset) for offset in offsets])
+        assert export_step(pair, folder / "corners.step")
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout
+    assert json.loads(result.stdout)[0]["max_symmetric_difference_mm3"] < 1e-6
+
+    # Duplicating one member must not match the other member to the same
+    # candidate, even though every solid has the same envelope and volume.
+    assert export_step(Compound(children=[corner(0), corner(0)]), current / "duplicate.step")
+    (baseline / "duplicate.step").write_bytes((baseline / "corners.step").read_bytes())
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    assert rows["duplicate.step"]["status"] == "FAIL"
+    assert abs(rows["duplicate.step"]["max_symmetric_difference_mm3"] - 56) < 1e-6
