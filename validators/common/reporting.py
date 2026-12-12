@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 
 NOT_RUN = "threads, product-limit bands, kerf, manufacturing review"
 ENCLOSURE_NOT_RUN = "threads, product-limit bands, kerf, self-intersection, manufacturing review"
+
+
+def measurement_within_tolerance(actual: float, expected: float, tolerance: float) -> bool:
+    return (
+        math.isfinite(actual)
+        and math.isfinite(expected)
+        and math.isfinite(tolerance)
+        and abs(actual - expected) <= tolerance
+    )
 
 
 def check_close(
@@ -17,7 +27,7 @@ def check_close(
     tolerance: float,
     unit: str,
 ) -> None:
-    if abs(actual - expected) > tolerance:
+    if not measurement_within_tolerance(actual, expected, tolerance):
         errors.append(
             f"{label}: expected {expected:.4f} {unit}, measured {actual:.4f} {unit}, "
             f"tolerance {tolerance:.4f} {unit}"

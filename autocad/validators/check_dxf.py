@@ -9,6 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from validators.common.dxf_rules import normalize_xy_profiles
 from validators.common.geometry import bulge_radius
 from validators.common.reporting import ENCLOSURE_NOT_RUN, check_close, print_geometry_report
 from validators.common.spec_loader import load_spec, part_family
@@ -91,6 +92,7 @@ def _validate_enclosure_dxf(spec: dict, spec_path: Path, dxf_path: Path) -> list
         errors.append(f"Missing layers: {sorted(missing_layers)}")
 
     modelspace = doc.modelspace()
+    normalize_xy_profiles(modelspace, errors)
     arcs = list(modelspace.query("ARC"))
     if arcs:
         errors.append(
