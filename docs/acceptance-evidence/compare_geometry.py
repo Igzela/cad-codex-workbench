@@ -1,4 +1,5 @@
 """Read-only evidence check: baseline directory, current output directory."""
+import argparse
 import json
 import math
 import os
@@ -70,12 +71,38 @@ def compare_file(base, current):
             "max_symmetric_difference_mm3": worst}
 
 
+def inventory(directory):
+    return {path.name for path in directory.iterdir()
+            if path.suffix.lower() in {".step", ".stp"}}
+
+
 def main():
-    baseline, candidate = map(Path, sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--exact-inventory", action="store_true",
+                        help="Reject extra top-level STEP/STP names in the candidate directory")
+    args = parser.parse_args()
+    baseline, candidate = args.baseline, args.candidate
     # Native parser diagnostics must not corrupt the JSON array on stdout.
     with os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8") as output:
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        reports = [compare_file(base, candidate / base.name) for base in sorted(baseline.glob("*.step"))]
+        reports = []
+        try:
+            expected = inventory(baseline)
+            reports = [compare_file(baseline / name, candidate / name) for name in sorted(expected)]
+            if args.exact_inventory:
+                if not expected:
+                    reports.append({"file": None, "status": "NOT_TESTED", "solids": None,
+                                    "max_symmetric_difference_mm3": None,
+                                    "errors": ["baseline: no STEP entries"]})
+                for name in sorted(inventory(candidate) - expected):
+                    reports.append({"file": name, "status": "FAIL", "solids": None,
+                                    "max_symmetric_difference_mm3": None,
+                                    "errors": ["candidate: unexpected STEP entry"]})
+        except OSError as exc:
+            reports.append({"file": exc.filename, "status": "EXECUTION_ERROR", "solids": None,
+                            "max_symmetric_difference_mm3": None, "errors": [str(exc)]})
         print(json.dumps(reports, indent=2, allow_nan=False), file=output)
     return int(not reports or any(r["status"] != "PASS" for r in reports))
 

@@ -503,3 +503,15 @@ replay of the cross-branch case once those interfaces land. Next isolate
 flattened FreeCAD placement rounding and ambiguous trimmed spline
 projections. Keep these cases unresolved until stronger evidence exists.
 Native SolidWorks still requires a separate Windows session.
+
+### Delivery file inventory
+
+A baseline with one unchanged STEP and a candidate also containing
+spare.step and unplanned.STP previously exited zero. Default mode remains
+a subset replay, with both STEP extensions now recognized on both sides.
+Use --exact-inventory to require a complete top-level delivery. The same
+trial returned 1 with two localized failures and an unchanged PASS.
+Four directory tests passed, including an empty strict baseline
+(NOT_TESTED) and missing directory (EXECUTION_ERROR). The name check
+does not inspect subdirectories or infer BOM identity. Next evaluate
+ambiguous spatial matches before changing the greedy assignment.

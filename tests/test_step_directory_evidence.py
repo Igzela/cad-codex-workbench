@@ -95,3 +95,37 @@ def test_disjoint_corner_pieces_with_identical_envelopes_and_volumes(tmp_path):
     rows = {row["file"]: row for row in json.loads(result.stdout)}
     assert rows["duplicate.step"]["status"] == "FAIL"
     assert abs(rows["duplicate.step"]["max_symmetric_difference_mm3"] - 56) < 1e-6
+
+
+def test_strict_inventory_distinguishes_extra_exports_from_baseline_replay(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+    assert export_step(Solid.make_box(2, 3, 4), baseline / "body.STP")
+    data = (baseline / "body.STP").read_bytes()
+    for name in ("body.STP", "unplanned.STP", "spare.step", "notes.pdf"):
+        (current / name).write_bytes(data)
+
+    def run(*flags):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current), *flags],
+                                cwd=tmp_path, text=True, capture_output=True)
+        return result.returncode, json.loads(result.stdout)
+
+    code, rows = run()
+    assert code == 0 and [r["file"] for r in rows] == ["body.STP"]
+    code, rows = run("--exact-inventory")
+    assert code == 1 and rows[0]["status"] == "PASS"
+    assert [r["file"] for r in rows[1:]] == ["spare.step", "unplanned.STP"]
+    for extra in rows[1:]:
+        assert extra["status"] == "FAIL"
+        assert extra["solids"] is None and extra["max_symmetric_difference_mm3"] is None
+    (current / "unplanned.STP").unlink()
+    (current / "spare.step").unlink()
+    assert run("--exact-inventory")[0] == 0
+    baseline.rename(tmp_path / "gone")
+    code, rows = run("--exact-inventory")
+    assert code == 1 and rows[0]["status"] == "EXECUTION_ERROR"
+    baseline.mkdir()
+    (current / "body.STP").unlink()
+    code, rows = run("--exact-inventory")
+    assert code == 1 and rows[0]["status"] == "NOT_TESTED"

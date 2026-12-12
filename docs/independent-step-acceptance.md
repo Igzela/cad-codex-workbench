@@ -498,3 +498,14 @@ and opening directions in the report stay in STEP world coordinates.
 An export that bakes the rotation into independently rounded cylinder
 origins can still yield UNKNOWN. Positional tolerance on a mounting
 hole does not authorize eccentricity between pilot and recess.
+
+### Exact delivery inventory
+
+Run `python docs/acceptance-evidence/compare_geometry.py baseline candidate --exact-inventory`
+when the top-level STEP file list is part of acceptance. Both modes compare
+every baseline .step or .stp entry (case-insensitive extension, exact
+filename). Default replay permits extra candidate files for legacy subsets.
+Strict mode reports each unexpected STEP name as FAIL without inventing
+a measured difference. An empty strict baseline is NOT_TESTED. Both modes
+exit nonzero without evidence. Subdirectories, other formats, product
+identity and BOM completeness are outside this comparison.
