@@ -10,7 +10,7 @@ import json
 import math
 from pathlib import Path
 
-from validators.common.geometry import sub
+from validators.common.geometry import dot, norm, scale, sub
 from step_acceptance.contract import CHECK_FIELDS, parse_contract
 
 
@@ -96,8 +96,15 @@ class StepGeometry:
     @cached_property
     def drilled_bores(self):
         from step_acceptance.holes import inspect_bores
-
         return inspect_bores(self.solids[0], prove_drill_tips=True)
+
+    @cached_property
+    def counterbores(self):
+        from step_acceptance.counterbores import inspect_counterbores
+
+        return inspect_counterbores(self.solids[0])
+
+
 
 def bounds_mm(shape) -> dict:
     from OCP.Bnd import Bnd_Box
@@ -137,7 +144,29 @@ def _center_of_volume(check: dict, model: StepGeometry) -> dict:
     }
 
 
-def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
+def _hole_center_distance(check: dict, measured: dict[str, dict]) -> dict:
+    sources = [measured[check[key]] for key in ("first_id", "second_id")]
+    expected = check["expected_mm"]
+    tolerance = check["tolerance_mm"]
+    evidence = {
+        "method": "measured bore axis intersections with a common datum plane",
+        "expected_mm": expected, "tolerance_mm": tolerance,
+        "sources": {row["id"]: row["status"] for row in sources},
+    }
+    if any(row["status"] != "PASS" for row in sources):
+        return {**evidence, "status": "NOT_TESTED", "reason": "hole_prerequisite_did_not_pass"}
+    points = [row["actual"]["position_mm"] for row in sources]
+    normal = sources[0]["expected"]["axis"]
+    between = sub(points[0], points[1])
+    distance = norm(sub(between, scale(normal, dot(between, normal))))
+    delta = distance - expected
+    return {
+        **evidence, "status": "PASS" if abs(delta) <= tolerance else "FAIL",
+        "actual_mm": distance, "deviation_mm": delta, "measured_centers_mm": points,
+    }
+
+
+def _evaluate(check: dict, model: StepGeometry, integrity: dict, measured: dict[str, dict]) -> dict:
     kind = check["type"]
     if kind not in CHECK_FIELDS:
         return {"status": "UNSUPPORTED", "reason": "check_type_not_implemented"}
@@ -164,6 +193,8 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
         if coverage["shells_with_unhandled_loops"] or coverage["endpoint_checks"]["not_tested"]:
             return {**result, "status": "UNSUPPORTED", "reason": "unmeasured_shell_edges_or_loops"}
         return {**result, "status": "PASS"}
+    if kind == "hole_center_distance":
+        return _hole_center_distance(check, measured)
     if kind == "bounding_box":
         actual = bounds_mm(model.shape)
         expected = {key: check[key] for key in ("min_mm", "max_mm")}
@@ -196,6 +227,10 @@ def _evaluate(check: dict, model: StepGeometry, integrity: dict) -> dict:
         return _center_of_volume(check, model)
     if len(model.solids) != 1:
         return {"status": "UNSUPPORTED", "reason": "bore_selection_requires_one_solid"}
+    if kind == "counterbored_hole":
+        from step_acceptance.counterbores import measure_counterbore
+
+        return measure_counterbore(check, model.counterbores)
 
     from step_acceptance.holes import measure_hole
 
@@ -263,18 +298,21 @@ def verify(contract: Path, artifact: Path) -> dict:
         }
     except Exception as exc:
         artifact_info.update(_error("step_import_failed", exc))
-    for check in checks:
+    measured = {}
+    # Spatial relationships consume measured hole rows. Report order stays in YAML order.
+    for check in sorted(checks, key=lambda item: item["type"] == "hole_center_distance"):
         row = {key: check[key] for key in ("id", "type", "required")}
         if model is None:
             row.update(status="NOT_TESTED", reason="step_import_failed")
         else:
             try:
-                evidence = _evaluate(check, model, artifact_info["integrity"])
+                evidence = _evaluate(check, model, artifact_info["integrity"], measured)
                 json.dumps(evidence, allow_nan=False)
                 row.update(evidence)
             except Exception as exc:
                 row.update(_error("measurement_failed", exc))
-        rows.append(row)
+        measured[row["id"]] = row
+    rows.extend(measured[check["id"]] for check in checks)
     statuses = [artifact_info["status"], integrity["status"]]
     statuses.extend(row["status"] for row in rows if row["required"])
     return {

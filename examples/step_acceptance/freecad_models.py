@@ -80,10 +80,15 @@ def export_pair(output, title, members):
         closeDocument(document.Name)
 
 
+def counterbore_block():
+    body = box(20, 20, 10).cut(cylinder(3, 12, (10, 10, -1)))
+    return body.cut(cylinder(5, 6, (10, 10, 6)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     models = {
-        "clevis": clevis, "sensor_block": sensor_block, "split_block": split_block,
+        "counterbore_block": counterbore_block, "clevis": clevis, "sensor_block": sensor_block, "split_block": split_block,
         "split_blind_block": lambda: split_block(3), "drilled_socket": drilled_socket,
     }
 

@@ -1,0 +1,36 @@
+[
+  {
+    "name": "cadquery_split_block.step.gz",
+    "backend": "cadquery",
+    "version": "2.7.0",
+    "step_sha256": "e9fe14af0f920f9c226a4b13114056c076f6d7b758395fb0c50cb5be31ab15c2",
+    "contract": "split_block.yaml",
+    "status": "PASS",
+    "checks": {
+      "bore": "PASS"
+    }
+  },
+  {
+    "name": "freecad_counterbore_block.step.gz",
+    "backend": "freecad",
+    "version": "1.0.0",
+    "step_sha256": "d9c8e18fc950e522ea3700a012126947e52574012d2f07e0fb718f91204b1cc1",
+    "contract": "counterbore_block.yaml",
+    "status": "PASS",
+    "checks": {
+      "mounting_recess": "PASS"
+    }
+  },
+  {
+    "name": "freecad_moved_clevis.step.gz",
+    "backend": "freecad",
+    "version": "1.0.0",
+    "step_sha256": "95c329bffed1d1fdf6221f2ce9fda289faf70fa24e8a485159ff559ec5c59141",
+    "contract": "clevis.yaml",
+    "status": "FAIL",
+    "checks": {
+      "base_mount": "FAIL",
+      "material": "PASS"
+    }
+  }
+]

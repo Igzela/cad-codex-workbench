@@ -55,9 +55,14 @@ def shaft_clearance(shaft_offset_mm=0):
     return Compound(children=[bushing, shaft])
 
 
+def counterbore_block():
+    body = box(20, 20, 10) - cylinder(3, 12, (10, 10, -1))
+    return body - cylinder(5, 6, (10, 10, 6))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", choices=("clevis", "sensor_block", "split_block", "split_blind_block", "shaft_clearance"))
+    parser.add_argument("model", choices=("clevis", "sensor_block", "split_block", "split_blind_block", "shaft_clearance", "counterbore_block"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--variant", choices=VARIANTS, default="nominal")
     parser.add_argument("--shaft-offset-mm", type=float)
@@ -68,6 +73,8 @@ def main():
         parser.error("--shaft-offset-mm applies to shaft_clearance")
     if args.model == "clevis":
         part = clevis(args.variant)
+    elif args.model == "counterbore_block":
+        part = counterbore_block()
     elif args.model == "sensor_block":
         part = sensor_block()
     elif args.model == "split_blind_block":
