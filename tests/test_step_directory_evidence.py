@@ -1,0 +1,43 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from build123d import Compound, Plane, Solid, export_step
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "docs/acceptance-evidence/compare_geometry.py"
+
+
+def test_directory_rejects_lost_topology_and_reports_every_baseline(tmp_path):
+    baseline, current = tmp_path / "base", tmp_path / "now"
+    baseline.mkdir()
+    current.mkdir()
+    block = Solid.make_box(10, 10, 10)
+    sheet = Solid.make_box(20, 20, 20).faces()[-1]
+    assert export_step(block, baseline / "mixed.step")
+    assert export_step(Compound(children=[block, sheet]), current / "mixed.step")
+    sheet = Solid.make_box(20, 20, 20).faces()[-1]
+    assert export_step(sheet, baseline / "surface.step")
+    (current / "surface.step").write_bytes((baseline / "surface.step").read_bytes())
+    for name in ("missing", "corrupt", "moved", "same"):
+        (baseline / f"{name}.step").write_bytes((baseline / "mixed.step").read_bytes())
+    (current / "corrupt.step").write_bytes(b"INVALID STEP")
+    (current / "same.step").write_bytes((baseline / "same.step").read_bytes())
+    assert export_step(Solid.make_box(10, 10, 10, Plane(origin=(1, 0, 0))), current / "moved.step")
+
+    result = subprocess.run([sys.executable, str(SCRIPT), str(baseline), str(current)],
+                            cwd=tmp_path, text=True, capture_output=True)
+    assert result.returncode == 1
+    rows = {row["file"]: row for row in json.loads(result.stdout)}
+    assert rows["mixed.step"]["status"] == "UNSUPPORTED"
+    assert "candidate: mixed_solid" in rows["mixed.step"]["errors"][0]
+    assert rows["surface.step"]["status"] == "FAIL"
+    assert rows["surface.step"]["solids"] == 0
+    for name in ("missing", "corrupt"):
+        assert rows[f"{name}.step"]["status"] == "EXECUTION_ERROR"
+    for name in ("mixed", "surface", "missing", "corrupt"):
+        assert rows[f"{name}.step"]["max_symmetric_difference_mm3"] is None
+    assert rows["same.step"]["status"] == "PASS"
+    assert rows["moved.step"]["status"] == "FAIL"
+    assert abs(rows["moved.step"]["max_symmetric_difference_mm3"] - 200) < 1e-6

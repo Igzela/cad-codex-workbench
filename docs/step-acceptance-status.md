@@ -171,3 +171,14 @@ limit of 3.93700787402e-9 inch. A 1e-9 inch offset passed. Offsets of
 radian units and angle-typed length values. Focused replay passed 78 tests
 and all 342 solids across 26 files. Missing uncertainty, non-manifold
 representations and curved-edge distances still need separate evidence.
+
+### Directory evidence integrity
+
+The historical directory comparison returned PASS and 0 mm³ for a pair
+of sheet-only STEP files and also for a valid cube with an added loose
+sheet. Sampling solids alone discarded those defects. The script now
+uses the independent STEP integrity gate before pairing. The real-file
+regression reports FAIL and UNSUPPORTED respectively. Missing and
+corrupt candidates remain EXECUTION_ERROR rows, and unavailable volume
+differences are null. A translated 10 mm cube still fails at 200 mm³.
+Next investigate equal-center matching for reversed assembly order.
