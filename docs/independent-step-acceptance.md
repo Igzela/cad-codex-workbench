@@ -70,10 +70,11 @@ endpoints, the endpoint displacement projected onto the line must agree
 with EDGE_CURVE.same_sense. Reversing both is legal. For directly represented
 manifold solids including their void shells, the reader also checks both
 3D endpoints against the infinite line when the representation declares
-length uncertainty in its own length unit. The report gives the largest
+length uncertainty. Supported SI and conversion-based length units are
+converted to representation coordinates using OCCT. The report gives the largest
 point-to-line distance and limit in native STEP coordinates. Parent assembly
 uncertainty cannot relax a member's limit. This import consistency check
-never modifies the contract tolerance. Cases without a matching uncertainty
+never modifies the contract tolerance. Cases without declared length uncertainty
 and curved-edge residuals are outside this distance check.
 
 ### Bore selection and evidence

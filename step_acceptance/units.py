@@ -92,8 +92,15 @@ def validate_unit_context(context, index: int) -> None:
             raise ValueError(f"{location} has an unsupported or invalid {name} unit")
 
 
+def _length_factor(unit) -> float:
+    conversion = STEPConstruct_UnitContext()
+    if conversion.ComputeFactors(unit, StepData_Factors()) != 0:
+        raise ValueError("STEP length uncertainty unit conversion failed")
+    return conversion.LengthFactor()
+
+
 def length_uncertainty(context) -> float | None:
-    """Read length uncertainty in native coordinates only when the units match."""
+    """Convert declared distance accuracy to native representation coordinates."""
     if not isinstance(context, StepGeom_GeomRepContextAndGlobUnitAssCtxAndGlobUncertaintyAssCtx):
         return None
     units = (context.UnitsValue(i) for i in range(1, context.NbUnits() + 1))
@@ -101,11 +108,19 @@ def length_uncertainty(context) -> float | None:
     values = []
     for i in range(1, context.NbUncertainty() + 1):
         measure = context.UncertaintyValue(i)
-        if measure.UnitComponent().NamedUnit() != unit:
-            continue
+        source = measure.UnitComponent().NamedUnit()
+        is_length = isinstance(source, UNIT_REQUIREMENTS[0][1])
         if measure.ValueComponentMember().Name() not in ("LENGTH_MEASURE", "POSITIVE_LENGTH_MEASURE"):
-            raise ValueError("STEP length uncertainty has an inconsistent measure type")
+            if is_length:
+                raise ValueError("STEP length uncertainty has an inconsistent measure type")
+            continue
+        if not is_length:
+            raise ValueError("STEP length uncertainty requires a length unit")
         value = measure.ValueComponent()
+        if source != unit:
+            if not _supported_unit(source, *UNIT_REQUIREMENTS[0][2:]):
+                raise ValueError("STEP length uncertainty has an unsupported length unit")
+            value *= _length_factor(source) / _length_factor(unit)
         if not math.isfinite(value) or value < 0:
             raise ValueError("STEP length uncertainty must be finite and non-negative")
         values.append(value)

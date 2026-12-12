@@ -231,14 +231,7 @@ def test_non_axis_aligned_bore_and_angle_deviation(tmp_path):
     assert check["deviations"]["angle_deg"] == pytest.approx(1)
 
 
-@pytest.mark.parametrize("conversion, status", [
-    ("original", "PASS"),
-    ("generic_typed", "PASS"),
-    ("wrong_exponents", "EXECUTION_ERROR"),
-    ("wrong_measure_value", "EXECUTION_ERROR"),
-    ("wrong_measure_entity", "EXECUTION_ERROR"),
-])
-def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
+def _inch_step(tmp_path):
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.Interface import Interface_Static
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
@@ -255,6 +248,44 @@ def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
         Interface_Static.SetCVal_s("write.step.unit", previous)
     content = artifact.read_bytes()
     assert b"CONVERSION_BASED_UNIT('INCH'" in content
+    return artifact
+
+
+@pytest.mark.parametrize("offset, status", [
+    (1e-9, "PASS"), (1e-8, "EXECUTION_ERROR"), (1, "EXECUTION_ERROR"),
+])
+def test_millimetre_uncertainty_for_inch_geometry(tmp_path, offset, status):
+    artifact = _inch_step(tmp_path)
+    raw = artifact.read_bytes()
+    millimetre = re.search(rb"(#\d+) = \( LENGTH_UNIT\(\) NAMED_UNIT\(\*\) SI_UNIT\(\.MILLI\.,\.METRE\.\)", raw)
+    assert millimetre
+    raw, count = re.subn(
+        rb"(UNCERTAINTY_MEASURE_WITH_UNIT\(LENGTH_MEASURE\()[^)]+\),\s*#\d+",
+        lambda m: m[1] + b"1.E-07)," + millimetre[1], raw,
+    )
+    assert count == 1
+    raw, count = re.subn(
+        rb"(LINE\('',(#\d+),#\d+\);\s*\2 = CARTESIAN_POINT\('',\()([^,]+),",
+        lambda m: m[1] + f"{float(m[3]) + offset:.12f},".encode(), raw, count=1,
+    )
+    assert count == 1
+    artifact.write_bytes(raw)
+    report = verify(_contract(tmp_path, {"id": "valid", "type": "solid_validity"}), artifact)
+    assert report["status"] == status, report
+    if status == "EXECUTION_ERROR":
+        assert "exceeding length uncertainty 3.93700787402e-09" in report["artifact"]["detail"]
+
+
+@pytest.mark.parametrize("conversion, status", [
+    ("original", "PASS"),
+    ("generic_typed", "PASS"),
+    ("wrong_exponents", "EXECUTION_ERROR"),
+    ("wrong_measure_value", "EXECUTION_ERROR"),
+    ("wrong_measure_entity", "EXECUTION_ERROR"),
+])
+def test_step_inches_are_normalized_to_mm(tmp_path, conversion, status):
+    artifact = _inch_step(tmp_path)
+    content = artifact.read_bytes()
     if conversion == "wrong_exponents":
         assert b"DIMENSIONAL_EXPONENTS(1.," in content
         artifact.write_bytes(content.replace(b"DIMENSIONAL_EXPONENTS(1.,", b"DIMENSIONAL_EXPONENTS(2.,", 1))
@@ -594,3 +625,23 @@ def test_line_endpoint_distance_uses_own_shell_accuracy(tmp_path, variant, offse
     if status == "EXECUTION_ERROR":
         assert "exceeding length uncertainty" in report["artifact"]["detail"]
         assert _checks(report)["valid"]["status"] == "NOT_TESTED"
+
+
+@pytest.mark.parametrize("defect", ["angle_unit", "angle_measure", "negative"])
+def test_invalid_distance_uncertainty_blocks_transfer(tmp_path, defect):
+    artifact = _step(tmp_path, box(10, 10, 10))
+    raw = artifact.read_bytes()
+    radian = re.search(rb"(#\d+) = [^;]*SI_UNIT\(\$,\.RADIAN\.\)", raw)
+    assert radian
+    match = re.search(rb"UNCERTAINTY_MEASURE_WITH_UNIT\(LENGTH_MEASURE\(1.E-07\),(#\d+)", raw)
+    assert match
+    replacements = {
+        "angle_unit": match[0].replace(match[1], radian[1]),
+        "angle_measure": match[0].replace(b"LENGTH_MEASURE", b"PLANE_ANGLE_MEASURE"),
+        "negative": match[0].replace(b"1.E-07", b"-1.E-07"),
+    }
+    artifact.write_bytes(raw.replace(match[0], replacements[defect]))
+    report = verify(_contract(tmp_path, {"id": "valid", "type": "solid_validity"}), artifact)
+    assert report["status"] == "EXECUTION_ERROR", report
+    assert "length uncertainty" in report["artifact"]["detail"]
+    assert _checks(report)["valid"]["status"] == "NOT_TESTED"

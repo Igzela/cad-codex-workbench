@@ -160,3 +160,14 @@ The distance guard currently needs the same length-unit reference and
 an explicit uncertainty. Next assess mixed-unit uncertainty and circular
 edge residuals using genuine exports. Do not apply arbitrary absolute
 thresholds across different named units.
+
+### Mixed length units
+
+On a real OCCT inch export with the uncertainty rewritten equivalently
+as 1e-7 mm, the same-unit-only guard missed even a one-inch LINE shift.
+Using STEPConstruct_UnitContext gives 25.4 and 1 mm per unit and a native
+limit of 3.93700787402e-9 inch. A 1e-9 inch offset passed. Offsets of
+1e-8 and 1 inch were rejected, as were negative distance accuracy,
+radian units and angle-typed length values. Focused replay passed 78 tests
+and all 342 solids across 26 files. Missing uncertainty, non-manifold
+representations and curved-edge distances still need separate evidence.
