@@ -53,7 +53,7 @@ def test_bem800_step_brep_zero_interference_and_mass(tmp_path: Path):
     assert integrity["all_valid"] is True
     assert integrity["closed_shells"] is True
     assert integrity["stray_faces"] == 0
-    assert integrity["solids_count"] == 441
+    assert integrity["solids_count"] == 635
 
     report = measure_cooler(BEM_SPEC, step_path, shape=imported)
     assert report["errors"] == [], report["errors"]
@@ -64,6 +64,12 @@ def test_bem800_step_brep_zero_interference_and_mass(tmp_path: Path):
     assert report["header_flow_regions"]["rear_count"] == 2
     assert report["header_flow_regions"]["front_ports_separated"] is True
     assert report["header_flow_regions"]["rear_ports_connected"] is True
+    assert report["header_flow_regions"]["front_head_count"] == 3
+    assert report["header_flow_regions"]["rear_head_count"] == 2
+    assert report["header_flow_regions"]["front_head_separated"] is True
+    assert report["header_flow_regions"]["rear_head_connected"] is True
+    assert len(report["nozzle_baffle_clearance_mm"]) == 4
+    assert all(v > 0.0 for v in report["nozzle_baffle_clearance_mm"].values())
     # Within ±5% of 4517.4 kg analytical & 4653.7 kg prototype CAD mass
     assert 4291.5 <= report["steel_mass_kg"] <= 4886.4
 
@@ -81,7 +87,9 @@ def test_bem800_gbt_four_sheet_suite_passes_r01_and_r07(tmp_path: Path):
 
         qa = audit_dxf_sheets(dxf, profile="gbt")
         assert qa["error_count"] == 0, (sh["sheet"], qa)
+        assert qa["warning_count"] == 0, (sh["sheet"], qa)
 
         lint = lint_dxf(dxf)
         assert lint.conforms is True, (sh["sheet"], lint.to_dict())
         assert lint.error_count == 0, (sh["sheet"], lint.to_dict())
+        assert lint.warning_count == 0, (sh["sheet"], lint.to_dict())

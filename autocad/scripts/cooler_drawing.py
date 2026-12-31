@@ -38,12 +38,15 @@ BOM_GROUPS = (
     ("sheet", "Tube sheet", "tube_sheet_"),
     ("baffle", "Segmental baffle", "baffle_"),
     ("tie_rod", "Tie rod", "tie_rod_"),
+    ("spacer", "Baffle spacer tube", "spacer_"),
     ("front", "Front channel", "channel_front"),
     ("rear", "Rear channel", "channel_rear"),
     ("head", "Flat cover", "flat_head_"),
     ("elliptical_head", "Elliptical head EHA", "elliptical_head_"),
     ("divider", "Pass divider", "pass_divider"),
+    ("gasket", "Flange gasket", "gasket_"),
     ("flange", "Main flange", "main_flange_"),
+    ("bolt", "Stud bolt + hex nuts", "bolt_"),
     ("oil_port", "Shell nozzle", "shell_nozzle_"),
     ("water_port", "Water nozzle", "water_nozzle_"),
     ("vent_port", "Vent nozzle", "vent_nozzle_"),
@@ -90,12 +93,15 @@ def bill_of_materials(parts, p):
             "sheet": f"OD {p['flange_od']:g}; t {p['tube_sheet_thickness']:g}",
             "baffle": f"OD {p['shell_id'] - 2 * p['baffle_clearance']:g}; t {p['baffle_thickness']:g}",
             "tie_rod": f"DIA {p.get('tie_rod_diameter', 12):g}; L {p['tube_length'] - 2 * p['tube_sheet_thickness']:g}",
+            "spacer": "OD 18 x 2.5; baffle spacing sleeve",
             "front": f"ID {p['shell_id']:g}; L {p['channel_length']:g}; 2 ports",
             "rear": f"ID {p['shell_id']:g}; L {p.get('rear_channel_length', p['channel_length']):g}",
             "head": f"OD {p['shell_id'] + 2 * p['shell_wall']:g}; t {p['cover_thickness']:g}",
             "elliptical_head": f"EHA{p['shell_id']:g}x{p['cover_thickness']:g}; h0 {p.get('head_straight_flange', 25):g}",
             "divider": f"t {p['divider_thickness']:g}; {p['tube_passes']}-pass",
+            "gasket": f"DN{p['shell_id']:g} spiral-wound t=4",
             "flange": f"OD {p['flange_od']:g}; t {p['flange_thickness']:g}",
+            "bolt": "M20x125 stud + 2x M20 hex nuts",
             "oil_port": f"OD {p['nozzle_od']:g} x {p['nozzle_wall']:g}; reach {p['nozzle_length']:g}",
             "water_port": f"OD {p.get('tube_nozzle_od', p['nozzle_od']):g} x {p.get('tube_nozzle_wall', p['nozzle_wall']):g}; reach {p.get('tube_nozzle_length', p['nozzle_length']):g}",
             "vent_port": f"OD {p.get('vent_nozzle_od') or 48:g} x {p.get('vent_nozzle_wall') or 3.5:g}; reach {p.get('vent_nozzle_length') or 140:g}",
@@ -111,12 +117,16 @@ def bill_of_materials(parts, p):
                 components=names,
                 detail=details[key],
                 material="Q345R" if key in {"shell", "front", "rear", "elliptical_head"} else (
-                    "20#" if key in {"tube", "tie_rod", "oil_port", "water_port", "vent_port", "drain_port"} else (
-                        "16Mn II" if key in {"sheet", "flange"} else ("Q235B" if key in {"baffle", "divider", "saddle"} else "TBD")
+                    "20#" if key in {"tube", "tie_rod", "spacer", "oil_port", "water_port", "vent_port", "drain_port"} else (
+                        "16Mn II" if key in {"sheet", "flange"} else (
+                            "304+Graphite" if key == "gasket" else (
+                                "35CrMoA" if key == "bolt" else ("Q235B" if key in {"baffle", "divider", "saddle"} else "TBD")
+                            )
+                        )
                     )
                 ) if p.get("head_type") == "elliptical_eha" else "TBD",
                 native="imported auxiliary"
-                if key in {"oil_port", "water_port", "vent_port", "drain_port", "saddle"}
+                if key in {"oil_port", "water_port", "vent_port", "drain_port", "saddle", "gasket", "bolt", "spacer"}
                 else "editable target",
             )
         )
@@ -395,7 +405,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         "01-assembly", "GENERAL ARRANGEMENT / SECTIONS / BOM", spec, model_version(p)
     )
     doc.layouts.delete("Layout1")
-    exterior = [b for b in parts if not b.label.startswith(("tube_", "baffle_", "tie_rod_"))]
+    exterior = [b for b in parts if not b.label.startswith(("tube_", "baffle_", "tie_rod_", "spacer_", "bolt_"))]
     whole = Compound(children=exterior)
     is_bem = p.get("head_type") == "elliptical_eha"
     length = overall_axial_length(p)

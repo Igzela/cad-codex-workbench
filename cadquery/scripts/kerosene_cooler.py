@@ -77,11 +77,12 @@ PROCESS_FIELDS = (
 )
 PROCESS_OPTIONAL_FIELDS = ("kerosene_cp_kj_kg_k", "kerosene_cp_source")
 
-# HG/T 20592-2009 PN16 RF flange metadata (od, thickness, bcd, bolt_count, bolt_hole, rf_od)
+# HG/T 20592-2009 PN16 RF flange metadata:
+# (od, thickness, bcd, bolt_count, bolt_hole, rf_od, flange_type, hub_base_od, total_height)
 _NOZZLE_FLANGE_TABLE = {
-    48.0: (150.0, 16.0, 110.0, 4, 18.0, 88.0),    # DN40 PL PN16 RF
-    108.0: (220.0, 20.0, 180.0, 8, 18.0, 158.0),  # DN100 WN PN16 RF
-    159.0: (285.0, 22.0, 240.0, 8, 22.0, 212.0),  # DN150 WN PN16 RF
+    48.0: (150.0, 16.0, 110.0, 4, 18.0, 88.0, "PL", 0.0, 16.0),      # DN40 PL PN16 RF
+    108.0: (220.0, 20.0, 180.0, 8, 18.0, 158.0, "WN", 131.0, 52.0),  # DN100 WN PN16 RF
+    159.0: (285.0, 22.0, 240.0, 8, 22.0, 212.0, "WN", 184.0, 55.0),  # DN150 WN PN16 RF
 }
 
 
@@ -600,6 +601,79 @@ def _make_revolved_elliptical_head(ri: float, ro: float, h0: float, hi: float, h
     return Solid(nurbs.Shape())
 
 
+def _make_inner_head_cavity(ri: float, h0: float, hi: float, z_join: float, direction: int):
+    """Build exact inner fluid cavity solid inside an EHA elliptical head (for sealing pass dividers)."""
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeEdge,
+        BRepBuilderAPI_MakeFace,
+        BRepBuilderAPI_MakeWire,
+        BRepBuilderAPI_NurbsConvert,
+    )
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
+    from OCP.GC import GC_MakeArcOfEllipse
+    from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Elips, gp_Pnt
+    from build123d import Solid
+
+    s = float(direction)
+    z0 = float(z_join)
+    zt = z0 + s * h0
+    ax_elips = gp_Ax2(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, -s, 0.0), gp_Dir(1.0, 0.0, 0.0))
+    c_in = GC_MakeArcOfEllipse(gp_Elips(ax_elips, ri, hi), 0.0, math.pi / 2.0, True).Value()
+
+    p_c0 = gp_Pnt(0.0, 0.0, z0)
+    p_i0 = gp_Pnt(ri, 0.0, z0)
+    p_it = c_in.StartPoint()
+    p_ic = c_in.EndPoint()
+
+    mw = BRepBuilderAPI_MakeWire()
+    for edge in (
+        BRepBuilderAPI_MakeEdge(p_c0, p_i0).Edge(),
+        BRepBuilderAPI_MakeEdge(p_i0, p_it).Edge(),
+        BRepBuilderAPI_MakeEdge(c_in).Edge(),
+        BRepBuilderAPI_MakeEdge(p_ic, p_c0).Edge(),
+    ):
+        mw.Add(edge)
+    face = BRepBuilderAPI_MakeFace(mw.Wire(), True).Face()
+    revol = BRepPrimAPI_MakeRevol(face, gp_Ax1(gp_Pnt(0.0, 0.0, z0), gp_Dir(0.0, 0.0, 1.0)), 2.0 * math.pi)
+    if not revol.IsDone():
+        raise RuntimeError("elliptical head inner cavity revolution failed")
+    return Solid(BRepBuilderAPI_NurbsConvert(revol.Shape(), True).Shape())
+
+
+def _make_stud_bolt_with_nuts(
+    z_outer_a: float,
+    z_outer_b: float,
+    *,
+    bolt_d: float = 20.0,
+    stud_len: float = 125.0,
+    nut_af: float = 30.0,
+    nut_h: float = 16.0,
+):
+    """Build one fused stud bolt with two GB/T 6170-style hex nuts centered on [z_outer_a, z_outer_b]."""
+    from build123d import Face, Plane, Solid, Wire, extrude
+
+    za, zb = min(z_outer_a, z_outer_b), max(z_outer_a, z_outer_b)
+    z_mid = 0.5 * (za + zb)
+    shank = Solid.make_cylinder(
+        bolt_d / 2.0, stud_len, Plane(origin=(0.0, 0.0, z_mid - stud_len / 2.0), z_dir=(0.0, 0.0, 1.0))
+    )
+    hex_r = (nut_af / 2.0) / math.cos(math.pi / 6.0)
+
+    def _hex_nut(z_start: float, sign: float):
+        pl = Plane(origin=(0.0, 0.0, z_start), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, 0.0, sign))
+        pts = [
+            pl.from_local_coords((hex_r * math.cos(math.pi / 3.0 * k), hex_r * math.sin(math.pi / 3.0 * k), 0.0))
+            for k in range(6)
+        ]
+        return extrude(Face(Wire.make_polygon(pts, close=True)), amount=nut_h)
+
+    fused = shank.fuse(_hex_nut(za, -1.0), _hex_nut(zb, +1.0))
+    solids = fused.solids()
+    if len(solids) != 1:
+        raise ValueError(f"stud bolt assembly produced {len(solids)} solids (expected 1)")
+    return solids[0]
+
+
 def _make_flanged_nozzle(
     ro: float,
     od: float,
@@ -611,8 +685,8 @@ def _make_flanged_nozzle(
     x_pos: float = 0.0,
     with_flange: bool = True,
 ):
-    """Build nozzle neck cleanly saddle-cut to shell/channel OD, with optional HG/T 20592 RF flange."""
-    from build123d import Axis, Face, Location, Plane, Solid, Wire, extrude
+    """Build nozzle neck cleanly saddle-cut to shell/channel OD, with HG/T 20592 WN/PL RF flange."""
+    from build123d import Face, Plane, Solid, Wire, extrude
 
     nr = od / 2.0
     ni = nr - wall
@@ -633,12 +707,13 @@ def _make_flanged_nozzle(
         )
         return outer.cut(inner, parent_cyl)
 
-    fl_od, fl_t, fl_bcd, bolt_cnt, bolt_hole, rf_od = _NOZZLE_FLANGE_TABLE[od]
+    fl_od, fl_t, fl_bcd, bolt_cnt, bolt_hole, rf_od, ftype, hub_base_od, total_h = _NOZZLE_FLANGE_TABLE[od]
     rf_h = 2.0
     body_h = fl_t - rf_h
+    hub_h = max(0.0, total_h - fl_t) if ftype == "WN" else 0.0
 
-    # Pipe neck starts from y=0 up to back of flange (+2 mm overlap for clean boolean fuse).
-    neck_end = ro + length - fl_t + 2.0
+    # Pipe neck stops inside the hub/flange back (+2 mm overlap for clean boolean fuse).
+    neck_end = ro + length - fl_t - hub_h + 2.0
     neck = Solid.make_cylinder(
         nr, neck_end, Plane(origin=(x_pos, 0.0, z_pos), z_dir=(0.0, s, 0.0))
     ).cut(parent_cyl)
@@ -673,7 +748,17 @@ def _make_flanged_nozzle(
     bore_cut = Solid.make_cylinder(
         ni, ro + length + 4.0, Plane(origin=(x_pos, 0.0, z_pos), z_dir=(0.0, s, 0.0))
     )
-    fused = neck.fuse(flange).fuse(rf).cut(bore_cut)
+    if hub_h > 0.0 and hub_base_od > od:
+        # Tapered WN welding neck cone from flange back (hub_base_od) down to pipe OD (od)
+        cone_plane = Plane(
+            origin=(x_pos, tip_y - s * (fl_t - 0.5), z_pos),
+            x_dir=(1.0, 0.0, 0.0),
+            z_dir=(0.0, -s, 0.0),
+        )
+        cone_hub = Solid.make_cone(hub_base_od / 2.0, nr, hub_h + 0.5, cone_plane)
+        fused = neck.fuse(cone_hub, flange, rf).cut(bore_cut)
+    else:
+        fused = neck.fuse(flange, rf).cut(bore_cut)
     solids = fused.solids()
     return solids[0] if len(solids) == 1 else fused
 
@@ -867,10 +952,14 @@ def build_components(spec: dict):
 
     # 1. Shell & shell-side nozzles (N1, N2, plus optional N5/N6)
     shell = ring(ro, ri, active, t)
+    bz = baffle_z_centers(p)
+    bh = p["baffle_thickness"]
     if is_bem:
-        # N1 (+Y, z=320), N2 (-Y, z=4180) with real HG/T 20592 PN16 RF flanges
-        n1_z = t + 280.0
-        n2_z = length - t - 280.0
+        # Bay 0 (z in [40, 177]) and Bay 24 (z in [4323, 4460]):
+        # N1 (+Y, z=114) clears front TS by 20 mm and baffle_00 by 9 mm (OD 108 -> [60, 168])
+        # N2 (-Y, z=4386) clears rear TS by 20 mm and baffle_23 by 9 mm (OD 108 -> [4332, 4440])
+        n1_z = t + 74.0
+        n2_z = length - t - 74.0
         n_od = p["nozzle_od"]
         n_w = p["nozzle_wall"]
         n_len = p["nozzle_length"]
@@ -913,9 +1002,8 @@ def build_components(spec: dict):
     add("tube_sheet_front", sheet)
     add("tube_sheet_rear", sheet.moved(Location((0, 0, length - t))))
 
-    # 4. Segmental baffles + optional tie rods
+    # 4. Segmental baffles + optional tie rods & spacer tubes
     br = ri - p["baffle_clearance"]
-    bh = p["baffle_thickness"]
     if p["baffle_cut_pct"] is not None:
         # 25% horizontal cut -> cut_y = shell_id * 0.25 = 200 mm from center
         cut_y = p["shell_id"] * (p["baffle_cut_pct"] / 100.0)
@@ -930,14 +1018,36 @@ def build_components(spec: dict):
     baffle = drilled_face_extrude(br, bh, baffle_holes).cut(
         box(-br - 1, cut_y, -1, 2 * br + 2, 2 * br + 2, bh + 2)
     )
-    for i, zc in enumerate(baffle_z_centers(p)):
-        part = baffle if i % 2 == 0 else baffle.rotate(Axis.Z, 180)
+    for i, zc in enumerate(bz):
+        if is_bem:
+            # Flip parity so baffle_00 (solid top) guides N1 (+Y) downward across tube bundle,
+            # and baffle_23 (solid bottom) guides bundle flow up into N2 (-Y) outlet.
+            part = baffle.rotate(Axis.Z, 180) if i % 2 == 0 else baffle
+        else:
+            part = baffle if i % 2 == 0 else baffle.rotate(Axis.Z, 180)
         add(f"baffle_{i:02}", part.moved(Location((0, 0, zc - bh / 2.0))))
 
     if tr_pts:
-        rod_master = cyl(tr_d / 2.0, active, t)
+        rod_len = (bz[-1] + bh / 2.0 - t) if (is_bem and bz) else active
+        rod_master = cyl(tr_d / 2.0, rod_len, t)
         for i, (tx, ty) in enumerate(tr_pts):
             add(f"tie_rod_{i}", rod_master.moved(Location((tx, ty, 0))))
+        if is_bem and bz:
+            # Baffle spacer tubes φ18x2.5 (ID=13, 0.5 mm radial clearance to φ12 tie rod)
+            bay_ranges = [(t, bz[0] - bh / 2.0)] + [
+                (bz[j] + bh / 2.0, bz[j + 1] - bh / 2.0) for j in range(len(bz) - 1)
+            ]
+            sp_masters = {}
+            for bay_j, (z0, z1) in enumerate(bay_ranges):
+                sp_len = z1 - z0
+                if sp_len <= 0.1:
+                    continue
+                key = round(sp_len, 3)
+                if key not in sp_masters:
+                    sp_masters[key] = ring(9.0, 6.5, sp_len, 0.0)
+                sp_solid = sp_masters[key]
+                for rod_i, (tx, ty) in enumerate(tr_pts):
+                    add(f"spacer_{rod_i}_{bay_j:02}", sp_solid.moved(Location((tx, ty, z0))))
 
     # 5. Channels & tube-side nozzles (N3/N4)
     front = ring(ro, ri, ch_f, -ch_f)
@@ -986,20 +1096,29 @@ def build_components(spec: dict):
         for name, z in (("front", -ch_f - p["cover_thickness"]), ("rear", length + ch_r)):
             add("flat_head_" + name, cyl(ro, p["cover_thickness"], z))
 
-    # 7. Pass Dividers
+    # 7. Pass Dividers (extended into BOTH elliptical head cavities when head_type == elliptical_eha)
     dw = p["divider_thickness"]
     if p["tube_passes"] == 4:
-        # T-shaped front divider: vertical web + right-half horizontal web -> 3 chambers (P4, P2uP3, P1)
-        v_web = box(-dw / 2.0, -ri, -ch_f, dw, 2.0 * ri, ch_f)
-        h_half = box(0.0, -dw / 2.0, -ch_f, ri, dw, ch_f)
-        front_div = cyl(ri, ch_f, -ch_f).intersect(v_web.fuse(h_half))
+        if p["head_type"] == "elliptical_eha":
+            h0 = p["head_straight_flange"]
+            hi = p["head_crown_height"]
+            head_in_ext = h0 + hi
+            front_cavity = cyl(ri, ch_f, -ch_f).fuse(_make_inner_head_cavity(ri, h0, hi, -ch_f, -1)).solids()[0]
+            rear_cavity = cyl(ri, ch_r, length).fuse(_make_inner_head_cavity(ri, h0, hi, length + ch_r, +1)).solids()[0]
+            v_web = box(-dw / 2.0, -ri, -ch_f - head_in_ext - 5.0, dw, 2.0 * ri, ch_f + head_in_ext + 5.0)
+            h_half = box(0.0, -dw / 2.0, -ch_f - head_in_ext - 5.0, ri, dw, ch_f + head_in_ext + 5.0)
+            front_div = front_cavity.intersect(v_web.fuse(h_half))
+            rear_div = rear_cavity.intersect(box(-ri, -dw / 2.0, length, 2.0 * ri, dw, ch_r + head_in_ext + 5.0))
+        else:
+            v_web = box(-dw / 2.0, -ri, -ch_f, dw, 2.0 * ri, ch_f)
+            h_half = box(0.0, -dw / 2.0, -ch_f, ri, dw, ch_f)
+            front_div = cyl(ri, ch_f, -ch_f).intersect(v_web.fuse(h_half))
+            rear_div = cyl(ri, ch_r, length).intersect(box(-ri, -dw / 2.0, length, 2.0 * ri, dw, ch_r))
         if front_div is None or len(front_div.solids()) != 1:
             raise ValueError("front 4-pass T-divider did not form one solid")
-        add("pass_divider_front", front_div.solids()[0])
-        # Horizontal rear divider -> 2 chambers (Top: P1uP2, Bottom: P3uP4)
-        rear_div = cyl(ri, ch_r, length).intersect(box(-ri, -dw / 2.0, length, 2.0 * ri, dw, ch_r))
         if rear_div is None or len(rear_div.solids()) != 1:
             raise ValueError("rear 4-pass divider did not form one solid")
+        add("pass_divider_front", front_div.solids()[0])
         add("pass_divider_rear", rear_div.solids()[0])
     else:
         # Curved ends follow the actual header bore. A straight chord-ended plate
@@ -1009,12 +1128,28 @@ def build_components(spec: dict):
             raise ValueError("pass divider did not form one solid")
         add("pass_divider", divider.solids()[0])
 
-    # 8. Main Flanges
-    flange_zs = (-ft, length) if p["shell_flange_count"] == 2 else (t, length - t - ft, -ft, length)
-    bolt_holes_only = [(x, y, p["flange_bolt_hole"] / 2.0) for x, y in bolt_positions(p)]
+    # 8. Main Flanges, Gaskets & M20x125 Stud Bolts with Hex Nuts
+    b_pts = bolt_positions(p)
+    bolt_holes_only = [(x, y, p["flange_bolt_hole"] / 2.0) for x, y in b_pts]
     flange_master = drilled_face_extrude(fr, ft, [(0.0, 0.0, ro), *bolt_holes_only])
-    for i, z in enumerate(flange_zs):
-        add(f"main_flange_{i}", flange_master.moved(Location((0, 0, z))))
+    if is_bem:
+        gt = 4.0  # spiral-wound graphite gasket thickness (NB/T 47025)
+        g_out = p["flange_bolt_circle"] / 2.0 - p["flange_bolt_hole"] / 2.0
+        gasket_master = ring(g_out, ro, gt, 0.0)
+        add("gasket_front", gasket_master.moved(Location((0, 0, -gt))))
+        add("gasket_rear", gasket_master.moved(Location((0, 0, length))))
+        add("main_flange_0", flange_master.moved(Location((0, 0, -ft - gt))))
+        add("main_flange_1", flange_master.moved(Location((0, 0, length + gt))))
+        if b_pts:
+            bolt_front_master = _make_stud_bolt_with_nuts(-ft - gt, t, bolt_d=20.0, stud_len=125.0, nut_af=30.0, nut_h=16.0)
+            bolt_rear_master = _make_stud_bolt_with_nuts(length - t, length + gt + ft, bolt_d=20.0, stud_len=125.0, nut_af=30.0, nut_h=16.0)
+            for i, (bx, by) in enumerate(b_pts):
+                add(f"bolt_front_{i:02}", bolt_front_master.moved(Location((bx, by, 0))))
+                add(f"bolt_rear_{i:02}", bolt_rear_master.moved(Location((bx, by, 0))))
+    else:
+        flange_zs = (-ft, length) if p["shell_flange_count"] == 2 else (t, length - t - ft, -ft, length)
+        for i, z in enumerate(flange_zs):
+            add(f"main_flange_{i}", flange_master.moved(Location((0, 0, z))))
 
     # 9. Saddles
     sw = p["support_width"]
