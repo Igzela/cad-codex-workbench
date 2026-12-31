@@ -40,13 +40,14 @@ def test_small_round_trip_and_pdf(generated):
 def test_thermal_inputs_are_not_a_compliance_verdict():
     spec = load_spec(ROOT / "specs/assemblies/kerosene_cooler.yaml")
     result = thermal(spec)
-    assert result["water_duty_kw_assumed_cp"] == pytest.approx(1514.414)
-    assert result["implied_kerosene_cp_kj_kg_k"] == pytest.approx(2.1807701169)
+    assert result["water_duty_kw_assumed_cp"] == pytest.approx(1510.791, abs=0.05)
+    assert result["hot_duty_kw_supplied_cp"] == pytest.approx(1541.6568, abs=0.05)
+    assert result["relative_heat_imbalance"] == pytest.approx(0.02043, abs=0.001)
     assert result["counterflow_lmtd_k"] == pytest.approx(90 / math.log(10))
     assert result["one_shell_two_pass_F"] == pytest.approx(0.8299357226)
-    assert result["exposed_tube_area_m2"] == pytest.approx(math.pi * 0.025 * 8.92 * 220)
+    assert result["exposed_tube_area_m2"] == pytest.approx(math.pi * 0.025 * 4.42 * 392)
     assert "待工程复核" in result["engineering_status"]
-    assert "pending" in result["hot_side_balance_status"]
+    assert "calculated from supplied cp" in result["hot_side_balance_status"]
     assert result["annual_operating_hours_implied"] == pytest.approx(7920.05, abs=0.01)
 
 
@@ -65,7 +66,7 @@ def test_thermal_inputs_are_not_a_compliance_verdict():
         ("tube_wall", 5, "bore"),
         ("shell_id", float("nan"), "finite"),
         ("baffle_count", 1.2, "integer"),
-        ("tube_passes", 4, "two tube passes"),
+        ("tube_passes", 3, "2 or 4"),
         ("shell_id", 10, "too large|fit"),
     ],
 )

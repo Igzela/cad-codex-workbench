@@ -1,35 +1,59 @@
 family: kerosene_cooler
 name: kerosene_cooler
 unit: mm
-description: Two-pass kerosene cooler; geometry demonstrator, engineering review pending
+description: Four-pass fixed-tubesheet kerosene cooler BEM800-0.4/0.3-136-4.5/25-4I (GB/T 150-2024 & GB/T 151-2026); academic design pending mentor/SW6 sign-off
 construction:
   mechanical:
-    shell_id: 850
-    shell_wall: 12
+    shell_id: 800
+    shell_wall: 10
     tube_od: 25
-    tube_wall: 2
-    tube_length: 9000
-    tube_count: 220
-    tube_pitch: 38
-    tube_passes: 2
+    tube_wall: 2.5
+    tube_length: 4500
+    tube_count: 392
+    tube_pitch: 32
+    tube_passes: 4
     tube_sheet_thickness: 40
-    hole_clearance: 0.5
-    baffle_count: 12
-    baffle_thickness: 8
-    baffle_clearance: 2
-    channel_length: 200
-    cover_thickness: 24
+    hole_clearance: 0.4
+    baffle_count: 24
+    baffle_thickness: 6
+    baffle_clearance: 3
+    channel_length: 420
+    rear_channel_length: 320
+    cover_thickness: 10
     divider_thickness: 10
-    flange_od: 970
-    flange_thickness: 25
-    nozzle_od: 100
-    nozzle_wall: 6
-    nozzle_length: 120
-    support_height: 120
-    support_width: 100
-    flange_bolt_count: 32
-    flange_bolt_circle: 930
+    flange_od: 940
+    flange_thickness: 40
+    nozzle_od: 108
+    nozzle_wall: 4.5
+    nozzle_length: 170
+    support_height: 240
+    support_width: 240
+    flange_bolt_count: 24
+    flange_bolt_circle: 890
     flange_bolt_hole: 22
+    tube_layout: triangular_30
+    head_type: elliptical_eha
+    head_straight_flange: 25
+    head_crown_height: 200
+    baffle_cut_pct: 25
+    baffle_spacing: 180
+    baffle_hole_clearance: 0.8
+    saddle_type: heavy_120_5rib
+    saddle_offset: 650
+    saddle_base_width: 720
+    saddle_bolt_span: 580
+    saddle_wear_pad_width: 300
+    saddle_wear_pad_thickness: 10
+    tube_nozzle_od: 159
+    tube_nozzle_wall: 5
+    tube_nozzle_length: 190
+    vent_nozzle_od: 48
+    vent_nozzle_wall: 3.5
+    vent_nozzle_length: 140
+    nozzle_flanges: true
+    tie_rod_count: 6
+    tie_rod_diameter: 12
+    shell_flange_count: 2
   process:
     kerosene_kg_s: 6.9444
     kerosene_in_c: 140
@@ -37,8 +61,10 @@ construction:
     water_kg_s: 36.23
     water_in_c: 30
     water_out_c: 40
-    water_cp_kj_kg_k: 4.18
-    nominal_area_m2: 155
-    shell_pressure_mpa: 0.2
-    tube_pressure_mpa: 0.3
+    water_cp_kj_kg_k: 4.17
+    kerosene_cp_kj_kg_k: 2.22
+    kerosene_cp_source: Frozen graduation design basis v1.0.0 (mean 90 C kerosene liquid cp, pending independent verification)
+    nominal_area_m2: 136.08
+    shell_pressure_mpa: 0.3
+    tube_pressure_mpa: 0.4
     annual_tonnes: 198000

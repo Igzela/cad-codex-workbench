@@ -134,17 +134,75 @@ def test_nonstandard_dimensions_stay_advisory_and_never_fail_default(tmp_path: P
     assert {"NONSTANDARD_SHELL_ID", "NONSTANDARD_NOZZLE_OD"}.issubset(advisories)
 
 
-def test_live_repo_cooler_specs_surface_real_defects_and_explicit_skips():
+def test_live_repo_cooler_specs_pass_strict_and_legacy_dn850_defects_caught(tmp_path: Path):
+    # Upgraded BEM800 live spec passes strict with zero errors, warnings, or advisories
     full_report = audit_spec_sanity(COOLER_SPEC)
-    full_codes = {f["code"] for f in full_report["findings"]}
+    assert full_report["passed"] is True
+    assert full_report["strict_passed"] is True
+    assert full_report["error_count"] == 0
+    assert full_report["warning_count"] == 0
+    assert full_report["advisory_count"] == 0
 
-    # Real defects in specs/assemblies/kerosene_cooler.yaml:
-    # support_height==nozzle_length==120 (0 mm), flange outer rim 9 mm for Ø22 hole, shell_id 850, nozzle_od 100
-    assert full_report["passed"] is False
-    assert "BOTTOM_NOZZLE_GROUND_CLEARANCE" in full_codes
-    assert "FLANGE_BOLT_RIM_TOO_THIN" in full_codes
-    assert "NONSTANDARD_SHELL_ID" in full_codes
-    assert "NONSTANDARD_NOZZLE_OD" in full_codes
+    # Preserve regression coverage for the retired defective DN850 demo spec
+    legacy_spec = tmp_path / "legacy_dn850.yaml"
+    legacy_spec.write_text(
+        yaml.safe_dump(
+            {
+                "part": {"name": "legacy_dn850", "family": "kerosene_cooler", "unit": "mm"},
+                "kerosene_cooler": {
+                    "mechanical": {
+                        "shell_id": 850,
+                        "shell_wall": 12,
+                        "tube_od": 25,
+                        "tube_wall": 2,
+                        "tube_length": 9000,
+                        "tube_count": 220,
+                        "tube_pitch": 38,
+                        "tube_passes": 2,
+                        "tube_sheet_thickness": 40,
+                        "hole_clearance": 0.5,
+                        "baffle_count": 12,
+                        "baffle_thickness": 8,
+                        "baffle_clearance": 2,
+                        "channel_length": 200,
+                        "cover_thickness": 24,
+                        "divider_thickness": 10,
+                        "flange_od": 970,
+                        "flange_thickness": 25,
+                        "nozzle_od": 100,
+                        "nozzle_wall": 6,
+                        "nozzle_length": 120,
+                        "support_height": 120,
+                        "support_width": 100,
+                        "flange_bolt_count": 32,
+                        "flange_bolt_circle": 930,
+                        "flange_bolt_hole": 22,
+                    },
+                    "process": {
+                        "kerosene_kg_s": 6.9444,
+                        "kerosene_in_c": 140,
+                        "kerosene_out_c": 40,
+                        "water_kg_s": 36.23,
+                        "water_in_c": 30,
+                        "water_out_c": 40,
+                        "water_cp_kj_kg_k": 4.18,
+                        "nominal_area_m2": 155,
+                        "shell_pressure_mpa": 0.2,
+                        "tube_pressure_mpa": 0.3,
+                        "annual_tonnes": 198000,
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    legacy_report = audit_spec_sanity(legacy_spec)
+    legacy_codes = {f["code"] for f in legacy_report["findings"]}
+    assert legacy_report["passed"] is False
+    assert "BOTTOM_NOZZLE_GROUND_CLEARANCE" in legacy_codes
+    assert "FLANGE_BOLT_RIM_TOO_THIN" in legacy_codes
+    assert "NONSTANDARD_SHELL_ID" in legacy_codes
+    assert "NONSTANDARD_NOZZLE_OD" in legacy_codes
 
     # Small spec omits flange_bolt_* fields -> must explicitly report skipped check rather than silent pass
     small_report = audit_spec_sanity(COOLER_SMALL_SPEC)

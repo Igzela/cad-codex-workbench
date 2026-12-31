@@ -184,6 +184,7 @@ from cadquery.scripts.kerosene_cooler import (
     MECHANICAL_FIELDS,
     PROCESS_FIELDS,
     BOLT_FIELDS,
+    BEM_OPTIONAL_FIELDS,
     PROCESS_OPTIONAL_FIELDS,
 )
 
@@ -191,7 +192,7 @@ FAMILY_FIELDS["kerosene_cooler"] = _fields(
     {
         "mechanical": _fields(
             {key: _LEAF for key in MECHANICAL_FIELDS},
-            {key: _LEAF for key in BOLT_FIELDS},
+            {key: _LEAF for key in (*BOLT_FIELDS, *BEM_OPTIONAL_FIELDS)},
         ),
         "process": _fields(
             {key: _LEAF for key in PROCESS_FIELDS},
