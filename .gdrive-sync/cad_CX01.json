@@ -1,0 +1,17 @@
+{
+  "key": "cad_CX01",
+  "track": "CX",
+  "round": 1,
+  "source": "Codex",
+  "file_id": "1S1HPoeTg3Qg30Wc5TZIQBmkWWNx0av6dd4Ykp1QR9Q8",
+  "name": "cad-codex-workbench_CX01_bem_four_pass_PR.zip.b64",
+  "modified_time": "2026-12-31T07:43:56.943Z",
+  "companion_files": [
+    {
+      "file_id": "1BP_TUESVoZnYQGfd9s3_QtFiqaF_ms07pMiQWrwKM7c",
+      "name": "cad-codex-workbench_CX01_bem_four_pass_PR.patch",
+      "modified_time": "2026-12-31T07:43:09.015Z"
+    }
+  ],
+  "source_folder_id": "1E5KTYhVIHv_G2y9avheitr01FP_TvtkZ"
+}
