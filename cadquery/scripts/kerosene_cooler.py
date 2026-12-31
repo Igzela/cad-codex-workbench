@@ -556,7 +556,12 @@ def thermal(spec: dict) -> dict:
 
 def _make_revolved_elliptical_head(ri: float, ro: float, h0: float, hi: float, ho: float, z_join: float, direction: int):
     """Exact OCCT revolved standard elliptical head (EHA) using analytic ellipses."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeEdge,
+        BRepBuilderAPI_MakeFace,
+        BRepBuilderAPI_MakeWire,
+        BRepBuilderAPI_NurbsConvert,
+    )
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
     from OCP.GC import GC_MakeArcOfEllipse
     from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Elips, gp_Pnt
@@ -591,7 +596,8 @@ def _make_revolved_elliptical_head(ri: float, ro: float, h0: float, hi: float, h
     revol = BRepPrimAPI_MakeRevol(face, gp_Ax1(gp_Pnt(0.0, 0.0, z0), gp_Dir(0.0, 0.0, 1.0)), 2.0 * math.pi)
     if not revol.IsDone():
         raise RuntimeError("elliptical head revolution failed")
-    return Solid(revol.Shape())
+    nurbs = BRepBuilderAPI_NurbsConvert(revol.Shape(), True)
+    return Solid(nurbs.Shape())
 
 
 def _make_flanged_nozzle(

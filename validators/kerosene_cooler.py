@@ -47,7 +47,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
         "overlap_tolerance_mm3": 0.5,
     }
     try:
-        from build123d import Compound, import_step
+        from build123d import Compound, Plane, Solid, import_step
 
         if shape is None:
             shape = import_step(step_path)
@@ -64,6 +64,13 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
             f"instance products mismatch: expected {len(names)}, found {len(children)}; missing {sorted(names - set(actual))}, extra {sorted(set(actual) - names)}"
         )
         return report
+    from cadquery.scripts.drawing_geometry import exact_volume
+
+    def _accurate_vol(name, obj) -> float:
+        if name.startswith(("tube_", "baffle_")):
+            return float(obj.volume)
+        return exact_volume(obj, 1e-7)
+
     volumes = {}
     boxes = {}
     measured = {}
@@ -84,16 +91,23 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                     getattr(getattr(b, field), axis),
                     getattr(getattr(e, field), axis),
                 )
+        body_vol = _accurate_vol(name, body)
+        target_vol = _accurate_vol(name, target)
+        tol_vol = max(0.5, target_vol * 1e-8)
+        if not measurement_within_tolerance(body_vol, target_vol, tol_vol) and name.startswith(("tube_", "baffle_")):
+            body_vol = exact_volume(body, 1e-7)
+            target_vol = exact_volume(target, 1e-7)
+            tol_vol = max(0.5, target_vol * 1e-8)
         _close(
             errors,
             f"{name} volume",
-            body.volume,
-            target.volume,
-            max(0.5, target.volume * 1e-8),
+            body_vol,
+            target_vol,
+            tol_vol,
         )
-        volumes[name] = body.volume
+        volumes[name] = body_vol
         measured[name] = {
-            "volume_mm3": body.volume,
+            "volume_mm3": body_vol,
             "bbox_min_mm": list(b.min),
             "bbox_max_mm": list(b.max),
         }
@@ -255,21 +269,103 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                 if overlap > 0.5:
                     clashes.append([t1, t2, overlap])
                     errors.append(f"interference {t1}/{t2}: {overlap:.4f} mm3")
-        # Tubes vs non-tubes via Compound fast-path + exact per-tube fallback
-        tube_compound = Compound(children=[actual[t] for t in tube_names])
-        tc_box = tube_compound.bounding_box()
+        # Tubes vs non-tubes. Straight z-aligned tubes against z-prismatic plates
+        # (baffles, tube sheets: volume == top-face area x thickness) reduce exactly to
+        # a planar overlap of the plate's top face (with holes) and the tube circles,
+        # times the plate thickness. This avoids a 392-tube x 392-hole 3D boolean.
+        # Any non-prismatic part, or non-straight tubes, uses the exact 3D boolean path.
+        from shapely.geometry import Point, Polygon
+        from shapely.strtree import STRtree
+        from cadquery.scripts.drawing_geometry import wire_points_adaptive
+
+        tube_r = p["tube_od"] / 2.0
+        tube_len_ok = all(
+            abs((boxes[t].max.X - boxes[t].min.X) - p["tube_od"]) < 1e-3
+            and abs((boxes[t].max.Y - boxes[t].min.Y) - p["tube_od"]) < 1e-3
+            and abs(
+                volumes[t]
+                - math.pi * (tube_r**2 - (tube_r - p["tube_wall"]) ** 2) * (boxes[t].max.Z - boxes[t].min.Z)
+            )
+            < max(1.0, volumes[t] * 1e-6)
+            for t in tube_names
+        )
+        tube_polys = [
+            Point(0.5 * (boxes[t].min.X + boxes[t].max.X), 0.5 * (boxes[t].min.Y + boxes[t].max.Y)).buffer(
+                tube_r, quad_segs=32
+            )
+            for t in tube_names
+        ]
+        tube_tree = STRtree(tube_polys)
+
+        def _prism_overlap_mm3(name, part, box):
+            """Exact-enough overlap volume for a z-prism vs straight tubes, else None."""
+            thickness = box.max.Z - box.min.Z
+            if thickness <= 1e-6:
+                return None
+            tops = [
+                f
+                for f in part.faces()
+                if abs(f.normal_at().Z) > 1 - 1e-9 and abs(f.center().Z - box.max.Z) < 1e-6
+            ]
+            if len(tops) != 1:
+                return None
+            top = tops[0]
+            if abs(volumes[name] - top.area * thickness) > max(1.0, volumes[name] * 1e-6):
+                return None
+            outer_pts = wire_points_adaptive(top.outer_wire())
+            hole_rings = [wire_points_adaptive(w) for w in top.inner_wires()]
+            plate = Polygon(outer_pts, hole_rings)
+            if not plate.is_valid:
+                return None
+            hole_polys = [Polygon(hr) for hr in hole_rings]
+            hole_tree = STRtree(hole_polys) if hole_polys else None
+            area = 0.0
+            for idx in tube_tree.query(plate):
+                tp = tube_polys[int(idx)]
+                if hole_tree is not None and any(hole_polys[int(h_idx)].contains(tp) for h_idx in hole_tree.query(tp)):
+                    continue
+                area += plate.intersection(tp).area
+            return area * thickness
+
+        bundle_cyl = None
+        if tube_len_ok:
+            r_bundle_max = (
+                max(
+                    math.hypot(
+                        0.5 * (boxes[t].min.X + boxes[t].max.X),
+                        0.5 * (boxes[t].min.Y + boxes[t].max.Y),
+                    )
+                    + tube_r
+                    for t in tube_names
+                )
+                + 1e-3
+            )
+            z_bmin = min(boxes[t].min.Z for t in tube_names)
+            z_bmax = max(boxes[t].max.Z for t in tube_names)
+            bundle_cyl = Solid.make_cylinder(
+                r_bundle_max, z_bmax - z_bmin, Plane(origin=(0.0, 0.0, z_bmin))
+            )
+
         for name in other_names:
-            if not _aabb_overlaps(boxes[name], tc_box):
+            hit_tubes = [t for t in tube_names if _aabb_overlaps(boxes[name], boxes[t])]
+            if not hit_tubes:
                 continue
             candidate_pairs += 1
-            if _intersection_volume(actual[name], tube_compound) > 0.5:
-                for t in tube_names:
-                    if not _aabb_overlaps(boxes[name], boxes[t]):
-                        continue
-                    overlap = _intersection_volume(actual[name], actual[t])
-                    if overlap > 0.5:
-                        clashes.append([name, t, overlap])
-                        errors.append(f"interference {name}/{t}: {overlap:.4f} mm3")
+            fast = _prism_overlap_mm3(name, actual[name], boxes[name]) if tube_len_ok else None
+            if fast is not None:
+                if fast > 0.5:
+                    clashes.append([name, "tube_bundle", fast])
+                    errors.append(f"interference {name}/tube_bundle: {fast:.4f} mm3")
+                continue
+            # Since every tube lies strictly inside bundle_cyl, zero overlap with
+            # bundle_cyl mathematically proves zero overlap with every tube.
+            if bundle_cyl is not None and _intersection_volume(actual[name], bundle_cyl) <= 0.5:
+                continue
+            for t in hit_tubes:
+                overlap = _intersection_volume(actual[name], actual[t])
+                if overlap > 0.5:
+                    clashes.append([name, t, overlap])
+                    errors.append(f"interference {name}/{t}: {overlap:.4f} mm3")
     else:
         items = list(actual.items())
         for i, (name, a) in enumerate(items):
@@ -296,7 +392,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
     if step_path is not None and Path(step_path).exists():
         from cadquery.scripts.drawing_geometry import verify_step_brep_integrity
 
-        brep_integrity = verify_step_brep_integrity(step_path)
+        brep_integrity = verify_step_brep_integrity(step_path, shape=shape)
 
     report.update(
         instance_count=len(actual),
@@ -637,7 +733,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
     from ezdxf import bbox
     from ezdxf.entities.boundary_paths import PolylinePath
     from build123d import Plane, import_step
-    from cadquery.scripts.drawing_geometry import section_faces, polygon_area
+    from cadquery.scripts.drawing_geometry import exact_surface_area, section_faces, polygon_area
     from autocad.scripts.cooler_drawing import bill_of_materials
 
     errors = []
@@ -713,7 +809,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             )
             actual_areas = Counter()
             for name, face in faces:
-                actual_areas[name] += face.area
+                actual_areas[name] += exact_surface_area(face)
             hatch_areas = Counter()
             hatch_bounds = defaultdict(list)
             count = 0

@@ -23,6 +23,7 @@ from cadquery.scripts.kerosene_cooler import (
 from cadquery.scripts.drawing_geometry import (
     project,
     edge_document,
+    exact_surface_area,
     section_faces,
     section_rear_hlr,
     deduplicate_axial_tubes,
@@ -276,8 +277,9 @@ class SheetWriter:
             hatch.set_pattern_fill(
                 "ANSI31", scale=2.5, angle=0 if component_order[name] % 2 == 0 else 90
             )
+            f_area = exact_surface_area(face)
             for wire_index, wire in enumerate([face.outer_wire(), *face.inner_wires()]):
-                expected_a = face.area if (wire_index == 0 and not face.inner_wires()) else None
+                expected_a = f_area if (wire_index == 0 and not face.inner_wires()) else None
                 pts_raw = wire_points_adaptive(wire, expected_area=expected_a)
                 points = [
                     (offset[0] + scale * x, offset[1] + scale * y)
@@ -287,7 +289,7 @@ class SheetWriter:
                     points, is_closed=True, flags=1 if wire_index == 0 else 0
                 )
             hatch.set_xdata("CAD_WORKBENCH", [(1000, identifier), (1000, name)])
-            areas[name] += face.area
+            areas[name] += f_area
             point = face.outer_wire().edges()[0].position_at(0.5)
             anchors.setdefault(
                 name, (offset[0] + scale * point.X, offset[1] + scale * point.Y)

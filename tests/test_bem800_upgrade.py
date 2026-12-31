@@ -40,21 +40,22 @@ def test_bem800_392_tube_four_pass_symmetry():
 
 
 def test_bem800_step_brep_zero_interference_and_mass(tmp_path: Path):
-    from build123d import export_step
+    from build123d import export_step, import_step
 
     spec = load_spec(BEM_SPEC)
     comp = build_kerosene_cooler(spec)
     step_path = tmp_path / "bem800.step"
     export_step(comp, step_path)
 
-    integrity = verify_step_brep_integrity(step_path)
+    imported = import_step(step_path)
+    integrity = verify_step_brep_integrity(step_path, shape=imported)
     assert integrity["passed"] is True, integrity
     assert integrity["all_valid"] is True
     assert integrity["closed_shells"] is True
     assert integrity["stray_faces"] == 0
     assert integrity["solids_count"] == 441
 
-    report = measure_cooler(BEM_SPEC, step_path)
+    report = measure_cooler(BEM_SPEC, step_path, shape=imported)
     assert report["errors"] == [], report["errors"]
     assert report["clashes"] == []
     assert report["interference_volume_mm3"] == 0.0

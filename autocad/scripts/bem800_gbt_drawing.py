@@ -62,6 +62,8 @@ from autocad.scripts.view_layout import (
 from cadquery.scripts.drawing_geometry import (
     deduplicate_axial_tubes,
     edge_document,
+    exact_surface_area,
+    exact_volume,
     project,
     section_faces,
     section_rear_hlr,
@@ -116,9 +118,21 @@ def _geom_dedup_key(entity: Any, decimals: int = 2) -> tuple | None:
             round(float(entity.dxf.end_angle), 1),
         )
     if t == "LWPOLYLINE":
-        pts = [(round(float(p[0]), decimals), round(float(p[1]), decimals)) for p in entity.get_points("xy")]
-        if len(pts) < 2:
+        raw_pts = [(float(p[0]), float(p[1])) for p in entity.get_points("xy")]
+        if len(raw_pts) < 2:
             return None
+        if not entity.closed and len(raw_pts) >= 2:
+            x0, y0 = raw_pts[0]
+            x1, y1 = raw_pts[-1]
+            dx, dy = x1 - x0, y1 - y0
+            seg_len = math.hypot(dx, dy)
+            if seg_len > 1e-2:
+                max_dev = max(abs(dx * (py - y0) - dy * (px - x0)) / seg_len for px, py in raw_pts)
+                if max_dev <= 0.02:
+                    a = (round(x0, decimals), round(y0, decimals))
+                    b = (round(x1, decimals), round(y1, decimals))
+                    return ("LINE", min(a, b), max(a, b))
+        pts = [(round(px, decimals), round(py, decimals)) for px, py in raw_pts]
         rev = list(reversed(pts))
         return ("POLY", min(tuple(pts), tuple(rev)), bool(entity.closed))
     return None
@@ -174,15 +188,19 @@ def _import_edges_dedup(
             ys.extend([float(c.y) - r, float(c.y) + r])
         elif t == "ARC":
             c, r = ent.dxf.center, float(ent.dxf.radius)
+            sa, ea = float(ent.dxf.start_angle), float(ent.dxf.end_angle)
             target_msp.add_arc(
                 (float(c.x), float(c.y)),
                 r,
-                float(ent.dxf.start_angle),
-                float(ent.dxf.end_angle),
+                sa,
+                ea,
                 dxfattribs={"layer": layer},
             )
-            xs.extend([float(c.x) - r, float(c.x) + r])
-            ys.extend([float(c.y) - r, float(c.y) + r])
+            span = (ea - sa) % 360.0 or 360.0
+            for k in range(33):
+                ang = math.radians(sa + span * k / 32.0)
+                xs.append(float(c.x) + r * math.cos(ang))
+                ys.append(float(c.y) + r * math.sin(ang))
         elif t == "LWPOLYLINE":
             pts = [(float(p[0]), float(p[1])) for p in ent.get_points("xy")]
             target_msp.add_lwpolyline(pts, close=bool(ent.closed), dxfattribs={"layer": layer})
@@ -260,7 +278,7 @@ def _place_section_view(
         hatch = sheet.msp.add_hatch(dxfattribs={"layer": "HATCH"})
         hatch.set_pattern_fill(hatch_pattern, scale=hatch_scale, angle=0 if comp_idx.get(name, 0) % 2 == 0 else 90)
         for wi, wire in enumerate([face.outer_wire(), *face.inner_wires()]):
-            exp_a = face.area if (wi == 0 and not face.inner_wires()) else None
+            exp_a = exact_surface_area(face) if (wi == 0 and not face.inner_wires()) else None
             pts = [(ox + scale * x, oy + scale * y) for x, y in wire_points_adaptive(wire, expected_area=exp_a)]
             hatch.paths.add_polyline_path(pts, is_closed=True, flags=1 if wi == 0 else 0)
 
@@ -376,6 +394,9 @@ def _clean_text_insert_for_lint(sheet: GbtSheet) -> None:
                 continue
             txt = str(ent.dxf.text or "")
             h = float(ent.dxf.height)
+            if h >= 4.5 and len(txt) >= 9:
+                h = 4.0
+                ent.dxf.height = h
             est_w = sum(1.0 * h if ord(ch) > 127 else 0.62 * h for ch in txt)
             if align in (TextEntityAlignment.MIDDLE_CENTER, TextEntityAlignment.BOTTOM_CENTER, TextEntityAlignment.TOP_CENTER):
                 nx = float(pos.x) - 0.5 * est_w
@@ -545,7 +566,7 @@ def _build_kj_01_00(parts_map: dict, all_parts: list, p: dict, out_dir: Path, ma
             sheet_total=4,
             designer="张嘉桓",
             reviewer="",
-            organization="长春理工大学 机电工程学院",
+            organization="长春理工大学",
             standard_note="GB/T 151-2026",
         )
     )
@@ -679,7 +700,7 @@ def _build_kj_01_00(parts_map: dict, all_parts: list, p: dict, out_dir: Path, ma
     _draw_linear_dim_manual(sheet, (l_box[2], l_box[1]), (l_box[2], l_box[3]), l_box[2] + 18.0, "1250", horizontal=False, text_h=3.2)
 
     # Nozzle tags placed right next to nozzle stems/flanges, outside leader paths (strictly clear!)
-    _add_label(sheet, "N4(DN150出)", z0_x - 210.0 * sc - 42.0, axis_y + 520.0 * sc, 2.7)
+    _add_label(sheet, "N4(DN150出)", z0_x - 210.0 * sc - 34.0, axis_y + 520.0 * sc, 2.7)
     _add_label(sheet, "N1(DN100进)", z0_x + 320.0 * sc + 16.0, axis_y + 520.0 * sc, 2.7)
     _add_label(sheet, "N5(DN40排气)", z0_x + 2250.0 * sc + 14.0, axis_y + 505.0 * sc, 2.7)
     _add_label(sheet, "N3(DN150进)", z0_x - 210.0 * sc - 42.0, axis_y - 540.0 * sc, 2.7)
@@ -689,7 +710,7 @@ def _build_kj_01_00(parts_map: dict, all_parts: list, p: dict, out_dir: Path, ma
     # R04 LabelPlacer collision-free callout bubbles (rail strictly between view & outer dims!)
     f_rect = Rect2D(f_box[0], f_box[1] - 4.0, f_box[2], f_box[3] + 4.0)
     callout_specs = [
-        ("3", (z0_x - 560.0 * sc, axis_y + 260.0 * sc), "top"),
+        ("3", (z0_x - 625.0 * sc, axis_y + 180.0 * sc), "top"),
         ("2", (z0_x - 320.0 * sc, axis_y + 410.0 * sc), "top"),
         ("9", (z0_x - 160.0 * sc, axis_y + 60.0 * sc), "top"),
         ("5", (z0_x - 20.0 * sc, axis_y + 460.0 * sc), "top"),
@@ -700,8 +721,8 @@ def _build_kj_01_00(parts_map: dict, all_parts: list, p: dict, out_dir: Path, ma
         ("7", (z0_x + 2700.0 * sc, axis_y + 240.0 * sc), "top"),
         ("8", (z0_x + 3100.0 * sc, axis_y + 160.0 * sc), "top"),
         ("11", (z0_x - 210.0 * sc, axis_y - 600.0 * sc), "bottom"),
-        ("13", (z0_x + z_sad0 * sc, axis_y - 635.0 * sc), "bottom"),
-        ("14", (z0_x + z_sad1 * sc, axis_y - 635.0 * sc), "bottom"),
+        ("13", (z0_x + (z_sad0 + 120.0) * sc, axis_y - 635.0 * sc), "bottom"),
+        ("14", (z0_x + (z_sad1 - 120.0) * sc, axis_y - 635.0 * sc), "bottom"),
         ("10", (z0_x + 4180.0 * sc, axis_y - 580.0 * sc), "bottom"),
     ]
     requests = [
@@ -717,7 +738,7 @@ def _build_kj_01_00(parts_map: dict, all_parts: list, p: dict, out_dir: Path, ma
         Rect2D(f_box[0] - 6.0, f_box[3] + 40.0, f_box[2] + 6.0, f_box[3] + 75.0),
         Rect2D(f_box[0] - 6.0, f_box[1] - 96.0, f_box[2] + 6.0, f_box[1] - 44.0),
         # Nozzle text boxes so leaders route clearly around them
-        Rect2D(z0_x - 210.0 * sc - 44.0, axis_y + 518.0 * sc, z0_x - 210.0 * sc - 14.0, axis_y + 518.0 * sc + 6.0),
+        Rect2D(z0_x - 210.0 * sc - 36.0, axis_y + 518.0 * sc, z0_x - 210.0 * sc - 14.0, axis_y + 518.0 * sc + 6.0),
         Rect2D(z0_x + 320.0 * sc + 14.0, axis_y + 518.0 * sc, z0_x + 320.0 * sc + 46.0, axis_y + 518.0 * sc + 6.0),
         Rect2D(z0_x + 2250.0 * sc + 12.0, axis_y + 503.0 * sc, z0_x + 2250.0 * sc + 46.0, axis_y + 503.0 * sc + 6.0),
         Rect2D(z0_x - 210.0 * sc - 44.0, axis_y - 542.0 * sc, z0_x - 210.0 * sc - 14.0, axis_y - 542.0 * sc + 6.0),
@@ -811,7 +832,7 @@ def _build_kj_01_01(parts_map: dict, p: dict, out_dir: Path) -> dict[str, Any]:
             sheet_total=4,
             designer="张嘉桓",
             reviewer="",
-            organization="长春理工大学 机电工程学院",
+            organization="长春理工大学",
             standard_note="GB/T 151-2026",
         )
     )
@@ -877,7 +898,7 @@ def _build_kj_01_02(parts_map: dict, all_parts: list, p: dict, out_dir: Path) ->
             sheet_total=4,
             designer="张嘉桓",
             reviewer="",
-            organization="长春理工大学 机电工程学院",
+            organization="长春理工大学",
             standard_note="NB/T 47065.1",
         )
     )
@@ -954,7 +975,7 @@ def _build_kj_01_03(parts_map: dict, p: dict, out_dir: Path) -> dict[str, Any]:
             sheet_total=4,
             designer="张嘉桓",
             reviewer="",
-            organization="长春理工大学 机电工程学院",
+            organization="长春理工大学",
             standard_note="GB/T 25198",
         )
     )
@@ -1067,7 +1088,9 @@ def render_bem800_3d_views(all_parts: list, parts_map: dict, out_dir: Path) -> d
         min_x = min_y = min_z = float("inf")
         max_x = max_y = max_z = float("-inf")
         for pt in parts_to_draw:
-            poly = _polydata(list(pt.faces()), tolerance=tess_tol, angular_tolerance=0.25)
+            pt_tol = max(tess_tol, 4.5) if pt.label.startswith("tube_") else tess_tol
+            pt_ang = 0.45 if pt.label.startswith("tube_") else 0.25
+            poly = _polydata(list(pt.faces()), tolerance=pt_tol, angular_tolerance=pt_ang)
             renderer.AddActor(_surface_actor(poly, _color_for(pt.label)))
             if not pt.label.startswith("tube_"):
                 renderer.AddActor(_clean_edge_actor(poly))
@@ -1150,7 +1173,13 @@ def generate_bem800_gbt_suite(
     p = parameters(spec)
     all_parts = build_components(spec)
     parts_map = {pt.label: pt for pt in all_parts}
-    mass_kg = sum(pt.volume for pt in all_parts) * 7850e-9
+    mass_kg = (
+        sum(
+            pt.volume if pt.label.startswith(("tube_", "baffle_")) else exact_volume(pt, 1e-7)
+            for pt in all_parts
+        )
+        * 7850e-9
+    )
 
     sheets = [
         _build_kj_01_00(parts_map, all_parts, p, out_dir, mass_kg),

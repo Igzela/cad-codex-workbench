@@ -343,7 +343,27 @@ def wire_points_adaptive(wire, expected_area=None, rel_tol=1e-3):
     return last_pts
 
 
-def verify_step_brep_integrity(step_path, density_kg_m3=7850.0):
+def exact_volume(shape, eps: float = 1e-7) -> float:
+    """Compute B-Rep solid volume with adaptive Gauss quadrature."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape.wrapped, props, eps)
+    return float(props.Mass())
+
+
+def exact_surface_area(face, eps: float = 1e-6) -> float:
+    """Compute B-Rep face area with adaptive Gauss quadrature."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    props = GProp_GProps()
+    BRepGProp.SurfaceProperties_s(face.wrapped, props, eps)
+    return float(props.Mass())
+
+
+def verify_step_brep_integrity(step_path, density_kg_m3=7850.0, *, shape=None):
     """Audit STEP topology validity, shell closure, stray entities, volume, and steel mass (§2.4)."""
     from OCP.BRep import BRep_Tool
     from OCP.BRepCheck import BRepCheck_Analyzer
@@ -354,7 +374,8 @@ def verify_step_brep_integrity(step_path, density_kg_m3=7850.0):
     from OCP.TopoDS import TopoDS
     from build123d import import_step
 
-    shape = import_step(step_path)
+    if shape is None:
+        shape = import_step(step_path)
     topo = shape.wrapped
     analyzer = BRepCheck_Analyzer(topo, True)
     is_valid = bool(analyzer.IsValid())
