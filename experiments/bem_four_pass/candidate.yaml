@@ -1,0 +1,21 @@
+# Research candidate only. Hole diameters and clearances are assumptions.
+unit: mm
+tubes: 392
+pitch: 32
+od: 25
+wall: 2.5
+length: 4500
+tube_envelope: 772
+sheet_od: 940
+sheet_thickness: 40
+sheet_hole: 25.5
+baffle_od: 794
+baffle_thickness: 6
+baffles: 24
+spacing: 180
+cut_fraction: 0.25
+baffle_hole: 25.5
+lane_width: 24
+lane_web: 2
+cut_web: 2
+edge_web: 10
