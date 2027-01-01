@@ -18,6 +18,29 @@ python scripts/install_three_view_v4.py ../cad-v4 --font-dir /path/to/fonts
 
 已有发行包可追加 `--archive /path/to/step-three-view-v4-part-machining-1.5.15-preview.zip`。上游创建独立依赖和校验记录，勿移动已安装目录。已有合格安装可直接指定包含 edition.json 的目录。
 
+## 从 CX 参数直接出图
+
+安装一次后可将环境变量 `CAD_V4_HOME` 设为受信任的 V4 安装目录绝对路径。显式 `--toolkit` 优先。无需在每次调用时重复指定目录。
+
+```sh
+python scripts/three_view.py examples/cx_flange.yaml
+python scripts/three_view.py examples/cx_flange.yaml --check outputs/three_view/run-XXXX/workbench.json
+```
+
+第二条使用第一条返回的实际目录。专业模式沿用下方 MCP 配置，将 STEP 参数换为 YAML 的绝对路径即可。模型需能读本地工作区，先看原始 YAML 和本次 drawing_brief.json，再按实际预览选图。该文件随任务生成，未自动注入模型上下文。使用客户端时请将 CAD_V4_HOME 传入服务环境，或指定 --toolkit。
+
+每次重跑都建立新目录。CX 生成单件，导出后回读对比体积、实体数、有效性和包围盒，再执行 STEP 预检。drawing_brief.json 记录参数、设计备注、回读结果及源摘要。图纸要求仅供模型选图、核查，未自动写入图纸。修改输入后重新执行第一条命令，旧图保留。`--check` 比对当前输入、暂存源、设计摘要和全部已登记 DXF 的字节哈希，拒绝无图或检查失败的记录。它信任本地报告，仅判断文件一致性，不判断图纸完整性或签审状态。修改注释也要重跑。
+
+使用独立的单件 YAML，必填 part_id（文本）、units（mm）、kind 和 parameters。可选 drawing 内 material、datums、tolerances、requirements 均为文本。以下长度均为毫米，字段名中的 r 代表半径。不能直接传整机 YAML 或外部验收契约。
+
+| kind | parameters |
+|---|---|
+| flange | od, bore_d, thickness, bcd, bolt_count, bolt_d |
+| shaft | segments 为多段 [半径, 长度] |
+| tube | outer_r, wall_t, length |
+| tubesheet | sheet_r, thickness, hole_r, centers 为 [x,y] 列表，可选 min_edge_web, min_ligament |
+| pillow_block | base_l, base_w, base_h, bore_r, housing_r, center_h, mount_hole_r, mount_pitch |
+
 ## 快速生成一张可编辑底稿
 
 ```sh

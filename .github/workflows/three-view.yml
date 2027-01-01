@@ -1,8 +1,7 @@
 name: V4 part drafting
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/step-three-view, 'feat/cx-v4-*']
+  pull_request:
     paths:
       - .github/workflows/three-view.yml
       - scripts/three_view*.py

@@ -34,6 +34,8 @@ added or removed outside a reviewed repair box.
 
 ## STEP part drawings with V4
 
+Set `CAD_V4_HOME` to the installed toolkit and run `python scripts/three_view.py examples/cx_flange.yaml` to build, re-import and draft a CX part. See [CX jobs and freshness checks](docs/three_view.md) for professional MCP use and `--check`.
+
 Use the [V4 installation and MCP guide](docs/three_view.md) for the pinned 1.5.15 professional preview. Run `python scripts/three_view.py portfolio/housing_v1.step --toolkit ../cad-v4` for an editable first-angle A3 draft with overall dimensions and review evidence. Select `--mode preview` explicitly for the standalone Workbench preview without V4.
 
 ## Views
