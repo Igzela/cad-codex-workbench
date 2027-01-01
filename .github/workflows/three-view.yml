@@ -32,15 +32,25 @@ jobs:
           cp "$(find "$RUNNER_TEMP/tex" -iname FandolFang-Regular.otf -print -quit)" .
           cd "$GITHUB_WORKSPACE"
           python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts" || { python -c 'import json,glob;print(str(json.load(open(glob.glob("/home/runner/work/_temp/v4/*/part-machining-install-state/install-state.json")[0]))["fonts"])[:1700])'; exit 1; }
-      - name: Verify actual MCP
+      - name: Check V4 drawing scope
         run: |
+          cd "$RUNNER_TEMP/v4/part-machining"
+          sed -n '32,78p;156,166p' assistant_pro/edition_server.py
+          grep -r -n -B4 -A4 'Choose a STEP relative' --include='*.py' | head -20
+          cd "$GITHUB_WORKSPACE"
+          mkdir input
+          cp portfolio/housing_v1.step input/model.step
           python - <<'PY'
           import os
           from pathlib import Path
           from scripts.three_view_v4 import Session
           with Session(Path(os.environ['RUNNER_TEMP'])/'v4', Path.cwd()) as m:
-              print(sorted(m.tools))
-              print(str(m.call('pro_strict_inventory',source='portfolio/housing_v1.step'))[:1250])
-              print(str(m.call('pro_fixed_sheet_template'))[:1700])
-              print(m.tools['pro_source_contract']['inputSchema'])
+              for name in ('pro_source_contract','pro_projection_options','pro_strict_validate','pro_model_single_sheet'):
+                  print(name, str(m.tools[name]['inputSchema'])[:1050])
+              for src in ('model.step','input/model.step'):
+                  try:
+                      print(str(m.call('pro_strict_inventory',source=src))[:900])
+                      break
+                  except Exception as e: print(e)
+              print(str(m.call('pro_fixed_sheet_template'))[:1250])
           PY
