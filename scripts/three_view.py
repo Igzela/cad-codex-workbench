@@ -127,6 +127,10 @@ def v4(source, folder, toolkit):
         scope, inventory, contract = bind_part(session, name, sha)
         visual = session.call("pro_source_visual_preview", source=name, scope=scope,
                               source_sha256=sha, inventory_sha256=inventory["inventory_sha256"])
+        if (visual["source_sha256"] != sha or visual["inventory_sha256"] != inventory["inventory_sha256"]
+                or visual["scope"] != scope or visual["actual_hlr_view_count"] < 1
+                or visual["actual_source_solid_count"] != 1):
+            raise ValueError("Expected a matching V4 single-solid visual inventory")
         # View choice belongs to the model after visual inspection. This
         # fixed-view draft cannot issue a receipt for a human or AI decision.
         for key, data in (("tools", session.tools), ("inventory", inventory),
@@ -141,7 +145,7 @@ def v4(source, folder, toolkit):
                 or sheet["paper_mm"] != [420, 297] or sheet["paper_scale"] != 1):
             raise ValueError("Unexpected V4 sheet or source hash")
         drawings, info = preview(source, folder, path)
-        info.update(edition="1.5.15", scope=scope, template_issue=sheet["issue_id"],
+        info.update(edition="1.5.15", scope=scope, hlr_views=visual["actual_hlr_view_count"], template_issue=sheet["issue_id"],
                     tool_count=len(session.tools), inventory_sha256=inventory["inventory_sha256"])
         return drawings, info
 
