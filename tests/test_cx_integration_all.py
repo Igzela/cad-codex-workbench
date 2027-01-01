@@ -824,7 +824,7 @@ def test_r6_eccentric_tube_flipped_baffle_and_oversized_bore_rejected():
     ts_oversized = be.cut(ts_disc, [be.translate(oversized_bore, (0.0, 0.0, -1.0))])
     ts_2x = be.make_compound([ts_oversized, be.translate(ts_disc, (0.0, 0.0, length - ts_t))])
 
-    # Baffle #0 with flipped cut orientation (cut at +Y instead of expected -Y)
+    # Baffle #0 with flipped cut orientation (cut at -Y instead of expected +Y)
     cut_h = 2.0 * baf_r * float(cand_data["cut_fraction"])
     cut_box_pos_y = be.make_box(2.0 * baf_r + 20.0, cut_h + 10.0, baf_t + 4.0, (-(baf_r + 10.0), baf_r - cut_h, -2.0))
     cut_box_neg_y = be.make_box(2.0 * baf_r + 20.0, cut_h + 10.0, baf_t + 4.0, (-(baf_r + 10.0), -baf_r - 10.0, -2.0))
@@ -835,7 +835,7 @@ def test_r6_eccentric_tube_flipped_baffle_and_oversized_bore_rejected():
     for i in range(baffles_count):
         dz = z_start + i * spacing
         # Flip baffle #0 orientation deliberately
-        proto = baf_pos_cut if i == 0 else (baf_neg_cut if i % 2 == 0 else baf_pos_cut)
+        proto = baf_neg_cut if i == 0 or i % 2 else baf_pos_cut
         baf_solids.append(be.translate(proto, (0.0, 0.0, dz)))
     baf_24_flipped = be.make_compound(baf_solids)
 
@@ -853,9 +853,9 @@ def test_r6_eccentric_tube_flipped_baffle_and_oversized_bore_rejected():
     assert any("coaxiality" in e.lower() for e in audit["errors"])
     assert any("wall thickness" in e.lower() for e in audit["errors"])
     # 2) Flipped baffle cut orientation caught
-    assert any("orientation" in e.lower() or "cut" in e.lower() for e in audit["errors"])
+    assert [e.split()[0] for e in audit["errors"] if "y_bbox=" in e] == ["baffle[0]"]
     # 3) Oversized +0.5 mm bore fails nominal bore diameter/count check
-    assert any("tubesheet[0]" in e.lower() and ("bore" in e.lower() or "diameter" in e.lower()) for e in audit["errors"])
+    assert any("tubesheet[0] bore diameter=26.0000" in e for e in audit["errors"])
 
     # Axes intersect at midspan, but diverge by 0.5 mm at each end.
     slope = 1.0 / length

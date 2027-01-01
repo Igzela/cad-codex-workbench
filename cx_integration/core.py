@@ -843,6 +843,16 @@ class Build123dOCPBackend:
         return float(shape.volume)
 
     @staticmethod
+    def _cylinder_radius(face: Any) -> float:
+        """Trimmed cylinders may lack a build123d radius despite their analytic surface."""
+        radius = face.radius
+        if radius is None:
+            from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+            radius = BRepAdaptor_Surface(face.wrapped).Cylinder().Radius()
+        return float(radius)
+
+    @staticmethod
     def _cylinder_axis_and_center(
         face: Any,
     ) -> tuple[tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]:
@@ -1212,7 +1222,7 @@ class Build123dOCPBackend:
                     {
                         "center": axis_center,
                         "axis": axis_dir,
-                        "radius": float(face.radius),
+                        "radius": self._cylinder_radius(face),
                         "area": float(face.area),
                     }
                 )
@@ -1337,7 +1347,7 @@ class Build123dOCPBackend:
                 axis = c_ax
                 origin = axis_pos
                 centroid = axis_center
-                radius = float(face.radius)
+                radius = self._cylinder_radius(face)
                 if verts:
                     projs = [v[0] * c_ax[0] + v[1] * c_ax[1] + v[2] * c_ax[2] for v in verts]
                     axial_span = (min(projs), max(projs))
