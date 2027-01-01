@@ -1,33 +1,47 @@
-# STEP 三视图与上游工具包
+# V4 零件加工图工作流
 
-在仓库根目录运行。仅用于生成审图稿，尺寸、公差和工艺要求仍需工程人员确认。
+主入口使用 [上游 V4 专业零件预览版 1.5.15](https://github.com/wyhqyhyyzyq/step-three-view-toolkit/releases/tag/v4.0.0-preview.1)。V4 是模型主导的 MCP 工具集。仓库提供两个使用层次，先快速生成带真实投影的底稿，或让支持 MCP 的模型直接使用 V4 全套工具规划加工图。两条路径都需要人工审图。V4 不支持正式装配图，不能给 BEM800 整机签审。
 
-## 原生快速预览
+## 安装一次
+
+在仓库根目录使用已安装 requirements.txt 的 Python 3.12。安装器下载独立 ZIP，按下列 SHA-256 校验，解压到新的独立目录，再运行上游安装器。源码仓库的默认 ZIP 不含这套 V4 运行时。仅在信任该发行包时运行，安装上游依赖需要网络或已配置的本地缓存。
+
+```text
+6bf20b53cfd05e6078a54e8877e23ac3497f53d129a12aaacdf41cad602170cc
+```
+
+准备合法取得的字体。Linux CI 使用 FandolFang-Regular.otf、NotoSansCJKsc-Regular.otf 和 osifont.ttf，来源见 [验证工作流](../.github/workflows/three-view.yml)。字体需要放在指定目录，不能仅用近似字体重命名。上游会检验实际字形，未通过时停止。默认不下载 FreeCAD，不注册全局服务。
 
 ```sh
-python scripts/three_view.py portfolio/housing_v1.step
+python scripts/install_three_view_v4.py ../cad-v4 --font-dir /path/to/fonts
 ```
 
-默认用仓库已安装的 build123d 和 OCCT 生成第一角投影。俯视图放在主视图下方，左视图放在右侧。可见线和隐藏线分层，附长、宽、高三个可编辑外形尺寸。以实测包围盒复核 DXF 各视图的位置与范围，误差上限 0.05 mm。仅有外形尺寸，复杂零件可改用下面的模式。
+已有发行包可追加 `--archive /path/to/step-three-view-v4-part-machining-1.5.15-preview.zip`。上游创建独立依赖和校验记录，勿移动已安装目录。已有合格安装可直接指定包含 edition.json 的目录。
 
-## 上游报价和专业出图
+## 快速生成一张可编辑底稿
 
-适配 [step-three-view-toolkit 源码版](https://github.com/wyhqyhyyzyq/step-three-view-toolkit/tree/ca50f5b3750b3d9688c896c91c99272a688eea70) 的 v3.0.2 CLI。使用你信任的本地副本，安装前审查第三方代码和依赖许可。仓库不打包上游源码、字体或其他二进制文件。上游与本仓库需要不同版本的 OCP 和 ezdxf，必须分开安装。下列 PowerShell 示例假定本仓库已按 README 安装。
-
-```powershell
-git clone https://github.com/wyhqyhyyzyq/step-three-view-toolkit.git ../three-view-upstream
-git -C ../three-view-upstream checkout --detach ca50f5b3750b3d9688c896c91c99272a688eea70
-py -3.12 -m venv ../three-view-env
-$engine = "../three-view-env/Scripts/python.exe"
-& $engine -m pip install -r ../three-view-upstream/mcp/cad-three-view/requirements-cli.txt
-python scripts/three_view.py portfolio/housing_v1.step --toolkit ../three-view-upstream --python $engine --mode quote
-python scripts/three_view.py portfolio/housing_v1.step --toolkit ../three-view-upstream --python $engine --mode professional --assist
+```sh
+python scripts/three_view.py portfolio/housing_v1.step --toolkit ../cad-v4
 ```
 
-报价模式用于询价，专业模式用于零件审图。可加 `--assist` 请求上游自动补排与补剖。只接收 STEP/STP，未接入 SLDPRT 转换、V4 独立预览包或原生 DWG。工具包以当前用户权限运行，独立解释器只隔离依赖。
+每次在 outputs/three_view/run-* 建立独立工作区，支持用 --out 指定父目录。先通过 R08 STEP 静态检查，再向实际 V4 服务请求实体清单、单件用途契约、投影候选和固定图框。保存 tools.json、inventory.json、contract.json、projection_options.json。核对输入摘要和空白原生图哈希后，由工作台 OCCT 隐线投影生成第一角主视、俯视及左视，使用各自的可见和隐藏图层。俯视在下，左视在右。独立重开 DXF，按 0.05 mm 复核每个投影的边界，再执行 R07 图面检查。
 
-## 验收与追溯
+入口只生成 1:1 未装订 A3 和三个可编辑外形尺寸，采用固定视向，候选记录供复核。图幅不合适时停止。零件加工需要的孔深、剖面、定位尺寸、公差、标题栏与正式 PDF 必须继续在专业流程中完成。不会自动切换到其他引擎。
 
-每次新建 `outputs/three_view/run-*`，可用 `--out` 更改父目录。源件复制为 model.step。先执行 R08 静态检查，再生成图纸。外部模式调用上游只读复核，核对源文件与审图报告摘要、每页文件和哈希。上游原始文件留在本次子目录 output/auto-*，包括 sheet.dxf、sheet.pdf、sheet.png、review.json 以及生成的附页。所有出图模式均以 R07 逐页复核 DXF。
+打开 workbench.json 查看相对 DXF 路径和审查状态。退出码 0 表示底稿进入人工复核，1 表示错误或图面检查失败。检查 step_lint.json 与 *_lint.json。R08 不替代外部 STEP 独立尺寸验收，仍可使用 scripts/verify_step.py 和设计侧 YAML 契约。
 
-打开 workbench.json 查看本次路径、未覆盖项与状态。退出码 0 表示图稿可进入人工复核，仍要检查 coverage_gaps、warnings 和未标注孔。退出码 1 表示生成、完整性或图面检查失败，保留日志与图稿供诊断。STEP 静态检查无法证明实体尺寸符合设计，外部模型的独立尺寸验收仍使用 `scripts/verify_step.py` 和单独编写的验收契约。
+## 让模型直接使用全部 V4 能力
+
+在 MCP 客户端中创建一个标准输入输出服务，命令为 Python 3.12 的绝对路径，参数按顺序填写：
+
+```json
+["/absolute/path/cad-v4/part-machining/run-installed-part-machining.py", "--workspace", "/absolute/path/job"]
+```
+
+新建独立 job/input 目录，放入一份 STEP。使用官方启动器保留字体、依赖、版本、底图与安装回执检查。每次任务在同一个会话中完成，不能借用前次图框回执。给模型的示例指令如下。
+
+> 使用 V4 处理 input/model.step 的单件加工图审查。先查 pro_edition_status、pro_strict_inventory 和 professional_reference，确认零件身份与用途后建立 pro_source_contract。按特征选读专项卡，调用 pro_projection_options 比较视向。先用 pro_fixed_sheet_template 取得原生底图，再按当前工具 schema 准备剖视、尺寸和图面布局。仅填写有来源的字段，保留未解决项。重开原生图和实际打印 PDF，按 pro_strict_validate 等适用工具独立复核。给出文件、未覆盖项与待签审结论，不推断公差或制造批准。
+
+## 无外部安装时
+
+显式运行 `python scripts/three_view.py portfolio/housing_v1.step --mode preview` 可使用本仓库原生 OCCT 三视图预览。这条路径没有 V4 图框、MCP 或专业审查记录。

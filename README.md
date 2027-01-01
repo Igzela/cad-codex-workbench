@@ -32,9 +32,9 @@ For flush assembly seats, see [planar contact](docs/independent-step-acceptance.
 Use the [STEP repair comparison](docs/step-repair-regression.md) to grade material
 added or removed outside a reviewed repair box.
 
-## STEP three-view drawings
+## STEP part drawings with V4
 
-Run `python scripts/three_view.py portfolio/housing_v1.step` for a first-angle DXF preview. The [three-view guide](docs/three_view.md) covers the isolated quote and professional toolkit modes, review evidence and DXF checks.
+Use the [V4 installation and MCP guide](docs/three_view.md) for the pinned 1.5.15 professional preview. Run `python scripts/three_view.py portfolio/housing_v1.step --toolkit ../cad-v4` for an editable first-angle A3 draft with overall dimensions and review evidence. Select `--mode preview` explicitly for the standalone Workbench preview without V4.
 
 ## Views
 

@@ -21,20 +21,27 @@ jobs:
           python-version: '3.12'
       - name: Install V4 with approved open font families
         run: |
-          python -m pip install -r requirements.txt
           mkdir "$RUNNER_TEMP/fonts"
           cd "$RUNNER_TEMP/fonts"
-          curl -fsSL --retry 3 https://raw.githubusercontent.com/hikikomori82/osifont/2e9aa86a8a09b044e08c00f5a4a2505dc3ca9f6e/osifont.ttf -o osifont.ttf
-          curl -fsSL --retry 3 https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o NotoSansCJKsc-Regular.otf
+          curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/hikikomori82/osifont/2e9aa86a8a09b044e08c00f5a4a2505dc3ca9f6e/osifont.ttf -o osifont.ttf
+          curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o NotoSansCJKsc-Regular.otf
           sudo apt-get update -qq
           apt-get download texlive-lang-chinese
           dpkg-deb -x texlive-lang-chinese*.deb "$RUNNER_TEMP/tex"
           cp "$(find "$RUNNER_TEMP/tex" -iname FandolFang-Regular.otf -print -quit)" .
           cd "$GITHUB_WORKSPACE"
           python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts"
+      - name: Install Workbench in a separate environment
+        run: |
+          python -m venv "$RUNNER_TEMP/workbench"
+          "$RUNNER_TEMP/workbench/bin/python" -m pip install -r requirements.txt
       - name: Draft an actual part with V4
         run: |
-          python scripts/three_view.py portfolio/housing_v1.step --toolkit "$RUNNER_TEMP/v4"
+          "$RUNNER_TEMP/workbench/bin/python" scripts/three_view.py portfolio/housing_v1.step --toolkit "$RUNNER_TEMP/v4"
+      - name: Show review status
+        if: always()
+        run: |
+          find outputs/three_view -name workbench.json -exec cat {} \;
       - uses: actions/upload-artifact@v4
         if: always()
         with:
