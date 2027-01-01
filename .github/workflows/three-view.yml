@@ -26,14 +26,10 @@ jobs:
           echo '6bf20b53cfd05e6078a54e8877e23ac3497f53d129a12aaacdf41cad602170cc  v4.zip' | sha256sum --check
           python -m zipfile -e v4.zip v4
           cd "$(dirname "$(find v4 -name install-part-machining.py -print -quit)")"
-          cat edition.json | head -c 1300
-          echo
-          head -55 README.md
-          grep -nE 'font|ttf|otf|字体' assistant_pro/install_bundle.py | head -55
-          grep -n -A14 'def pro_fixed_sheet_template' assistant_pro/*.py | head -50
-          cat mcp/cad-three-view/requirements.txt
+          grep -nEi 'font|ttf|otf|字体' optional-drafting-complements/installation/install_bundle.py | head -80
+          sed -n '86,143p' assistant_pro/edition_server.py
+          grep -nE '^    def |^def ' assistant_pro/edition_server.py | head -45
           sudo apt-get update -qq
-          sudo apt-get install -y fonts-wqy-zenhei fonts-noto-cjk fonts-liberation fonts-dejavu-core
-          python install-part-machining.py --no-runtime-install --font-dir /usr/share/fonts > "$RUNNER_TEMP/install.log" 2>&1 || { tail -c 2400 "$RUNNER_TEMP/install.log"; exit 1; }
-          tail -c 1500 "$RUNNER_TEMP/install.log"
+          sudo apt-get install -y fonts-wqy-zenhei fonts-noto-cjk fonts-liberation fonts-dejavu-core fonts-wqy-microhei fonts-arphic-ukai fonts-arphic-uming fonts-noto-core fonts-unifont
+          python install-part-machining.py --no-runtime-install --font-dir /usr/share/fonts || { python -c 'import json;print(str(json.load(open("part-machining-install-state/install-state.json"))["fonts"])[:2400])'; exit 1; }
           python run-installed-part-machining.py --workspace "$GITHUB_WORKSPACE" < /dev/null
