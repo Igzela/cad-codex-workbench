@@ -223,6 +223,11 @@ def analyze_stackup(
 
     if not contributors:
         raise ValueError("At least one ToleranceContributor is required.")
+    for name, value in (("lsl", lsl), ("usl", usl), ("bender_k", bender_k), ("zero_clearance_eps", zero_clearance_eps)):
+        if value is not None and not math.isfinite(value):
+            raise ValueError(f"{name} must be finite")
+    if zero_clearance_eps < 0:
+        raise ValueError("zero_clearance_eps must be nonnegative")
     if lsl is not None and usl is not None and lsl >= usl:
         raise ValueError(f"LSL ({lsl}) must be strictly less than USL ({usl}).")
     if bender_k < 1.0:

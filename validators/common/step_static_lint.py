@@ -483,6 +483,12 @@ def lint_step_text(
                 )
                 continue
 
+            # Validate the section boundaries before changing parser state.
+            if upper in {"HEADER", "DATA", "END-ISO-10303-21"} and section in {"HEADER", "DATA"}:
+                findings.append(StepFinding("missing-endsec", "error", f"{section} missing ENDSEC before {upper}", line, col))
+            if upper == "ENDSEC" and section not in {"HEADER", "DATA"}:
+                findings.append(StepFinding("unexpected-endsec", "error", "ENDSEC outside a section", line, col))
+
             if upper == "ISO-10303-21":
                 saw_iso_header = True
                 continue

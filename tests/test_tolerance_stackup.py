@@ -174,3 +174,9 @@ def test_cli_stackup_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     out = json.loads(capsys.readouterr().out)
     assert out["passed"] is True
     assert out["nominal_mean"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("option", ["lsl", "usl", "bender_k", "zero_clearance_eps"])
+def test_nonfinite_limits_rejected(option):
+    with pytest.raises(ValueError, match="finite"):
+        analyze_stackup([ToleranceContributor("hole", 25, 0.1, 0.1)], **{option: math.nan})

@@ -191,3 +191,11 @@ def test_cli_lint_and_diff_json(capsys: pytest.CaptureFixture[str]) -> None:
     diff_payload = json.loads(capsys.readouterr().out)
     assert diff_payload["before_passed"] is True
     assert diff_payload["after_passed"] is True
+
+
+def test_reject_missing_section_terminators():
+    for left, right in (MINIMAL_VALID_STEP.partition("ENDSEC;")[::2], MINIMAL_VALID_STEP.rpartition("ENDSEC;")[::2]):
+        broken = left + right
+        report = lint_step_text(broken)
+        assert not report.passed
+        assert any(item.rule == "missing-endsec" for item in report.findings)

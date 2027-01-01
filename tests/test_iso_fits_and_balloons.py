@@ -146,3 +146,8 @@ def test_cli_fit_and_audit_callout(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["audit-callout", "Ø200 H7 (+0.040/0)", "--json"]) == 1
     aud_bad = json.loads(capsys.readouterr().out)
     assert aud_bad["passed"] is False
+
+
+def test_reject_partially_parsed_fit():
+    for text in ("Ø25 H7/G6", "Ø25 H7/g", "Ø25 H7 (+0.021/?)", "-25 H7"):
+        assert not audit_fit_callout(text).passed

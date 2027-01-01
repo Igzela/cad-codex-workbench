@@ -260,7 +260,10 @@ def iso286_fit(nominal_mm: float, hole_class: str, shaft_class: str) -> FitResul
 
 def audit_fit_callout(callout: str, *, tol_mm: float = 1e-4) -> CalloutAuditResult:
     """Re-derive ISO 286 deviations from a drawing callout and flag stale/mismatched text."""
-    m = _CALLOUT_FIT_RE.search(callout)
+    if not math.isfinite(tol_mm) or tol_mm < 0:
+        raise ValueError("tol_mm must be finite and nonnegative")
+    # Reject a valid prefix followed by an invalid shaft class or deviation.
+    m = _CALLOUT_FIT_RE.fullmatch(callout.strip())
     if not m:
         return CalloutAuditResult(
             raw_callout=callout,
