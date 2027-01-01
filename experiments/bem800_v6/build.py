@@ -6,8 +6,8 @@ from build123d import export_step,import_step
 import json
 from pathlib import Path
 s=Path(__file__).resolve().parents[2] / "specs/assemblies/kerosene_cooler.yaml"
-f=Path('BEM800_V5.step')
-model=build_kerosene_cooler(load_spec(s));model.label='BEM800_V5_ACADEMIC'
+f=Path('BEM800_V6.step')
+model=build_kerosene_cooler(load_spec(s));model.label='BEM800_V6_ACADEMIC'
 print(len(model.solids()),flush=True)
 export_step(model,f)
 obj=import_step(f)

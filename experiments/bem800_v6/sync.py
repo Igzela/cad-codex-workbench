@@ -3,11 +3,11 @@ import json,hashlib
 from build123d import import_step
 from autocad.scripts import bem800_gbt_drawing as g
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
-p=Path('BEM800_V5.step')
+p=Path('BEM800_V6.step')
 model=import_step(p)
 parts=list(model.children);d={i.label:i for i in parts}
 r=json.load(open('verified.json'))['report']
-assert len(d)==len(parts)==672 and set(d)==set(r['components'])
+assert len(d)==len(parts)==700 and set(d)==set(r['components'])
 for k,v in d.items():
  b=v.bounding_box();a=r['components'][k]
  for point,key in [(b.min,'bbox_min_mm'),(b.max,'bbox_max_mm')]:

@@ -1137,7 +1137,7 @@ def build_components(spec: dict):
             raise ValueError("pass divider did not form one solid")
         add("pass_divider", divider.solids()[0])
 
-    # 8. Main Flanges, Gaskets & M20x125 Stud Bolts with Hex Nuts
+    # 8. Main Flanges, Gaskets & M20x165 Stud Bolts with Hex Nuts
     b_pts = bolt_positions(p)
     bolt_holes_only = [(x, y, p["flange_bolt_hole"] / 2.0) for x, y in b_pts]
     flange_master = drilled_face_extrude(fr, ft, [(0.0, 0.0, ro), *bolt_holes_only])
@@ -1148,8 +1148,8 @@ def build_components(spec: dict):
         add("main_flange_0", flange_master.moved(Location((0,0,-ft-gt))).fuse(ring(429,410,5,-4)).solids()[0])
         add("main_flange_1", flange_master.moved(Location((0,0,length+gt))).fuse(ring(429,410,5,length-1)).solids()[0])
         if b_pts:
-            bolt_front_master = _make_stud_bolt_with_nuts(-ft - gt, t, bolt_d=20.0, stud_len=140.0, nut_af=30.0, nut_h=18.0)
-            bolt_rear_master = _make_stud_bolt_with_nuts(length - t, length + gt + ft, bolt_d=20.0, stud_len=140.0, nut_af=30.0, nut_h=18.0)
+            bolt_front_master = _make_stud_bolt_with_nuts(-ft - gt, t, bolt_d=20.0, stud_len=165.0, nut_af=30.0, nut_h=18.0)
+            bolt_rear_master = _make_stud_bolt_with_nuts(length - t, length + gt + ft, bolt_d=20.0, stud_len=165.0, nut_af=30.0, nut_h=18.0)
             for i, (bx, by) in enumerate(b_pts):
                 add(f"bolt_front_{i:02}", bolt_front_master.moved(Location((bx, by, 0))))
                 add(f"bolt_rear_{i:02}", bolt_rear_master.moved(Location((bx, by, 0))))

@@ -158,7 +158,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
     for name in ("tube_sheet_front", "tube_sheet_rear"):
         body = actual[name]
         recess = 0
-        if p["tube_sheet_thickness"]==50 and len(positions)==392:
+        if (p["head_type"] == "elliptical_eha" or p["tube_passes"] == 4) and len(positions) == 392:
             slot = 2*(6*math.sqrt(398**2-36)+398**2*math.asin(6/398))
             recess = 5*(math.pi*(430**2-398**2)+slot)
             if name.endswith("front"):
@@ -194,7 +194,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
     flange_count = p.get("shell_flange_count", 4)
     if bolt_positions(p):
         expected_flange_volume = (
-            (5*math.pi*(429**2-410**2) if p["tube_sheet_thickness"]==50 and len(positions)==392 else 0) +
+            (5*math.pi*(429**2-410**2) if (p["head_type"] == "elliptical_eha" or p["tube_passes"] == 4) and len(positions) == 392 else 0) +
             math.pi
             * ((p["flange_od"] / 2) ** 2 - (p["shell_id"] / 2 + p["shell_wall"]) ** 2)
             * p["flange_thickness"]

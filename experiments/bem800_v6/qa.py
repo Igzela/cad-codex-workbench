@@ -8,7 +8,7 @@ files=sorted(folder.glob('KJ*.dxf'));assert len(files)==4
 for i,f in enumerate(files):
  m=ezdxf.readfile(f).modelspace()
  t='\n'.join(e.dxf.text for e in m.query('TEXT MTEXT'))
- for txt in [('M20×140','25×162'),('763.08','δ=50','16Mn II级'),('φ16.6','156 件'),('后隔板定位',)][i]:assert txt in t,(i,txt)
+ for txt in [('M20×165','29×164'),('763.08','δ=75','16Mn II级'),('φ16.6','180 件'),('后隔板定位',)][i]:assert txt in t,(i,txt)
  assert 'φ772' not in t
  page=PdfReader(f.with_suffix('.pdf')).pages[0]
  print(i,round(float(page.mediabox.width)*25.4/72,2),round(float(page.mediabox.height)*25.4/72,2))
