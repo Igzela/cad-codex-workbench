@@ -19,17 +19,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify V4 preview and inspect install interface
+      - name: Install V4 with approved open font families
         run: |
-          curl -fsSL --retry 2 'https://github.com/wyhqyhyyzyq/step-three-view-toolkit/releases/download/v4.0.0-preview.1/step-three-view-v4-part-machining-1.5.15-preview.zip' -o "$RUNNER_TEMP/v4.zip"
-          cd "$RUNNER_TEMP"
-          echo '6bf20b53cfd05e6078a54e8877e23ac3497f53d129a12aaacdf41cad602170cc  v4.zip' | sha256sum --check
-          python -m zipfile -e v4.zip v4
-          cd "$(dirname "$(find v4 -name install-part-machining.py -print -quit)")"
-          grep -nEi 'font|ttf|otf|字体' optional-drafting-complements/installation/install_bundle.py | head -80
-          sed -n '86,143p' assistant_pro/edition_server.py
-          grep -nE '^    def |^def ' assistant_pro/edition_server.py | head -45
-          sudo apt-get update -qq
-          sudo apt-get install -y fonts-wqy-zenhei fonts-noto-cjk fonts-liberation fonts-dejavu-core fonts-wqy-microhei fonts-arphic-ukai fonts-arphic-uming fonts-noto-core fonts-unifont
-          python install-part-machining.py --no-runtime-install --font-dir /usr/share/fonts || { python -c 'import json;print(str(json.load(open("part-machining-install-state/install-state.json"))["fonts"])[:2400])'; exit 1; }
-          python run-installed-part-machining.py --workspace "$GITHUB_WORKSPACE" < /dev/null
+          mkdir "$RUNNER_TEMP/fonts"
+          cd "$RUNNER_TEMP/fonts"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/hikikomori82/osifont/2e9aa86a8a09b044e08c00f5a4a2505dc3ca9f6e/osifont.ttf -o osifont.ttf
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o NotoSansCJKsc-Regular.otf
+          curl -fsSL --retry 3 https://mirrors.ctan.org/fonts/fandol.zip -o fandol.zip
+          unzip -j fandol.zip '*/FandolFang-Regular.otf'
+          cd "$GITHUB_WORKSPACE"
+          python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts" || { python -c 'import json,glob;print(str(json.load(open(glob.glob("/home/runner/work/_temp/v4/*/part-machining-install-state/install-state.json")[0]))["fonts"])[:1700])'; exit 1; }
+      - name: Verify actual MCP
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.three_view_v4 import Session
+          with Session(Path(os.environ['RUNNER_TEMP'])/'v4', Path.cwd()) as m:
+              print(sorted(m.tools))
+              print(str(m.call('pro_strict_inventory',source='portfolio/housing_v1.step'))[:1250])
+              print(str(m.call('pro_fixed_sheet_template'))[:1700])
+              print(m.tools['pro_source_contract']['inputSchema'])
+          PY
