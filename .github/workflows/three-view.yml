@@ -25,7 +25,13 @@ jobs:
           cd "$RUNNER_TEMP/fonts"
           curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/hikikomori82/osifont/2e9aa86a8a09b044e08c00f5a4a2505dc3ca9f6e/osifont.ttf -o osifont.ttf
           curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o NotoSansCJKsc-Regular.otf
-          curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/Yixf-Self/fandol-fonts/b93300821373d3092e378e57ae22ecb8e9082c62/FandolFang-Regular/FandolFang-Regular.otf -o FandolFang-Regular.otf
+          sudo apt-get update -qq
+          url=$(apt-get --print-uris download texlive-lang-chinese | cut -d"'" -f2)
+          curl -fsSL --retry 2 --max-time 120 "https://archive.ubuntu.com/ubuntu/pool/${url#*/pool/}" -o fonts.deb || { apt-get download texlive-lang-chinese; mv texlive-lang-chinese*.deb fonts.deb; }
+          apt-cache show texlive-lang-chinese | awk '/^SHA256: /{print $2"  fonts.deb";exit}' | sha256sum -c -
+          dpkg-deb -x fonts.deb "$RUNNER_TEMP/tex"
+          cp "$(find "$RUNNER_TEMP/tex" -iname FandolFang-Regular.otf -print -quit)" .
+          sha256sum *.otf *.ttf
           cd "$GITHUB_WORKSPACE"
           python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts"
       - name: Install Workbench in a separate environment
@@ -34,18 +40,11 @@ jobs:
           "$RUNNER_TEMP/workbench/bin/python" -m pip install -r requirements.txt
       - name: Draft an actual part with V4
         run: |
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          from scripts.three_view_v4 import Session
-          with Session(Path(os.environ["RUNNER_TEMP"])/"v4", Path.cwd()) as session:
-              for key in ("pro_source_visual_preview","pro_source_visual_image"):
-                  print(session.tools[key])
-          PY
           "$RUNNER_TEMP/workbench/bin/python" scripts/three_view.py portfolio/housing_v1.step --toolkit "$RUNNER_TEMP/v4"
       - name: Show review status
         if: always()
         run: |
+          find outputs/three_view -name visual_preview.json -exec head -c 500 {} \;
           find outputs/three_view -name workbench.json -exec cat {} \;
       - uses: actions/upload-artifact@v4
         if: always()

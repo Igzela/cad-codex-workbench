@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import shutil
 import sys
 import tempfile
@@ -124,10 +125,12 @@ def v4(source, folder, toolkit):
     sha = digest(source)
     with Session(toolkit, folder) as session:
         scope, inventory, contract = bind_part(session, name, sha)
+        visual = session.call("pro_source_visual_preview", source=name, scope=scope,
+                              source_sha256=sha, inventory_sha256=inventory["inventory_sha256"])
         # View choice belongs to the model after visual inspection. This
         # fixed-view draft cannot issue a receipt for a human or AI decision.
         for key, data in (("tools", session.tools), ("inventory", inventory),
-                          ("contract", contract),):
+                          ("contract", contract), ("visual_preview", visual)):
             (folder / f"{key}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         sheet = session.call("pro_fixed_sheet_template", paper="A3", variant="unbound", paper_scale=1.0)
         if sheet["status"] != "FIXED_SHEET_WORK_COPY_READY":
@@ -143,16 +146,36 @@ def v4(source, folder, toolkit):
         return drawings, info
 
 
+def serve(folder, toolkit, record):
+    """Give the client the real V4 server, including its session-bound receipts."""
+    from scripts.three_view_v4 import command
+
+    print(f"V4 workspace: {folder} (input/model.step)", file=sys.stderr, flush=True)
+    # No interception of MCP output or synthesized model decisions.
+    subprocess.run(command(toolkit, folder), cwd=folder, check=True)
+    record["status"] = "session_closed"
+    output = folder / "part-machining-output"
+    for index, path in enumerate(sorted(output.rglob("*.dxf"))):
+        if not path.resolve().is_relative_to(folder):
+            raise ValueError("Drawing outside session workspace")
+        lint = lint_dxf(path)
+        (folder / f"session_lint_{index}.json").write_text(json.dumps(lint.to_dict(), indent=2), encoding="utf-8")
+        record["drawings"].append({"dxf": path.relative_to(folder).as_posix(),
+                                   "sha256": digest(path), "conforms": lint.conforms and lint.entity_count > 0})
+    if any(not d["conforms"] for d in record["drawings"]):
+        record["status"] = "lint_failed"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--mode", choices=["preview", "v4"], default="v4")
+    parser.add_argument("--mode", choices=["preview", "v4", "mcp"], default="v4")
     parser.add_argument("--toolkit", type=Path)
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "three_view")
     args = parser.parse_args()
     if args.source.suffix.lower() not in {".step", ".stp"} or not args.source.is_file():
         parser.error("Expected an existing STEP/STP file")
-    if args.mode == "v4" and not args.toolkit:
+    if args.mode != "preview" and not args.toolkit:
         parser.error("V4 requires --toolkit pointing to an installed 1.5.15 edition")
     if args.mode == "preview" and args.toolkit:
         parser.error("Use --mode v4 with a toolkit")
@@ -169,7 +192,10 @@ def main():
         (folder / "step_lint.json").write_text(json.dumps(step.to_dict(), indent=2), encoding="utf-8")
         if not step.passed:
             raise ValueError("STEP preflight failed; see step_lint.json")
-        if args.mode == "preview":
+        if args.mode == "mcp":
+            serve(folder, args.toolkit, record)
+            drawings, details = [], {}
+        elif args.mode == "preview":
             drawings, details = preview(source, folder)
         else:
             drawings, details = v4(source, folder, args.toolkit)
@@ -180,12 +206,13 @@ def main():
             record["drawings"].append({"dxf": drawing.relative_to(folder).as_posix(),
                                        "sha256": digest(drawing), "errors": [e.message for e in lint.findings if e.severity=="error"][:5],
                                        "metric_errors": lint.metric_errors, "conforms": lint.conforms and lint.entity_count > 0})
-        record["status"] = "review_required" if all(d["conforms"] for d in record["drawings"]) else "lint_failed"
+        if drawings:
+            record["status"] = "review_required" if all(d["conforms"] for d in record["drawings"]) else "lint_failed"
     except Exception as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"
     (folder / "workbench.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({"folder": str(folder), **record}, ensure_ascii=False))
-    return 0 if record["status"] == "review_required" else 1
+    print(json.dumps({"folder": str(folder), **record}, ensure_ascii=False), file=sys.stderr if args.mode == "mcp" else sys.stdout)
+    return 0 if record["status"] in {"review_required", "session_closed"} else 1
 
 
 if __name__ == "__main__":
