@@ -1,14 +1,11 @@
-"""First-angle STEP preview or isolated step-three-view-toolkit v3 job."""
+"""First-angle STEP preview or isolated step-three-view-toolkit V4 job."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
-import re
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -25,7 +22,7 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def preview(source, folder):
+def preview(source, folder, template=None):
     """Project real solids in mm. Front above plan, left view on the right."""
     import ezdxf
     from build123d import Compound, import_step
@@ -42,14 +39,27 @@ def preview(source, folder):
     size = part.bounding_box().size
     w, d, h = size.X, size.Y, size.Z
     gap = max(30, max(w, d, h) * 0.2)
-    doc = ezdxf.new("R2010", setup=True, units=4)
+    ox = oy = 0.0
+    if template:
+        # Keep all marks above the title strip of the unbound A3 at 1:1.
+        if w + gap + d > 350 or h + gap + d > 150:
+            raise ValueError("Part needs another view scale. Use the V4 MCP for a scale plan.")
+        ox, oy = (420 - (w + gap + d))/2, 180 + (d + gap - h)/2
+        doc = ezdxf.readfile(template)
+        if "DASHED" not in doc.linetypes:
+            doc.linetypes.add("DASHED", pattern=[6.0, 4.0, -2.0])
+    else:
+        doc = ezdxf.new("R2010", setup=True, units=4)
     model = doc.modelspace()
     views = [
         ("FRONT", (0, -1, 0), (0, 0, 1), 0, 0, w, h),
         ("TOP", (0, 0, 1), (0, 1, 0), 0, -d-gap, w, d),
         ("LEFT", (-1, 0, 0), (0, 0, 1), w+gap, 0, d, h),
     ]
+    views = [(n, eye, up, x+ox, y+oy, a, b) for n, eye, up, x, y, a, b in views]
+    from validators.common.dxf_diff_lint import _geoms_duplicate
     for name, direction, up, x, y, width, height in views:
+        retained = []
         visible, hidden = project(part, direction, up)
         visible_doc = edge_document(visible)
         frame = bbox.extents(visible_doc.modelspace())
@@ -64,15 +74,21 @@ def preview(source, folder):
                 continue
             projected = visible_doc if suffix == "VISIBLE" else edge_document(edges)
             for edge in projected.modelspace():
+                # Front and back box edges can have the same projection.
+                # Keep visible linework first; never mutate the source shape.
+                if any(_geoms_duplicate(edge, old, 1e-7) for old in retained):
+                    continue
+                retained.append(edge)
                 copy = edge.copy()
                 copy.transform(shift)
                 model.add_foreign_entity(copy, copy=False)
                 copy.dxf.layer = layer
                 copy.dxf.linetype = "BYLAYER"
     for x, y, width, height, angle in [(0, 0, w, h, 0), (0, 0, w, h, 90), (w+gap, 0, d, h, 0)]:
+        x, y = x + ox, y + oy
         p2 = (x, y+height) if angle else (x+width, y)
-        model.add_linear_dim(base=(x-gap/3, y+height+gap/3), p1=(x, y), p2=p2, angle=angle).render()
-    drawing = folder / "preview.dxf"
+        model.add_linear_dim(dimstyle="Standard", override={"dimtxt": 2.5, "dimasz": 2.5, "dimdec": 2}, base=(x-gap/3, y+height+gap/3), p1=(x, y), p2=p2, angle=angle).render()
+    drawing = template or folder / "preview.dxf"
     doc.saveas(drawing)
     check = ezdxf.readfile(drawing).modelspace()
     for name, _, _, x, y, width, height in views:
@@ -86,83 +102,67 @@ def preview(source, folder):
                        "draft_state": "overall_dimensions_only"}
 
 
-def checked_pages(job, expected, mode):
-    """Independently bind all published sheets to the original STEP bytes."""
-    result = json.loads((job / "result.json").read_bytes())
-    review = job / "review.json"
-    report = json.loads(review.read_bytes())
-    if (result["review_sha256"] != digest(review) or report["source_sha256"] != expected
-            or report["mode"] != mode or report["manual_review_required"] is not True
-            or report["status"] != "review_required" or report["gap_count"] != len(report["coverage_gaps"])):
-        raise ValueError("Inconsistent source, mode or review record")
-    manifest = report["files_sha256"]
-    for name, sha in manifest.items():
-        path = job / name
-        if (not re.fullmatch(r"[a-z_0-9]+[.](json|pdf|png|dxf)", name)
-                or path.resolve().parent != job or not path.stat().st_size or digest(path) != sha):
-            raise ValueError(f"Invalid artifact: {name}")
-    pages = [p for p in ("sheet", "supplement", "detail", "focus")
-             if p == "sheet" or report.get(p) or p+".dxf" in manifest]
-    if len(pages) != report["sheet_count"]:
-        raise ValueError("Sheet count mismatch")
-    for page in pages:
-        dims = "dimensions.json" if page == "sheet" else page + "_dimensions.json"
-        if not {dims, page+".dxf", page+".pdf", page+".png"} <= manifest.keys():
-            raise ValueError(f"Incomplete drawing page: {page}")
-    return [job / (p+".dxf") for p in pages], {key: report.get(key) for key in (
-        "draft_state", "gap_count", "coverage_gaps", "warnings", "sheet_count",
-        "total_dimension_count", "unsectioned_holes", "unplaced_count", "next_action")}
+def bind_part(session, name, sha):
+    inventory = session.call("pro_strict_inventory", source=name)
+    if inventory["source_sha256"] != sha or inventory["edition"] != "manufacturing-part":
+        raise ValueError("Source or V4 edition mismatch")
+    if len(inventory["occurrences"]) != 1:
+        raise ValueError("V4 part drafting requires one occurrence. Select a part in MCP.")
+    scope = inventory["occurrences"][0]["id"]
+    contract = session.call("pro_source_contract", source=name, scope=scope,
+                            drawing_purpose="manufacturing_part", purpose_basis="requested_use")
+    if (contract["source_sha256"] != sha or contract["inventory_sha256"] != inventory["inventory_sha256"]
+            or contract["drawing_purpose_plan"]["status"] != "DECLARED_PURPOSE_PLAN_ONLY"):
+        raise ValueError("V4 purpose contract mismatch")
+    return scope, inventory, contract
 
 
-def toolkit_run(source, folder, python, toolkit, mode, assist):
-    entry = toolkit.resolve() / "mcp" / "cad-three-view" / "project.py"
-    if not entry.is_file() or not python.is_file():
-        raise ValueError("Supply the toolkit root and its Python executable")
-    # Keep virtualenv symlinks intact. Do not inherit Workbench's import path.
-    env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME"}}
-    env["PYTHONNOUSERSITE"] = "1"
+def v4(source, folder, toolkit):
+    from scripts.three_view_v4 import Session
 
-    def call(*args):
-        proc = subprocess.run([str(python.absolute()), "-X", "utf8", "-B", str(entry),
-                               *args, "--workspace", str(folder)], cwd=folder, env=env,
-                              capture_output=True, encoding="utf-8", timeout=660, check=False)
-        if proc.returncode:
-            raise ValueError(f"Toolkit failed ({proc.returncode}): {proc.stderr[-2000:]}")
-        return json.loads(proc.stdout)
-
+    name = source.relative_to(folder).as_posix()
     sha = digest(source)
-    data = call(source.name, "--auto", mode, *(["--assist"] if assist else []))
-    name = data["job"]
-    if not re.fullmatch(r"output/auto-[0-9a-f]{12}", name):
-        raise ValueError("Unexpected job path")
-    job = folder / name
-    if job.resolve() != job or digest(source) != sha:
-        raise ValueError("Unexpected job location or changed STEP")
-    call(name, "--review")
-    return checked_pages(job, sha, mode)
+    with Session(toolkit, folder) as session:
+        scope, inventory, contract = bind_part(session, name, sha)
+        options = session.call("pro_projection_options", source=name, body=scope, source_sha256=sha,
+                               inventory_sha256=inventory["inventory_sha256"])
+        for key, data in (("tools", session.tools), ("inventory", inventory),
+                          ("contract", contract), ("projection_options", options)):
+            (folder / f"{key}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        sheet = session.call("pro_fixed_sheet_template", paper="A3", variant="unbound", paper_scale=1.0)
+        if sheet["status"] != "FIXED_SHEET_WORK_COPY_READY":
+            raise ValueError(f"V4 sheet unavailable: {sheet.get('reason')}")
+        path = (folder / sheet["native_dxf"]).resolve()
+        if (not path.is_relative_to(folder) or path.suffix.lower() != ".dxf"
+                or digest(path) != sheet["initial_native_sha256"] or digest(source) != sha
+                or sheet["paper_mm"] != [420, 297] or sheet["paper_scale"] != 1):
+            raise ValueError("Unexpected V4 sheet or source hash")
+        drawings, info = preview(source, folder, path)
+        info.update(edition="1.5.15", scope=scope, template_issue=sheet["issue_id"],
+                    tool_count=len(session.tools), inventory_sha256=inventory["inventory_sha256"])
+        return drawings, info
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
-    parser.add_argument("--mode", choices=["preview", "quote", "professional"], default="preview")
+    parser.add_argument("--mode", choices=["preview", "v4"], default="v4")
     parser.add_argument("--toolkit", type=Path)
-    parser.add_argument("--python", type=Path)
-    parser.add_argument("--assist", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "three_view")
     args = parser.parse_args()
     if args.source.suffix.lower() not in {".step", ".stp"} or not args.source.is_file():
         parser.error("Expected an existing STEP/STP file")
-    if args.mode == "preview" and (args.toolkit or args.python or args.assist):
-        parser.error("Select quote or professional for toolkit options")
-    if args.mode != "preview" and not (args.toolkit and args.python):
-        parser.error("External modes require --toolkit and --python")
+    if args.mode == "v4" and not args.toolkit:
+        parser.error("V4 requires --toolkit pointing to an installed 1.5.15 edition")
+    if args.mode == "preview" and args.toolkit:
+        parser.error("Use --mode v4 with a toolkit")
     args.out.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix="run-", dir=args.out.resolve()))
-    record = {"mode": args.mode, "manual_review_required": True, "status": "failed",
+    record = {"mode": args.mode, "manual_review_required": True, "status": "failed", "production_approval": False,
               "input": str(args.source), "drawings": []}
     try:
-        source = folder / "model.step"
+        source = folder / "input" / "model.step"
+        source.parent.mkdir()
         shutil.copyfile(args.source, source)
         record["source_sha256"] = digest(source)
         step = lint_step_file(source)
@@ -172,13 +172,14 @@ def main():
         if args.mode == "preview":
             drawings, details = preview(source, folder)
         else:
-            drawings, details = toolkit_run(source, folder, args.python, args.toolkit, args.mode, args.assist)
+            drawings, details = v4(source, folder, args.toolkit)
         record.update(details)
         for drawing in drawings:
             lint = lint_dxf(drawing)
             (folder / (drawing.stem + "_lint.json")).write_text(json.dumps(lint.to_dict(), indent=2), encoding="utf-8")
             record["drawings"].append({"dxf": drawing.relative_to(folder).as_posix(),
-                                       "sha256": digest(drawing), "conforms": lint.conforms and lint.entity_count > 0})
+                                       "sha256": digest(drawing), "errors": [e.message for e in lint.findings if e.severity=="error"][:5],
+                                       "metric_errors": lint.metric_errors, "conforms": lint.conforms and lint.entity_count > 0})
         record["status"] = "review_required" if all(d["conforms"] for d in record["drawings"]) else "lint_failed"
     except Exception as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"

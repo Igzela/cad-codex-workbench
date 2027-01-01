@@ -21,7 +21,7 @@ jobs:
           python-version: '3.12'
       - name: Install V4 with approved open font families
         run: |
-          set -x
+          python -m pip install -r requirements.txt
           mkdir "$RUNNER_TEMP/fonts"
           cd "$RUNNER_TEMP/fonts"
           curl -fsSL --retry 3 https://raw.githubusercontent.com/hikikomori82/osifont/2e9aa86a8a09b044e08c00f5a4a2505dc3ca9f6e/osifont.ttf -o osifont.ttf
@@ -31,26 +31,13 @@ jobs:
           dpkg-deb -x texlive-lang-chinese*.deb "$RUNNER_TEMP/tex"
           cp "$(find "$RUNNER_TEMP/tex" -iname FandolFang-Regular.otf -print -quit)" .
           cd "$GITHUB_WORKSPACE"
-          python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts" || { python -c 'import json,glob;print(str(json.load(open(glob.glob("/home/runner/work/_temp/v4/*/part-machining-install-state/install-state.json")[0]))["fonts"])[:1700])'; exit 1; }
-      - name: Check V4 drawing scope
+          python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts"
+      - name: Draft an actual part with V4
         run: |
-          cd "$RUNNER_TEMP/v4/part-machining"
-          sed -n '32,78p;156,166p' assistant_pro/edition_server.py
-          grep -r -n -B4 -A4 'Choose a STEP relative' --include='*.py' | head -20
-          cd "$GITHUB_WORKSPACE"
-          mkdir input
-          cp portfolio/housing_v1.step input/model.step
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          from scripts.three_view_v4 import Session
-          with Session(Path(os.environ['RUNNER_TEMP'])/'v4', Path.cwd()) as m:
-              for name in ('pro_source_contract','pro_projection_options','pro_strict_validate','pro_model_single_sheet'):
-                  print(name, str(m.tools[name]['inputSchema'])[:1050])
-              for src in ('model.step','input/model.step'):
-                  try:
-                      print(str(m.call('pro_strict_inventory',source=src))[:900])
-                      break
-                  except Exception as e: print(e)
-              print(str(m.call('pro_fixed_sheet_template'))[:1250])
-          PY
+          python scripts/three_view.py portfolio/housing_v1.step --toolkit "$RUNNER_TEMP/v4"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v4-review
+          path: outputs/three_view/
+          retention-days: 7
