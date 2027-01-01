@@ -1,0 +1,76 @@
+name: V4 part drafting
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/step-three-view]
+    paths:
+      - .github/workflows/three-view.yml
+      - scripts/three_view*.py
+permissions:
+  contents: read
+jobs:
+  v4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install V4 with approved open font families
+        run: |
+          mkdir "$RUNNER_TEMP/fonts"
+          cd "$RUNNER_TEMP/fonts"
+          curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/hikikomori82/osifont/2e9aa86a8a09b044e08c00f5a4a2505dc3ca9f6e/osifont.ttf -o osifont.ttf
+          curl --max-time 90 -fsSL --retry 3 https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o NotoSansCJKsc-Regular.otf
+          sudo apt-get update -qq
+          url=$(apt-cache show texlive-lang-chinese | awk '/^Filename: /{print $2;exit}')
+          curl -fsSL --retry 2 --max-time 120 "https://archive.ubuntu.com/ubuntu/${url}" -o fonts.deb || { apt-get download texlive-lang-chinese; mv texlive-lang-chinese*.deb fonts.deb; }
+          apt-cache show texlive-lang-chinese | awk '/^SHA256: /{print $2"  fonts.deb";exit}' | sha256sum -c -
+          dpkg-deb -x fonts.deb "$RUNNER_TEMP/tex"
+          cp "$(find "$RUNNER_TEMP/tex" -iname FandolFang-Regular.otf -print -quit)" .
+          echo "d838ad32ce2244d8144f408c37fe71065aba6fbbc80759a4d2aa2033948d5bc9  FandolFang-Regular.otf" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          python scripts/install_three_view_v4.py "$RUNNER_TEMP/v4" --font-dir "$RUNNER_TEMP/fonts"
+      - name: Install Workbench in a separate environment
+        run: |
+          python -m venv "$RUNNER_TEMP/workbench"
+          "$RUNNER_TEMP/workbench/bin/python" -m pip install -r requirements.txt
+      - name: Draft an actual part with V4
+        run: |
+          "$RUNNER_TEMP/workbench/bin/python" scripts/three_view.py portfolio/housing_v1.step --toolkit "$RUNNER_TEMP/v4"
+      - name: Exercise model-facing stdio session
+        run: |
+          "$RUNNER_TEMP/workbench/bin/python" - <<'PY'
+          import json, os, subprocess, sys
+          cmd = [sys.executable, 'scripts/three_view.py', 'portfolio/housing_v1.step',
+                 '--mode','mcp','--toolkit',os.environ['RUNNER_TEMP']+'/v4',
+                 '--out',os.environ['RUNNER_TEMP']+'/agent-sessions']
+          with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+              def send(method, **extra):
+                  print(json.dumps(dict(jsonrpc="2.0", method=method, **extra)), file=p.stdin, flush=True)
+              send("initialize", id=1, params=dict(protocolVersion="2025-06-18", capabilities={},
+                                                   clientInfo=dict(name="workbench-ci",version="1")))
+              assert "result" in json.loads(p.stdout.readline())
+              send("notifications/initialized")
+              send("tools/list", id=2, params={})
+              tools = {t["name"] for t in json.loads(p.stdout.readline())["result"]["tools"]}
+              assert {"pro_fixed_sheet_template", "pro_half_section", "pro_offset_section",
+                      "pro_dimension_suite_prepare", "pro_model_single_sheet", "pro_strict_validate"} <= tools
+              print("Live V4 tools:", len(tools))
+              p.stdin.close()
+              assert p.wait(timeout=60) == 0
+          PY
+      - name: Show review status
+        if: always()
+        run: |
+          find outputs/three_view -name visual_preview.json -exec head -c 500 {} \;
+          find outputs/three_view -name workbench.json -exec cat {} \;
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v4-review
+          path: outputs/three_view/
+          retention-days: 7

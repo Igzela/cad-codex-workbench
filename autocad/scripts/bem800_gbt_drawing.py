@@ -1278,8 +1278,8 @@ def _build_kj_01_00(
     noz_rows = [
         ("N1", "DN100", "φ108×4.5", "WN PN16 RF", "煤油入口 0° 距前管板内侧面150 伸出220"),
         ("N2", "DN100", "φ108×4.5", "WN PN16 RF", "煤油出口 180° 距后管板内侧面150 伸出220"),
-        ("N3", "DN150", "φ159×5.0", "WN PN16 RF", "冷却水进 180° 偏置+110 距管板外300"),
-        ("N4", "DN150", "φ159×5.0", "WN PN16 RF", "冷却水出 0° 偏置+110 距管板外300"),
+        ("N3", "DN150", "φ159×5.0", "WN PN16 RF", "冷却水进 180° 偏置+110 距前管板外侧面300"),
+        ("N4", "DN150", "φ159×5.0", "WN PN16 RF", "冷却水出 0° 偏置+110 距前管板外侧面300"),
         ("N5", "DN40", "φ48×3.5", "PL PN16 RF", "壳程排气 0° 壳中2565 (z=2640)"),
         ("N6", "DN40", "φ48×3.5", "PL PN16 RF", "壳程排液 180° 壳中2565 (z=2640)"),
     ]
@@ -1576,7 +1576,7 @@ def _build_kj_01_00(
     # Main View top dimensions (anchored directly to real nozzle centerlines, tubesheets & head crowns)
     _draw_linear_dim_manual(
         sheet,
-        (n34_x, n4_top_y + 3.0),
+        (n34_x, n4_top_y + 0.5),
         (z0_x + ts_f_min_z * sc, axis_y + flange_r_out * sc),
         y_noz_dim1,
         f"{ts_f_min_z - n34_z:.0f}",
@@ -1588,7 +1588,7 @@ def _build_kj_01_00(
     _draw_linear_dim_manual(
         sheet,
         (z0_x + ts_f_max_z * sc, axis_y + flange_r_out * sc),
-        (n1_x, n1_top_y + 3.0),
+        (n1_x, n1_top_y + 1.5),
         y_noz_dim1,
         f"{n1_z - ts_f_max_z:.0f}",
         horizontal=True,
@@ -1641,7 +1641,7 @@ def _build_kj_01_00(
     )
     _draw_linear_dim_manual(
         sheet,
-        (n2_x, n2_bot_y - 3.0),
+        (n2_x, n2_bot_y - 1.5),
         (z0_x + ts_r_min_z * sc, axis_y - flange_r_out * sc),
         y_sad_dim,
         f"{ts_r_min_z - n2_z:.0f}",
@@ -1766,7 +1766,7 @@ def _build_kj_01_00(
         ("3", (z0_x + (head_f_bb.min.Z + 40.0) * sc, axis_y + 210.0 * sc), "top"),
         ("9", (z0_x + (head_f_bb.min.Z + 145.0) * sc, axis_y + 0.0), "top"),
         ("2", (z0_x - 440.0 * sc, axis_y + 390.0 * sc), "top"),
-        ("17", (z0_x + bolt_f_z * sc, axis_y + top_bolt_y * sc), "top"),
+        ("17", (z0_x + bolt_f_z * sc, axis_y - top_bolt_y * sc), "bottom"),
         ("5", (z0_x + (ts_f_min_z - 24.0) * sc, axis_y - 462.0 * sc), "bottom"),
         ("16", (z0_x + (ts_f_min_z + 3.0) * sc, axis_y + 422.0 * sc), "top"),
         ("4", (z0_x + (ts_f_min_z + 20.0) * sc, axis_y + 462.0 * sc), "top"),
@@ -1815,7 +1815,7 @@ def _build_kj_01_00(
         config=PlacerConfig(default_bubble_radius_mm=3.8, default_text_height_mm=2.8, lane_base_offset_mm=16.0, lane_pitch_mm=9.5),
     )
     _emit_callouts_clean(sheet, placement, text_h=2.7)
-    _add_label(sheet, "V7  设计评审用  /  含接管压降，试压载荷待复核", 922.0, 442.0, 2.9)
+    _add_label(sheet, "V7.1  设计评审用  /  含接管压降，试压载荷待复核", 922.0, 442.0, 2.9)
     _add_label(sheet, "核心压降不含接管压降；温差应力与开孔补强待正式复核", 922.0, 428.0, 2.8)
     _add_label(sheet, "19  M16 双螺母   20  中央挡管   21、22  周边密封条，见配套定位表", 922.0, 414.0, 2.75)
     _add_label(sheet, "质量按钢当量估计；水流量/接管选型差异见说明书第1章。", 922.0, 400.0, 2.75)
