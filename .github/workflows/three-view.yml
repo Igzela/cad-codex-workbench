@@ -1,19 +1,17 @@
-name: Three-view toolkit smoke
+name: V4 part drafting
 on:
   workflow_dispatch:
   push:
     branches: [feat/step-three-view]
     paths:
-      - scripts/three_view.py
       - .github/workflows/three-view.yml
-
+      - scripts/three_view*.py
 permissions:
   contents: read
-
 jobs:
-  toolkit:
-    runs-on: windows-latest
-    timeout-minutes: 25
+  v4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,31 +19,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install isolated environments
+      - name: Verify V4 preview and inspect install interface
         run: |
-          python -m pip install ezdxf==1.4.5 "shapely>=2,<3"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git clone --no-checkout https://github.com/wyhqyhyyzyq/step-three-view-toolkit.git ../toolkit
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git -C ../toolkit checkout --detach ca50f5b3750b3d9688c896c91c99272a688eea70
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m venv ../engine
-          ../engine/Scripts/python.exe -m pip install -r ../toolkit/mcp/cad-three-view/requirements-cli.txt
-      - name: Generate and verify both editions
-        env:
-          PYTHONUTF8: '1'
-        run: |
-          $failed = 0
-          foreach ($mode in 'quote', 'professional') {
-            python scripts/three_view.py portfolio/housing_v1.step --mode $mode --toolkit ../toolkit --python ../engine/Scripts/python.exe
-            if ($LASTEXITCODE) { $failed = 1 }
-          }
-          exit $failed
-      - name: Preserve drawings and review evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: three-view-housing
-          path: outputs/three_view/
-          retention-days: 7
-          if-no-files-found: warn
+          curl -fsSL --retry 2 'https://github.com/wyhqyhyyzyq/step-three-view-toolkit/releases/download/v4.0.0-preview.1/step-three-view-v4-part-machining-1.5.15-preview.zip' -o "$RUNNER_TEMP/v4.zip"
+          cd "$RUNNER_TEMP"
+          echo '6bf20b53cfd05e6078a54e8877e23ac3497f53d129a12aaacdf41cad602170cc  v4.zip' | sha256sum --check
+          python -m zipfile -e v4.zip v4
+          cd "$(dirname "$(find v4 -name install-part-machining.py -print -quit)")"
+          ls -1
+          python install-part-machining.py --help
+          head -100 run-installed-part-machining.py
+          grep -nE 'argparse|install|venv|python|wheel' install-part-machining.py | tail -55
