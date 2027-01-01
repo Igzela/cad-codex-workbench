@@ -124,10 +124,10 @@ def v4(source, folder, toolkit):
     sha = digest(source)
     with Session(toolkit, folder) as session:
         scope, inventory, contract = bind_part(session, name, sha)
-        options = session.call("pro_projection_options", source=name, body=scope, source_sha256=sha,
-                               inventory_sha256=inventory["inventory_sha256"])
+        # View choice belongs to the model after visual inspection. This
+        # fixed-view draft cannot issue a receipt for a human or AI decision.
         for key, data in (("tools", session.tools), ("inventory", inventory),
-                          ("contract", contract), ("projection_options", options)):
+                          ("contract", contract),):
             (folder / f"{key}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         sheet = session.call("pro_fixed_sheet_template", paper="A3", variant="unbound", paper_scale=1.0)
         if sheet["status"] != "FIXED_SHEET_WORK_COPY_READY":
