@@ -41,3 +41,12 @@ to acceptance criteria and preserve the original evidence in the repair history.
 - Keep validation failures explicit and actionable.
 - When dependencies are missing, document the intended command and API shape rather than hiding the gap.
 - Use dimensions from the structured spec as source of truth.
+
+## Single-part drawings
+
+For professional part drawings, use the V4 MCP workflow in
+[the drawing guide](docs/three_view.md) and [.agents/skills/cx-part-drawing/SKILL.md](.agents/skills/cx-part-drawing/SKILL.md).
+Use scripts/three_view.py with one CX job YAML or STEP. Inspect design evidence and
+actual preview images before selecting views. Keep assembly drawings and BOMs on
+their dedicated workflows. Never present fixed-view drafts as machining drawings.
+After edits, regenerate and check the current source against the new report.

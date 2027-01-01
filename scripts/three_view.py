@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -18,9 +18,7 @@ from validators.common.step_static_lint import lint_step_file
 from validators.common.dxf_diff_lint import lint_dxf
 
 
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+from scripts.cx_drawing import build_source, check_job, digest
 
 
 def preview(source, folder, template=None):
@@ -176,9 +174,20 @@ def main():
     parser.add_argument("--mode", choices=["preview", "v4", "mcp"], default="v4")
     parser.add_argument("--toolkit", type=Path)
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "three_view")
+    parser.add_argument("--check", type=Path, help="Compare a prior workbench.json and its DXFs with the current source")
     args = parser.parse_args()
-    if args.source.suffix.lower() not in {".step", ".stp"} or not args.source.is_file():
-        parser.error("Expected an existing STEP/STP file")
+    if args.check:
+        try:
+            print(json.dumps(check_job(args.check, args.source)))
+            return 0
+        except Exception as exc:
+            print(f"Cannot confirm current drawing: {exc}", file=sys.stderr)
+            return 1
+    is_job = args.source.suffix.lower() in {".yaml", ".yml"}
+    if args.mode != "preview" and not args.toolkit and os.getenv("CAD_V4_HOME"):
+        args.toolkit = Path(os.environ["CAD_V4_HOME"])
+    if (not is_job and args.source.suffix.lower() not in {".step", ".stp"}) or not args.source.is_file():
+        parser.error("Expected an existing STEP/STP file or CX job YAML")
     if args.mode != "preview" and not args.toolkit:
         parser.error("V4 requires --toolkit pointing to an installed 1.5.15 edition")
     if args.mode == "preview" and args.toolkit:
@@ -190,7 +199,16 @@ def main():
     try:
         source = folder / "input" / "model.step"
         source.parent.mkdir()
-        shutil.copyfile(args.source, source)
+        staged = source.with_name("design.yaml") if is_job else source
+        shutil.copyfile(args.source, staged)
+        original = digest(staged)
+        if is_job:
+            brief = build_source(staged, source)
+            path = folder / "drawing_brief.json"
+            path.write_text(json.dumps(brief, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+            record.update(part_id=brief["part_id"], spec_sha256=original, brief_sha256=digest(path))
+            if args.mode == "mcp":
+                print(f"Review design evidence in {path}", file=sys.stderr, flush=True)
         record["source_sha256"] = digest(source)
         step = lint_step_file(source)
         (folder / "step_lint.json").write_text(json.dumps(step.to_dict(), indent=2), encoding="utf-8")
@@ -203,6 +221,10 @@ def main():
             drawings, details = preview(source, folder)
         else:
             drawings, details = v4(source, folder, args.toolkit)
+        if (digest(args.source) != original or digest(staged) != original
+                or digest(source) != record["source_sha256"]
+                or (is_job and digest(path) != record["brief_sha256"])):
+            raise ValueError("Design or staged evidence changed during drafting")
         record.update(details)
         for drawing in drawings:
             lint = lint_dxf(drawing)
@@ -213,6 +235,7 @@ def main():
         if drawings:
             record["status"] = "review_required" if all(d["conforms"] for d in record["drawings"]) else "lint_failed"
     except Exception as exc:
+        record["status"] = "failed"
         record["error"] = f"{type(exc).__name__}: {exc}"
     (folder / "workbench.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"folder": str(folder), **record}, ensure_ascii=False), file=sys.stderr if args.mode == "mcp" else sys.stdout)
