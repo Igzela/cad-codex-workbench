@@ -32,6 +32,10 @@ For flush assembly seats, see [planar contact](docs/independent-step-acceptance.
 Use the [STEP repair comparison](docs/step-repair-regression.md) to grade material
 added or removed outside a reviewed repair box.
 
+## STEP three-view drawings
+
+Run `python scripts/three_view.py portfolio/housing_v1.step` for a first-angle DXF preview. The [three-view guide](docs/three_view.md) covers the isolated quote and professional toolkit modes, review evidence and DXF checks.
+
 ## Views
 
 Isometric, open top. The left wall has the Ø12 hole and the far wall has the Ø10 hole. Four standoffs stand on the floor.
