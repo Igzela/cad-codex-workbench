@@ -1,0 +1,12 @@
+part_id: demo-flange
+kind: flange
+units: mm
+parameters:
+  od: 80
+  bore_d: 30
+  thickness: 12
+  bcd: 60
+  bolt_count: 4
+  bolt_d: 8
+drawing:
+  requirements: "Show the bore in axial section and locate the bolt pattern."

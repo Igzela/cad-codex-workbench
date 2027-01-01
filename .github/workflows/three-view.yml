@@ -2,10 +2,13 @@ name: V4 part drafting
 on:
   workflow_dispatch:
   push:
-    branches: [feat/step-three-view]
+    branches: [feat/step-three-view, 'feat/cx-v4-*']
     paths:
       - .github/workflows/three-view.yml
       - scripts/three_view*.py
+      - scripts/cx_drawing.py
+      - examples/cx_flange.yaml
+      - tests/test_cx_drawing.py
 permissions:
   contents: read
 jobs:
@@ -41,11 +44,17 @@ jobs:
       - name: Draft an actual part with V4
         run: |
           "$RUNNER_TEMP/workbench/bin/python" scripts/three_view.py portfolio/housing_v1.step --toolkit "$RUNNER_TEMP/v4"
+      - name: Build a CX flange and verify the V4 draft against the job
+        run: |
+          export CAD_V4_HOME="$RUNNER_TEMP/v4"
+          py="$RUNNER_TEMP/workbench/bin/python"
+          "$py" scripts/three_view.py examples/cx_flange.yaml --out outputs/three_view/flange
+          "$py" scripts/three_view.py examples/cx_flange.yaml --check outputs/three_view/flange/run-*/workbench.json
       - name: Exercise model-facing stdio session
         run: |
           "$RUNNER_TEMP/workbench/bin/python" - <<'PY'
           import json, os, subprocess, sys
-          cmd = [sys.executable, 'scripts/three_view.py', 'portfolio/housing_v1.step',
+          cmd = [sys.executable, 'scripts/three_view.py', 'examples/cx_flange.yaml',
                  '--mode','mcp','--toolkit',os.environ['RUNNER_TEMP']+'/v4',
                  '--out',os.environ['RUNNER_TEMP']+'/agent-sessions']
           with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
