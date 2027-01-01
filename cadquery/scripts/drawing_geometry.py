@@ -429,4 +429,3 @@ def verify_step_brep_integrity(step_path, density_kg_m3=7850.0, *, shape=None):
         "volume_finite_positive": finite_positive,
         "passed": is_valid and open_shells == 0 and finite_positive and stray_faces == 0,
     }
-

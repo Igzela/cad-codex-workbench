@@ -7,8 +7,6 @@ from pathlib import Path
 from cadquery.scripts.kerosene_cooler import (
     parameters,
     tube_positions,
-    tube_pass_assignments,
-    overall_axial_length,
     thermal,
     build_components,
     bolt_positions,
@@ -27,15 +25,6 @@ def _close(errors, label, value, expected, tol=0.02):
         )
 
 
-def _intersection_volume(a, b) -> float:
-    intersection = a.intersect(b)
-    if intersection is None:
-        return 0.0
-    if hasattr(intersection, "volume"):
-        return float(intersection.volume)
-    return float(sum(s.volume for s in intersection))
-
-
 def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
     spec = load_spec(spec_path)
     p = parameters(spec)
@@ -47,7 +36,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
         "overlap_tolerance_mm3": 0.5,
     }
     try:
-        from build123d import Compound, Plane, Solid, import_step
+        from build123d import import_step
 
         if shape is None:
             shape = import_step(step_path)
@@ -64,13 +53,6 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
             f"instance products mismatch: expected {len(names)}, found {len(children)}; missing {sorted(names - set(actual))}, extra {sorted(set(actual) - names)}"
         )
         return report
-    from cadquery.scripts.drawing_geometry import exact_volume
-
-    def _accurate_vol(name, obj) -> float:
-        if name.startswith(("tube_", "baffle_", "spacer_", "bolt_", "gasket_")):
-            return float(obj.volume)
-        return exact_volume(obj, 1e-7)
-
     volumes = {}
     boxes = {}
     measured = {}
@@ -91,23 +73,16 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                     getattr(getattr(b, field), axis),
                     getattr(getattr(e, field), axis),
                 )
-        body_vol = _accurate_vol(name, body)
-        target_vol = _accurate_vol(name, target)
-        tol_vol = max(0.5, target_vol * 1e-8)
-        if not measurement_within_tolerance(body_vol, target_vol, tol_vol) and name.startswith(("tube_", "baffle_")):
-            body_vol = exact_volume(body, 1e-7)
-            target_vol = exact_volume(target, 1e-7)
-            tol_vol = max(0.5, target_vol * 1e-8)
         _close(
             errors,
             f"{name} volume",
-            body_vol,
-            target_vol,
-            tol_vol,
+            body.volume,
+            target.volume,
+            max(0.5, target.volume * 1e-8),
         )
-        volumes[name] = body_vol
+        volumes[name] = body.volume
         measured[name] = {
-            "volume_mm3": body_vol,
+            "volume_mm3": body.volume,
             "bbox_min_mm": list(b.min),
             "bbox_max_mm": list(b.max),
         }
@@ -157,17 +132,11 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                 )
     for name in ("tube_sheet_front", "tube_sheet_rear"):
         body = actual[name]
-        recess = 0
-        if (p["head_type"] == "elliptical_eha" or p["tube_passes"] == 4) and len(positions) == 392:
-            slot = 2*(6*math.sqrt(398**2-36)+398**2*math.asin(6/398))
-            recess = 5*(math.pi*(430**2-398**2)+slot)
-            if name.endswith("front"):
-                recess += 5*(slot/2-72)+6*math.pi*64*25
         _close(
             errors,
             name + " analytical volume",
             body.volume,
-            sheet_volume - recess,
+            sheet_volume,
             max(0.5, sheet_volume * 1e-8),
         )
         faces = [
@@ -191,10 +160,8 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
             ):
                 errors.append(f"{name}: missing axial hole at {(x, y)}")
     bolts = {}
-    flange_count = p.get("shell_flange_count", 4)
     if bolt_positions(p):
         expected_flange_volume = (
-            (5*math.pi*(429**2-410**2) if (p["head_type"] == "elliptical_eha" or p["tube_passes"] == 4) and len(positions) == 392 else 0) +
             math.pi
             * ((p["flange_od"] / 2) ** 2 - (p["shell_id"] / 2 + p["shell_wall"]) ** 2)
             * p["flange_thickness"]
@@ -206,7 +173,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
         for name in (
             "tube_sheet_front",
             "tube_sheet_rear",
-            *(f"main_flange_{i}" for i in range(flange_count)),
+            *(f"main_flange_{i}" for i in range(4)),
         ):
             if name.startswith("main_flange_"):
                 _close(
@@ -230,329 +197,51 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                     errors.append(f"{name}: bolt hole missing/duplicate at {(x, y)}")
                 count += len(matches)
             bolts[name] = count
-
-    brep_integrity = None
-    if step_path is not None and Path(step_path).exists():
-        from cadquery.scripts.drawing_geometry import verify_step_brep_integrity
-
-        brep_integrity = verify_step_brep_integrity(step_path, shape=shape)
-
-    # Measure header & head-dome flow topology on pristine shapes BEFORE any
-    # BRepAlgoAPI_Common clash intersection can mutate input shape tolerances.
-    header = header_flow_regions(list(actual.values()), p)
-
-    # Broad phase skips disjoint AABBs. For large tube bundles (> 24 tubes), test
-    # each non-tube solid against Compound(tubes) and fall back to per-tube checks
-    # only if compound overlap > 0.5 mm3; test tube-to-tube pairs with AABB filter.
-    def _aabb_overlaps(ba, bb) -> bool:
-        return not any(
-            min(getattr(ba.max, k), getattr(bb.max, k))
-            - max(getattr(ba.min, k), getattr(bb.min, k))
-            <= 1e-5
-            for k in ("X", "Y", "Z")
-        )
-
+    # Broad phase skips disjoint AABBs only. Narrow phase tests every candidate;
+    # there are no permitted positive-volume overlaps, including tube-sheet fits.
     candidate_pairs = 0
     clashes = []
-    tube_names = [n for n in actual if n.startswith("tube_") and n.removeprefix("tube_").isdigit()]
-    if len(tube_names) > 24:
-        tube_set = set(tube_names)
-        spacer_names = [n for n in actual if n.startswith("spacer_")]
-        bolt_names = [n for n in actual if n.startswith("bolt_")]
-        fast_set = tube_set | set(spacer_names) | set(bolt_names)
-        other_names = [n for n in actual if n not in fast_set]
-        # Non-tube/non-fastener pairwise exact OCCT intersection
-        for i, name in enumerate(other_names):
-            a, ba = actual[name], boxes[name]
-            for other in other_names[i + 1 :]:
-                if not _aabb_overlaps(ba, boxes[other]):
-                    continue
-                candidate_pairs += 1
-                overlap = _intersection_volume(a, actual[other])
-                if overlap > 0.5:
-                    clashes.append([name, other, overlap])
-                    errors.append(f"interference {name}/{other}: {overlap:.4f} mm3")
-        # Fast radial/axial verification for baffle spacer tubes (OD=18, ID=13) around tie rods (r=6)
-        tie_names = [n for n in actual if n.startswith("tie_rod_")]
-        for sn in spacer_names:
-            bs = boxes[sn]
-            scx = 0.5 * (bs.min.X + bs.max.X)
-            scy = 0.5 * (bs.min.Y + bs.max.Y)
-            sr_out = 0.5 * max(bs.max.X - bs.min.X, bs.max.Y - bs.min.Y)
-            s_area = volumes[sn] / max(1e-6, bs.max.Z - bs.min.Z)
-            sr_in = math.sqrt(max(0.0, sr_out**2 - s_area / math.pi))
-            for other in other_names + tube_names:
-                bo = boxes[other]
-                if not _aabb_overlaps(bs, bo):
-                    continue
-                # Concentric tie rod strictly inside spacer bore -> exact 0 overlap
-                if other in tie_names:
-                    tcx = 0.5 * (bo.min.X + bo.max.X)
-                    tcy = 0.5 * (bo.min.Y + bo.max.Y)
-                    tr = 0.5 * max(bo.max.X - bo.min.X, bo.max.Y - bo.min.Y)
-                    if math.hypot(scx - tcx, scy - tcy) + tr < sr_in - 1e-3:
-                        continue
-                # Shell strictly encloses spacer outside shell_id/2 -> exact 0 overlap
-                if other == "shell" and math.hypot(scx, scy) + sr_out < p["shell_id"] / 2.0 - 1e-3:
-                    continue
-                # Tubes disjoint in XY circle -> exact 0 overlap
-                if other in tube_set:
-                    tcx = 0.5 * (bo.min.X + bo.max.X)
-                    tcy = 0.5 * (bo.min.Y + bo.max.Y)
-                    if math.hypot(scx - tcx, scy - tcy) >= sr_out + p["tube_od"] / 2.0 - 1e-3:
-                        continue
-                candidate_pairs += 1
-                overlap = _intersection_volume(actual[sn], actual[other])
-                if overlap > 0.5:
-                    clashes.append([sn, other, overlap])
-                    errors.append(f"interference {sn}/{other}: {overlap:.4f} mm3")
-        # Fast radial/axial verification for flange stud bolts + nuts (shank r=10 inside Ø22 hole, nuts outside stack)
-        plate_bolted = [n for n in ("tube_sheet_front", "tube_sheet_rear", "main_flange_0", "main_flange_1") if n in actual]
-        bolt_hole_r = p.get("flange_bolt_hole", 0.0) / 2.0
-        b_centers = bolt_positions(p)
-        for bn in bolt_names:
-            bb = boxes[bn]
-            bcx = 0.5 * (bb.min.X + bb.max.X)
-            bcy = 0.5 * (bb.min.Y + bb.max.Y)
-            b_rad = math.hypot(bcx, bcy)
-            b_r_shank = 10.0  # M20 nominal shank radius
-            in_hole = any(math.hypot(bcx - hx, bcy - hy) + b_r_shank < bolt_hole_r - 1e-3 for hx, hy in b_centers)
-            z_fl_a = -p["flange_thickness"] - 4.0 if bn.startswith("bolt_front") else p["tube_length"] - p["tube_sheet_thickness"]
-            z_fl_b = p["tube_sheet_thickness"] if bn.startswith("bolt_front") else p["tube_length"] + 4.0 + p["flange_thickness"]
-            shell_ro = p["shell_id"] / 2.0 + p["shell_wall"]
-            for other in other_names + tube_names:
-                bo = boxes[other]
-                if not _aabb_overlaps(bb, bo):
-                    continue
-                if in_hole and other in plate_bolted:
-                    # Confirm nuts strictly sit outside plate face (checked via bolt_front/rear Z vs plate Z)
-                    nut_h = 18.0
-                    stud_ext = 5.0
-                    # Shank spans [bb.min.Z, bb.max.Z]; inner faces of nuts are +23 mm / -23 mm from ends
-                    if bb.min.Z + nut_h + stud_ext <= bo.min.Z + 0.1 and bb.max.Z - nut_h - stud_ext >= bo.max.Z - 0.1:
-                        continue
-                    # Mated stack spans two plates + 4mm gasket -> check each plate lies inside [z_fl_out, z_ts_out]
-                    if bo.min.Z >= z_fl_a - 1e-3 and bo.max.Z <= z_fl_b + 1e-3:
-                        continue
-                # Bolts on PCD 890 (nut circumradius < 18 -> min_r > 427) strictly clear shell/channels/dividers/internals (ro=410)
-                if (
-                    other in ("shell", "channel_front", "channel_rear", "pass_divider_front", "pass_divider_rear", "pass_divider")
-                    or other.startswith(("tube_", "baffle_", "tie_rod_", "spacer_"))
-                ) and b_rad - 18.0 > shell_ro + 1e-3:
-                    continue
-                # Gasket lies strictly in the gap between mated flange faces where only the r=10 shank passes
-                if (
-                    other.startswith("gasket_")
-                    and b_rad - b_r_shank > (p["flange_bolt_circle"] - p["flange_bolt_hole"]) / 2.0 + 1e-3
-                    and bo.min.Z >= z_fl_a - 1e-3
-                    and bo.max.Z <= z_fl_b + 1e-3
-                ):
-                    continue
-                candidate_pairs += 1
-                overlap = _intersection_volume(actual[bn], actual[other])
-                if overlap > 0.5:
-                    clashes.append([bn, other, overlap])
-                    errors.append(f"interference {bn}/{other}: {overlap:.4f} mm3")
-        # Tube-to-tube AABB check (catches shifted/overlapping tubes identically)
-        for i, t1 in enumerate(tube_names):
-            b1 = boxes[t1]
-            cx1 = 0.5 * (b1.min.X + b1.max.X)
-            cy1 = 0.5 * (b1.min.Y + b1.max.Y)
-            for t2 in tube_names[i + 1 :]:
-                b2 = boxes[t2]
-                if not _aabb_overlaps(b1, b2):
-                    continue
-                cx2 = 0.5 * (b2.min.X + b2.max.X)
-                cy2 = 0.5 * (b2.min.Y + b2.max.Y)
-                if math.hypot(cx1 - cx2, cy1 - cy2) >= p["tube_od"] - 1e-4:
-                    continue
-                candidate_pairs += 1
-                overlap = _intersection_volume(actual[t1], actual[t2])
-                if overlap > 0.5:
-                    clashes.append([t1, t2, overlap])
-                    errors.append(f"interference {t1}/{t2}: {overlap:.4f} mm3")
-        # Tubes vs non-tubes. Straight z-aligned tubes against z-prismatic plates
-        # (baffles, tube sheets: volume == top-face area x thickness) reduce exactly to
-        # a planar overlap of the plate's top face (with holes) and the tube circles,
-        # times the plate thickness. This avoids a 392-tube x 392-hole 3D boolean.
-        # Any non-prismatic part, or non-straight tubes, uses the exact 3D boolean path.
-        from shapely.geometry import Point, Polygon
-        from shapely.strtree import STRtree
-        from cadquery.scripts.drawing_geometry import wire_points_adaptive
-
-        tube_r = p["tube_od"] / 2.0
-        tube_len_ok = all(
-            abs((boxes[t].max.X - boxes[t].min.X) - p["tube_od"]) < 1e-3
-            and abs((boxes[t].max.Y - boxes[t].min.Y) - p["tube_od"]) < 1e-3
-            and abs(
-                volumes[t]
-                - math.pi * (tube_r**2 - (tube_r - p["tube_wall"]) ** 2) * (boxes[t].max.Z - boxes[t].min.Z)
-            )
-            < max(1.0, volumes[t] * 1e-6)
-            for t in tube_names
-        )
-        tube_polys = [
-            Point(0.5 * (boxes[t].min.X + boxes[t].max.X), 0.5 * (boxes[t].min.Y + boxes[t].max.Y)).buffer(
-                tube_r, quad_segs=32
-            )
-            for t in tube_names
-        ]
-        tube_tree = STRtree(tube_polys)
-
-        def _prism_overlap_mm3(name, part, box):
-            """Exact-enough overlap volume for a z-prism vs straight tubes, else None."""
-            thickness = box.max.Z - box.min.Z
-            if thickness <= 1e-6:
-                return None
-            tops = [
-                f
-                for f in part.faces()
-                if abs(f.normal_at().Z) > 1 - 1e-9 and abs(f.center().Z - box.max.Z) < 1e-6
-            ]
-            if len(tops) != 1:
-                return None
-            top = tops[0]
-            if abs(volumes[name] - top.area * thickness) > max(1.0, volumes[name] * 1e-6):
-                return None
-            outer_pts = wire_points_adaptive(top.outer_wire())
-            hole_rings = [wire_points_adaptive(w) for w in top.inner_wires()]
-            plate = Polygon(outer_pts, hole_rings)
-            if not plate.is_valid:
-                return None
-            hole_polys = [Polygon(hr) for hr in hole_rings]
-            hole_tree = STRtree(hole_polys) if hole_polys else None
-            area = 0.0
-            for idx in tube_tree.query(plate):
-                tp = tube_polys[int(idx)]
-                if hole_tree is not None and any(hole_polys[int(h_idx)].contains(tp) for h_idx in hole_tree.query(tp)):
-                    continue
-                area += plate.intersection(tp).area
-            return area * thickness
-
-        bundle_cyl = None
-        if tube_len_ok:
-            r_bundle_max = (
-                max(
-                    math.hypot(
-                        0.5 * (boxes[t].min.X + boxes[t].max.X),
-                        0.5 * (boxes[t].min.Y + boxes[t].max.Y),
-                    )
-                    + tube_r
-                    for t in tube_names
-                )
-                + 1e-3
-            )
-            z_bmin = min(boxes[t].min.Z for t in tube_names)
-            z_bmax = max(boxes[t].max.Z for t in tube_names)
-            bundle_cyl = Solid.make_cylinder(
-                r_bundle_max, z_bmax - z_bmin, Plane(origin=(0.0, 0.0, z_bmin))
-            )
-
-        for name in other_names:
-            hit_tubes = [t for t in tube_names if _aabb_overlaps(boxes[name], boxes[t])]
-            if not hit_tubes:
+    items = list(actual.items())
+    for i, (name, a) in enumerate(items):
+        ba = boxes[name]
+        for other, b in items[i + 1 :]:
+            bb = boxes[other]
+            if any(
+                min(getattr(ba.max, k), getattr(bb.max, k))
+                - max(getattr(ba.min, k), getattr(bb.min, k))
+                <= 1e-5
+                for k in ("X", "Y", "Z")
+            ):
                 continue
             candidate_pairs += 1
-            fast = _prism_overlap_mm3(name, actual[name], boxes[name]) if tube_len_ok else None
-            if fast is not None:
-                if fast > 0.5:
-                    clashes.append([name, "tube_bundle", fast])
-                    errors.append(f"interference {name}/tube_bundle: {fast:.4f} mm3")
-                continue
-            # Since every tube lies strictly inside bundle_cyl, zero overlap with
-            # bundle_cyl mathematically proves zero overlap with every tube.
-            if bundle_cyl is not None and _intersection_volume(actual[name], bundle_cyl) <= 0.5:
-                continue
-            for t in hit_tubes:
-                overlap = _intersection_volume(actual[name], actual[t])
-                if overlap > 0.5:
-                    clashes.append([name, t, overlap])
-                    errors.append(f"interference {name}/{t}: {overlap:.4f} mm3")
-    else:
-        items = list(actual.items())
-        for i, (name, a) in enumerate(items):
-            ba = boxes[name]
-            for other, b in items[i + 1 :]:
-                if not _aabb_overlaps(ba, boxes[other]):
-                    continue
-                candidate_pairs += 1
-                overlap = _intersection_volume(a, b)
-                if overlap > 0.5:
-                    clashes.append([name, other, overlap])
-                    errors.append(f"interference {name}/{other}: {overlap:.4f} mm3")
-
-    rho = 7850e-9
-    mass_breakdown = {}
-    for name, vol in volumes.items():
-        if name.startswith(("tube_0", "tube_1", "tube_2", "tube_3")):
-            grp = "tube"
-        elif name.startswith(("baffle_", "tie_", "spacer_", "bolt_")):
-            grp = name.split("_")[0]
-        else:
-            grp = name
-        mass_breakdown[grp] = round(mass_breakdown.get(grp, 0.0) + vol * rho, 2)
-    total_vol = sum(volumes.values())
-    steel_mass = round(total_vol * rho, 2)
-    interference_vol = round(sum(c[2] for c in clashes), 4)
-
-    # P0 #2: verify shell nozzle pipe necks clear every baffle axially (no baffle blocking nozzle opening)
-    baffle_names = [n for n in actual if n.startswith("baffle_")]
-    nozzle_baffle_clearance = {}
-    if p.get("head_type") == "elliptical_eha" and baffle_names:
-        for nz_name, nz_od_key in (
-            ("shell_nozzle_N1", "nozzle_od"),
-            ("shell_nozzle_N2", "nozzle_od"),
-            ("vent_nozzle_N5", "vent_nozzle_od"),
-            ("drain_nozzle_N6", "vent_nozzle_od"),
-        ):
-            if nz_name not in actual or not p.get(nz_od_key):
-                continue
-            nb = boxes[nz_name]
-            nz_c = 0.5 * (nb.min.Z + nb.max.Z)
-            nz_r = p[nz_od_key] / 2.0
-            min_gap = min(
-                max(boxes[bn].min.Z - (nz_c + nz_r), (nz_c - nz_r) - boxes[bn].max.Z)
-                for bn in baffle_names
+            intersection = a.intersect(b)
+            overlap = (
+                0
+                if intersection is None
+                else (
+                    intersection.volume
+                    if hasattr(intersection, "volume")
+                    else sum(s.volume for s in intersection)
+                )
             )
-            nozzle_baffle_clearance[nz_name] = round(min_gap, 3)
-            if min_gap <= 0.0:
-                errors.append(f"{nz_name}: axial overlap with baffle ({min_gap:.3f} mm gap)")
-
+            if overlap > 0.5:
+                clashes.append([name, other, overlap])
+                errors.append(f"interference {name}/{other}: {overlap:.4f} mm3")
     report.update(
         instance_count=len(actual),
         tube_count=p["tube_count"],
         tube_sheet_holes=holes,
-        total_volume_mm3=total_vol,
-        steel_mass_kg=steel_mass,
-        mass_breakdown_kg=mass_breakdown,
-        interference_volume_mm3=interference_vol,
-        nozzle_baffle_clearance_mm=nozzle_baffle_clearance,
+        total_volume_mm3=sum(volumes.values()),
         components=measured,
         interference_candidate_pairs=candidate_pairs,
         clashes=clashes,
-        allowed_contacts="zero-volume shell/sheet, shell/flange, gasket/flange, shell/saddle, channel/head and divider/end faces; tube/spacer/bolt holes have positive radial clearance",
+        allowed_contacts="zero-volume shell/sheet, shell/flange, shell/saddle, channel/head and divider/end faces; tube holes have positive radial clearance",
         model_version=model_version(p),
         flange_bolt_holes=bolts,
-        brep_integrity=brep_integrity,
     )
+    header = header_flow_regions(list(actual.values()), p)
     report["header_flow_regions"] = header
-    if p["tube_passes"] == 4:
-        if (
-            header["front_count"] != 3
-            or header["rear_count"] != 2
-            or not header["front_ports_separated"]
-            or not header["rear_ports_connected"]
-        ):
-            errors.append(f"4-pass header topology mismatch: {header}")
-        if p.get("head_type") == "elliptical_eha":
-            if (
-                header.get("front_head_count") != 3
-                or header.get("rear_head_count") != 2
-                or not header.get("front_head_separated")
-                or not header.get("rear_head_connected")
-            ):
-                errors.append(f"4-pass elliptical head-dome bypass detected: {header}")
-    elif (
+    if (
         header["front_count"] != 2
         or header["rear_count"] != 1
         or not header["front_ports_separated"]
@@ -563,12 +252,12 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
 
 
 def header_flow_regions(parts, p):
-    """Actual planar fluid regions, excluding every solid at header midplanes and inside head domes."""
+    """Actual planar fluid regions, excluding every solid at each header midplane."""
     from build123d import Face, Wire, Plane
 
-    def regions(z, radius):
+    def regions(z):
         plane = Plane(origin=(0, 0, z))
-        disk = Face(Wire.make_circle(radius, plane))
+        disk = Face(Wire.make_circle(p["shell_id"] / 2, plane))
         cutters = []
         for part in parts:
             box = part.bounding_box()
@@ -579,81 +268,19 @@ def header_flow_regions(parts, p):
         return [f for f in remaining.faces() if f.area > 1e-6]
 
     front_z = -p["channel_length"] / 2
-    rear_z = p["tube_length"] + p.get("rear_channel_length", p["channel_length"]) / 2
-    front = regions(front_z, p["shell_id"] / 2)
-    rear = regions(rear_z, p["shell_id"] / 2)
+    rear_z = p["tube_length"] + p["channel_length"] / 2
+    front = regions(front_z)
+    rear = regions(rear_z)
 
-    def locate(faces, x, y, z):
-        return [i for i, f in enumerate(faces) if f.is_inside((x, y, z))]
+    def group(faces, z, sign):
+        return [
+            i
+            for i, f in enumerate(faces)
+            if f.is_inside((0, sign * p["shell_id"] / 4, z))
+        ]
 
-    if p["tube_passes"] == 4:
-        q = p["shell_id"] / 4.0
-        fp4 = locate(front, 110.0, -q, front_z)    # N3 inlet chamber (+X, -Y)
-        fp1 = locate(front, 110.0, q, front_z)     # N4 outlet chamber (+X, +Y)
-        fp2 = locate(front, -q, q, front_z)        # turnaround (-X, +Y)
-        fp3 = locate(front, -q, -q, front_z)       # turnaround (-X, -Y)
-        rp1 = locate(rear, q, q, rear_z)           # top rear (+X, +Y)
-        rp2 = locate(rear, -q, q, rear_z)          # top rear (-X, +Y)
-        rp3 = locate(rear, -q, -q, rear_z)         # bottom rear (-X, -Y)
-        rp4 = locate(rear, q, -q, rear_z)          # bottom rear (+X, -Y)
-        out = dict(
-            front_count=len(front),
-            rear_count=len(rear),
-            front_ports_separated=(
-                len(fp4) == len(fp1) == len(fp2) == len(fp3) == 1
-                and fp4 != fp1
-                and fp2 == fp3
-                and fp4 != fp2
-                and fp1 != fp2
-            ),
-            rear_ports_connected=(
-                len(rp1) == len(rp2) == len(rp3) == len(rp4) == 1
-                and rp1 == rp2
-                and rp3 == rp4
-                and rp1 != rp3
-            ),
-            scope="ideal 4-pass geometric midplane & head-dome topology; no weld/seal or hydraulic certification",
-        )
-        if p.get("head_type") == "elliptical_eha":
-            h0 = p["head_straight_flange"]
-            hi = p["head_crown_height"]
-            ri = p["shell_id"] / 2.0
-            frac = 0.35
-            r_dom = ri * math.sqrt(1.0 - frac * frac)
-            fhz = -p["channel_length"] - h0 - frac * hi
-            rhz = p["tube_length"] + p.get("rear_channel_length", p["channel_length"]) + h0 + frac * hi
-            fh = regions(fhz, r_dom - 0.1)
-            rh = regions(rhz, r_dom - 0.1)
-            qh = r_dom * 0.4
-            hfp4 = locate(fh, qh, -qh, fhz)
-            hfp1 = locate(fh, qh, qh, fhz)
-            hfp2 = locate(fh, -qh, qh, fhz)
-            hfp3 = locate(fh, -qh, -qh, fhz)
-            hrp1 = locate(rh, qh, qh, rhz)
-            hrp2 = locate(rh, -qh, qh, rhz)
-            hrp3 = locate(rh, -qh, -qh, rhz)
-            hrp4 = locate(rh, qh, -qh, rhz)
-            out.update(
-                front_head_count=len(fh),
-                rear_head_count=len(rh),
-                front_head_separated=(
-                    len(hfp4) == len(hfp1) == len(hfp2) == len(hfp3) == 1
-                    and hfp4 != hfp1
-                    and hfp2 == hfp3
-                    and hfp4 != hfp2
-                    and hfp1 != hfp2
-                ),
-                rear_head_connected=(
-                    len(hrp1) == len(hrp2) == len(hrp3) == len(hrp4) == 1
-                    and hrp1 == hrp2
-                    and hrp3 == hrp4
-                    and hrp1 != hrp3
-                ),
-            )
-        return out
-
-    fplus, fminus = locate(front, 0, p["shell_id"] / 4, front_z), locate(front, 0, -p["shell_id"] / 4, front_z)
-    rplus, rminus = locate(rear, 0, p["shell_id"] / 4, rear_z), locate(rear, 0, -p["shell_id"] / 4, rear_z)
+    fplus, fminus = group(front, front_z, 1), group(front, front_z, -1)
+    rplus, rminus = group(rear, rear_z, 1), group(rear, rear_z, -1)
     return dict(
         front_count=len(front),
         rear_count=len(rear),
@@ -902,7 +529,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
     from ezdxf import bbox
     from ezdxf.entities.boundary_paths import PolylinePath
     from build123d import Plane, import_step
-    from cadquery.scripts.drawing_geometry import exact_surface_area, section_faces, polygon_area
+    from cadquery.scripts.drawing_geometry import section_faces, polygon_area
     from autocad.scripts.cooler_drawing import bill_of_materials
 
     errors = []
@@ -978,7 +605,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             )
             actual_areas = Counter()
             for name, face in faces:
-                actual_areas[name] += exact_surface_area(face)
+                actual_areas[name] += face.area
             hatch_areas = Counter()
             hatch_bounds = defaultdict(list)
             count = 0
@@ -1029,25 +656,15 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                     max(1, area * 0.004),
                 )
             _hatch_placement_errors(errors, view, bounds, faces, hatch_bounds)
-        is_eha = p.get("head_type") == "elliptical_eha"
         values = dict(
             p,
-            overall_length=overall_axial_length(p),
+            overall_length=p["tube_length"]
+            + 2 * (p["channel_length"] + p["cover_thickness"]),
             shell_length=p["tube_length"] - 2 * p["tube_sheet_thickness"],
             shell_od=p["shell_id"] + 2 * p["shell_wall"],
             baffle_od=p["shell_id"] - 2 * p["baffle_clearance"],
             tube_id=p["tube_od"] - 2 * p["tube_wall"],
             nozzle_id=p["nozzle_od"] - 2 * p["nozzle_wall"],
-            head_total_height=(
-                p["head_straight_flange"] + p["head_crown_height"] + p["cover_thickness"]
-                if is_eha
-                else p["cover_thickness"]
-            ),
-            support_width=(
-                p.get("saddle_wear_pad_width", p["support_width"])
-                if is_eha and p.get("saddle_type") == "heavy_120_5rib"
-                else p["support_width"]
-            ),
         )
         dimensions = data.get("dimensions", [])
         required_dimensions = Counter(
@@ -1058,7 +675,7 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
                               "baffle_od", "tube_od", "tube_id"),
                 "03-parts": ("shell_length", "channel_length", "flange_od", "flange_thickness",
                              "shell_od", "shell_od", "nozzle_od", "nozzle_id", "nozzle_length",
-                             "head_total_height" if is_eha else "cover_thickness", "support_width"),
+                             "cover_thickness", "support_width"),
             }.items()
             for field in fields
         )
@@ -1104,13 +721,12 @@ def validate_drawing_evidence(spec_path, dxf_path, doc):
             )
         with dxf_path.with_suffix(".holes.csv").open(newline="") as handle:
             rows = list(csv.DictReader(handle))
-        expected_passes = tube_pass_assignments(p)
         if len(rows) != p["tube_count"]:
             errors.append("hole coordinate table count differs from model")
-        for row, (x, y, pg) in zip(rows, expected_passes):
+        for row, (x, y) in zip(rows, tube_positions(p)):
             _close(errors, "hole table x", float(row["x_mm"]), x)
             _close(errors, "hole table y", float(row["y_mm"]), y)
-            if int(row["pass_group"]) != pg:
+            if int(row["pass_group"]) != (1 if y > 0 else 2):
                 errors.append("hole coordinate table pass group mismatch")
         circles = list(doc.modelspace().query('CIRCLE[layer=="BOLT_HOLES"]'))
         if len(circles) != len(bolt_positions(p)):

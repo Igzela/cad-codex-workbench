@@ -13,8 +13,6 @@ from ezdxf.math import Matrix44
 from cadquery.scripts.kerosene_cooler import (
     parameters,
     tube_positions,
-    tube_pass_assignments,
-    overall_axial_length,
     thermal,
     build_components,
     bolt_positions,
@@ -23,12 +21,8 @@ from cadquery.scripts.kerosene_cooler import (
 from cadquery.scripts.drawing_geometry import (
     project,
     edge_document,
-    exact_surface_area,
     section_faces,
-    section_rear_hlr,
-    deduplicate_axial_tubes,
     wire_points,
-    wire_points_adaptive,
 )
 
 
@@ -37,20 +31,13 @@ BOM_GROUPS = (
     ("tube", "Heat-transfer tube", "tube_"),
     ("sheet", "Tube sheet", "tube_sheet_"),
     ("baffle", "Segmental baffle", "baffle_"),
-    ("tie_rod", "Tie rod", "tie_rod_"),
-    ("spacer", "Baffle spacer tube", "spacer_"),
     ("front", "Front channel", "channel_front"),
     ("rear", "Rear channel", "channel_rear"),
     ("head", "Flat cover", "flat_head_"),
-    ("elliptical_head", "Elliptical head EHA", "elliptical_head_"),
     ("divider", "Pass divider", "pass_divider"),
-    ("gasket", "Flange gasket", "gasket_"),
     ("flange", "Main flange", "main_flange_"),
-    ("bolt", "Stud bolt + hex nuts", "bolt_"),
     ("oil_port", "Shell nozzle", "shell_nozzle_"),
     ("water_port", "Water nozzle", "water_nozzle_"),
-    ("vent_port", "Vent nozzle", "vent_nozzle_"),
-    ("drain_port", "Drain nozzle", "drain_nozzle_"),
     ("saddle", "Saddle", "saddle_"),
 )
 
@@ -92,20 +79,13 @@ def bill_of_materials(parts, p):
             "tube": f"OD {p['tube_od']:g} x {p['tube_wall']:g}; L {p['tube_length']:g}",
             "sheet": f"OD {p['flange_od']:g}; t {p['tube_sheet_thickness']:g}",
             "baffle": f"OD {p['shell_id'] - 2 * p['baffle_clearance']:g}; t {p['baffle_thickness']:g}",
-            "tie_rod": f"DIA {p.get('tie_rod_diameter', 12):g}; L {p['tube_length'] - 2 * p['tube_sheet_thickness']:g}",
-            "spacer": "OD 18 x 2.5; baffle spacing sleeve",
             "front": f"ID {p['shell_id']:g}; L {p['channel_length']:g}; 2 ports",
-            "rear": f"ID {p['shell_id']:g}; L {p.get('rear_channel_length', p['channel_length']):g}",
+            "rear": f"ID {p['shell_id']:g}; L {p['channel_length']:g}",
             "head": f"OD {p['shell_id'] + 2 * p['shell_wall']:g}; t {p['cover_thickness']:g}",
-            "elliptical_head": f"EHA{p['shell_id']:g}x{p['cover_thickness']:g}; h0 {p.get('head_straight_flange', 25):g}",
-            "divider": f"t {p['divider_thickness']:g}; {p['tube_passes']}-pass",
-            "gasket": f"DN{p['shell_id']:g} spiral-wound t=4",
+            "divider": f"t {p['divider_thickness']:g}; L {p['channel_length']:g}",
             "flange": f"OD {p['flange_od']:g}; t {p['flange_thickness']:g}",
-            "bolt": "M20x125 stud + 2x M20 hex nuts",
             "oil_port": f"OD {p['nozzle_od']:g} x {p['nozzle_wall']:g}; reach {p['nozzle_length']:g}",
-            "water_port": f"OD {p.get('tube_nozzle_od', p['nozzle_od']):g} x {p.get('tube_nozzle_wall', p['nozzle_wall']):g}; reach {p.get('tube_nozzle_length', p['nozzle_length']):g}",
-            "vent_port": f"OD {p.get('vent_nozzle_od') or 48:g} x {p.get('vent_nozzle_wall') or 3.5:g}; reach {p.get('vent_nozzle_length') or 140:g}",
-            "drain_port": f"OD {p.get('vent_nozzle_od') or 48:g} x {p.get('vent_nozzle_wall') or 3.5:g}; reach {p.get('vent_nozzle_length') or 140:g}",
+            "water_port": f"OD {p['nozzle_od']:g} x {p['nozzle_wall']:g}; reach {p['nozzle_length']:g}",
             "saddle": f"width {p['support_width']:g}; drop {p['support_height']:g}",
         }
         rows.append(
@@ -116,22 +96,14 @@ def bill_of_materials(parts, p):
                 quantity=len(names),
                 components=names,
                 detail=details[key],
-                material="Q345R" if key in {"shell", "front", "rear", "elliptical_head"} else (
-                    "20#" if key in {"tube", "tie_rod", "spacer", "oil_port", "water_port", "vent_port", "drain_port"} else (
-                        "16Mn II" if key in {"sheet", "flange"} else (
-                            "304+Graphite" if key == "gasket" else (
-                                "35CrMoA" if key == "bolt" else ("Q235B" if key in {"baffle", "divider", "saddle"} else "TBD")
-                            )
-                        )
-                    )
-                ) if p.get("head_type") == "elliptical_eha" else "TBD",
+                material="TBD",
                 native="imported auxiliary"
-                if key in {"oil_port", "water_port", "vent_port", "drain_port", "saddle", "gasket", "bolt", "spacer"}
+                if key in {"oil_port", "water_port", "saddle"}
                 else "editable target",
             )
         )
     if assigned != {s.label for s in parts}:
-        raise ValueError(f"BOM does not account for every model component: {sorted({s.label for s in parts} - assigned)}")
+        raise ValueError("BOM does not account for every model component")
     return rows
 
 
@@ -257,7 +229,7 @@ class SheetWriter:
         return box
 
     def section(
-        self, layout, identifier, parts, plane, center, scale, title, window=None, *, rear_hlr=False
+        self, layout, identifier, parts, plane, center, scale, title, window=None
     ):
         faces = section_faces(parts, plane, window)
         if not faces:
@@ -278,39 +250,26 @@ class SheetWriter:
         layer = identifier + "_CUT"
         self.doc.layers.new(layer, dxfattribs={"lineweight": 35})
         component_order = {p.label: i for i, p in enumerate(parts)}
-        cut_edges_all = []
         for index, (name, face) in enumerate(faces):
-            f_edges = list(face.edges())
-            cut_edges_all.extend(f_edges)
-            self._edges(layout, f_edges, layer, scale, offset)
+            self._edges(layout, face.edges(), layer, scale, offset)
             hatch = layout.add_hatch(dxfattribs={"layer": "HATCH"})
             hatch.set_pattern_fill(
                 "ANSI31", scale=2.5, angle=0 if component_order[name] % 2 == 0 else 90
             )
-            f_area = exact_surface_area(face)
             for wire_index, wire in enumerate([face.outer_wire(), *face.inner_wires()]):
-                expected_a = f_area if (wire_index == 0 and not face.inner_wires()) else None
-                pts_raw = wire_points_adaptive(wire, expected_area=expected_a)
                 points = [
                     (offset[0] + scale * x, offset[1] + scale * y)
-                    for x, y in pts_raw
+                    for x, y in wire_points(wire)
                 ]
                 hatch.paths.add_polyline_path(
                     points, is_closed=True, flags=1 if wire_index == 0 else 0
                 )
             hatch.set_xdata("CAD_WORKBENCH", [(1000, identifier), (1000, name)])
-            areas[name] += f_area
+            areas[name] += face.area
             point = face.outer_wire().edges()[0].position_at(0.5)
             anchors.setdefault(
                 name, (offset[0] + scale * point.X, offset[1] + scale * point.Y)
             )
-        if rear_hlr:
-            rear_vis, _ = section_rear_hlr(parts, plane, window=window, cut_edges=cut_edges_all)
-            if rear_vis:
-                r_layer = identifier + "_REAR"
-                if r_layer not in self.doc.layers:
-                    self.doc.layers.new(r_layer, dxfattribs={"lineweight": 18})
-                self._edges(layout, rear_vis, r_layer, scale, offset)
         box = [
             offset[0] + scale * limits[0],
             offset[1] + scale * limits[1],
@@ -405,10 +364,9 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         "01-assembly", "GENERAL ARRANGEMENT / SECTIONS / BOM", spec, model_version(p)
     )
     doc.layouts.delete("Layout1")
-    exterior = [b for b in parts if not b.label.startswith(("tube_", "baffle_", "tie_rod_", "spacer_", "bolt_"))]
+    exterior = [b for b in parts if not b.label.startswith(("tube_", "baffle_"))]
     whole = Compound(children=exterior)
-    is_bem = p.get("head_type") == "elliptical_eha"
-    length = overall_axial_length(p)
+    length = p["tube_length"] + 2 * (p["channel_length"] + p["cover_thickness"])
     scale = fit_scale(
         min(
             1,
@@ -436,8 +394,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         "overall_length",
         length,
     )
-    cut_y = min(abs(y) for _, y in tube_positions(p))
-    plane = Plane(origin=(0, cut_y, 0), x_dir=(0, 0, 1), z_dir=(0, 1, 0))
+    plane = Plane(origin=(0, p["tube_pitch"] / 2, 0), x_dir=(0, 0, 1), z_dir=(0, 1, 0))
     cut, anchors = writer.section(
         a,
         "LONG_SECTION",
@@ -445,19 +402,13 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         plane,
         (594, 475),
         scale,
-        f"A-A  y={cut_y:g} mm (tube-centre row)",
-        rear_hlr=is_bem,
+        f"A-A  y={p['tube_pitch'] / 2:g} mm (tube-centre row)",
     )
     first_row_x = min(
-        x for x, y in tube_positions(p) if abs(y - cut_y) < 1e-3
-    )
-    front_head_ext = (
-        p["head_straight_flange"] + p["head_crown_height"] + p["cover_thickness"]
-        if is_bem
-        else p["cover_thickness"]
+        x for x, y in tube_positions(p) if abs(y - p["tube_pitch"] / 2) < 1e-6
     )
     tube_y = 475 + scale * (first_row_x - p["tube_od"] / 2)
-    tube_x = cut[0] + scale * (p["channel_length"] + front_head_ext)
+    tube_x = cut[0] + scale * (p["channel_length"] + p["cover_thickness"])
     writer.dimension(
         a,
         (tube_x, tube_y),
@@ -479,7 +430,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
             a,
             item,
             anchor,
-            (594 - span / 2 + (len(seen) - 0.5) * span / max(10, len(rows)), cut[3] + 38),
+            (594 - span / 2 + (len(seen) - 0.5) * span / 10, cut[3] + 38),
         )
     y = 367
     x = 35
@@ -492,7 +443,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         "MATERIAL",
         "SW MODEL TYPE",
     ]
-    row_height = 14 if len(rows) > 12 else 18
+    row_height = 18
     for index, row in enumerate([None, *rows]):
         yy = y - index * row_height
         values = (
@@ -527,16 +478,10 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         front_plane,
         (840, 240),
         fit_scale(min(1, 200 / p["flange_od"])),
-        f"C-C  FRONT CHANNEL / {p['tube_passes']} PASSES",
+        "C-C  FRONT CHANNEL / TWO PASSES",
     )
     writer.text(
-        a,
-        "3 chambers (T-divider); rear 2 chambers"
-        if p["tube_passes"] == 4
-        else "Separate water ports; rear channel connects both passes",
-        735,
-        126,
-        3.5,
+        a, "Separate water ports; rear channel connects both passes", 735, 126, 3.5
     )
     if bolt_positions(p):
         y_bolt = bolt_positions(p)[0][1]
@@ -559,7 +504,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         "B  FLANGE / SHEET JOINT",
         window,
     )
-    writer.text(a, "Gasket, bolt grade and weld details: review pending", 956, 131, 3.3)
+    writer.text(a, "Gasket, bolt grade and weld details: TBD", 956, 131, 3.3)
     writer.text(
         a,
         f"Working pressures: shell {float(spec['kerosene_cooler']['process']['shell_pressure_mpa']):g} MPa / tube {float(spec['kerosene_cooler']['process']['tube_pressure_mpa']):g} MPa; these are not design pressure ratings.",
@@ -650,7 +595,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         p["tube_sheet_thickness"],
     )
     # The end-view section line is in the same XY frame as the actual section.
-    yy = 475 + s * cut_y
+    yy = 475 + s * p["tube_pitch"] / 2
     writer.line(b, (plate[0] - 8, yy), (plate[2] + 8, yy), "CENTER")
     writer.text(b, "D", plate[0] - 15, yy + 5)
     writer.text(b, "D", plate[2] + 10, yy + 5)
@@ -732,9 +677,8 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         80,
         3.7,
     )
-    layout_label = "30-deg triangular pitch" if p.get("tube_layout") == "triangular_30" else "square pitch"
     texts = [
-        f"{p['tube_count']} tube holes DIA {p['tube_od'] + p['hole_clearance']:g}; {layout_label} {p['tube_pitch']:g}; {p['tube_passes']} passes of {p['tube_count'] // p['tube_passes']}.",
+        f"{p['tube_count']} tube holes DIA {p['tube_od'] + p['hole_clearance']:g}; square pitch {p['tube_pitch']:g}; two groups of {p['tube_count'] // 2}.",
         f"Tube/hole radial clearance {p['hole_clearance'] / 2:g}; shell/baffle radial clearance {p['baffle_clearance']:g}.",
         f"Baffle thickness {p['baffle_thickness']:g}; alternate windows rotated 180 degrees.",
         f"Bolt pattern: {p.get('flange_bolt_count', 0)} holes"
@@ -870,9 +814,8 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         angle=90,
         diameter=True,
     )
-    nozzle = bodies.get("shell_nozzle_N1") or bodies["shell_nozzle_0"]
-    is_bem_nozzle = "shell_nozzle_N1" in bodies
-    ns = fit_scale(min(2, 250 / (p["nozzle_length"] + p["nozzle_od"] + (120 if is_bem_nozzle else 0))))
+    nozzle = bodies["shell_nozzle_0"]
+    ns = fit_scale(min(2, 250 / (p["nozzle_length"] + p["nozzle_od"])))
     nozzle_side = writer.projection(
         c,
         "NOZZLE_SIDE",
@@ -880,8 +823,8 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         [nozzle.label],
         (850, 410),
         ns,
-        (1, 0, 0) if is_bem_nozzle else (0, 0, 1),
-        (0, 0, 1) if is_bem_nozzle else (0, 1, 0),
+        (0, 0, 1),
+        (0, 1, 0),
         "NOZZLE - CURVED SHELL INTERFACE",
     )
     nozzle_end = writer.projection(
@@ -891,33 +834,20 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         [nozzle.label],
         (1070, 410),
         ns,
-        (0, 1, 0) if is_bem_nozzle else (1, 0, 0),
-        (1, 0, 0) if is_bem_nozzle else (0, 1, 0),
+        (1, 0, 0),
+        (0, 1, 0),
         "END",
     )
-    nozzle_dim_od_val = p["nozzle_od"]
-    if is_bem_nozzle:
-        writer.dimension(
-            c,
-            (1070 - nozzle_dim_od_val * ns / 2, 410),
-            (1070 + nozzle_dim_od_val * ns / 2, 410),
-            (nozzle_end[0], nozzle_end[1] - 20),
-            ns,
-            "nozzle_od",
-            nozzle_dim_od_val,
-            diameter=True,
-        )
-    else:
-        writer.dimension(
-            c,
-            (nozzle_end[0], 410),
-            (nozzle_end[2], 410),
-            (nozzle_end[0], nozzle_end[1] - 20),
-            ns,
-            "nozzle_od",
-            nozzle_dim_od_val,
-            diameter=True,
-        )
+    writer.dimension(
+        c,
+        (nozzle_end[0], 410),
+        (nozzle_end[2], 410),
+        (nozzle_end[0], nozzle_end[1] - 20),
+        ns,
+        "nozzle_od",
+        p["nozzle_od"],
+        diameter=True,
+    )
     nozzle_id = p["nozzle_od"] - 2 * p["nozzle_wall"]
     writer.dimension(
         c,
@@ -948,8 +878,7 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         305,
         3.8,
     )
-    head = bodies.get("elliptical_head_front") or bodies["flat_head_front"]
-    is_eha = "elliptical_head_front" in bodies
+    head = bodies["flat_head_front"]
     hs = fit_scale(min(1, 180 / (p["shell_id"] + 2 * p["shell_wall"])))
     head_box = writer.projection(
         c,
@@ -960,32 +889,20 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         hs,
         (0, 0, 1),
         (0, 1, 0),
-        "ELLIPTICAL HEAD EHA800x10" if is_eha else "FLAT COVER - UNAPPROVED THICKNESS",
+        "FLAT COVER - UNAPPROVED THICKNESS",
     )
     head_side = writer.projection(
         c, "HEAD_SIDE", head, [head.label], (440, 175), hs, (0, 1, 0), (1, 0, 0), "SIDE"
     )
-    if is_eha:
-        head_h = p["head_straight_flange"] + p["head_crown_height"] + p["cover_thickness"]
-        writer.dimension(
-            c,
-            (head_side[0], 175),
-            (head_side[2], 175),
-            (head_side[0], head_side[1] - 18),
-            hs,
-            "head_total_height",
-            head_h,
-        )
-    else:
-        writer.dimension(
-            c,
-            (head_side[0], 175),
-            (head_side[2], 175),
-            (head_side[0], head_side[1] - 18),
-            hs,
-            "cover_thickness",
-            p["cover_thickness"],
-        )
+    writer.dimension(
+        c,
+        (head_side[0], 175),
+        (head_side[2], 175),
+        (head_side[0], head_side[1] - 18),
+        hs,
+        "cover_thickness",
+        p["cover_thickness"],
+    )
     writer.dimension(
         c,
         (head_box[0], 175),
@@ -1003,21 +920,19 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
         saddle,
         [saddle.label],
         (660, 175),
-        0.5 if not is_bem else 0.25,
+        0.5,
         (1, 0, 0),
         (0, 1, 0),
         "SADDLE - AXIAL WIDTH",
     )
-    saddle_scale = 0.5 if not is_bem else 0.25
-    saddle_sw_span = p.get("saddle_wear_pad_width", p["support_width"]) if is_bem and p.get("saddle_type") == "heavy_120_5rib" else p["support_width"]
     writer.dimension(
         c,
         (saddle_end[0], 175),
         (saddle_end[2], 175),
         (saddle_end[0], saddle_end[1] - 18),
-        saddle_scale,
+        0.5,
         "support_width",
-        saddle_sw_span,
+        p["support_width"],
     )
     writer.projection(
         c,
@@ -1071,8 +986,8 @@ def write_cooler_dxf(spec: dict, path: Path) -> Path:
     ) as handle:
         output = csv.writer(handle)
         output.writerow(["tube", "x_mm", "y_mm", "pass_group"])
-        for i, (x, y, pg) in enumerate(tube_pass_assignments(p)):
-            output.writerow([f"tube_{i:03}", x, y, pg])
+        for i, (x, y) in enumerate(tube_positions(p)):
+            output.writerow([f"tube_{i:03}", x, y, 1 if y > 0 else 2])
     return path
 
 
@@ -1080,8 +995,6 @@ def write_pdf(doc, path):
     import matplotlib
 
     matplotlib.use("Agg")
-    matplotlib.rcParams["font.sans-serif"] = ["Noto Sans CJK SC", "WenQuanYi Zen Hei", "DejaVu Sans"]
-    matplotlib.rcParams["axes.unicode_minus"] = False
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
     from ezdxf.addons.drawing import Frontend, RenderContext

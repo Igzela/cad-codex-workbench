@@ -1,4 +1,4 @@
-"""End-to-end verification tests for frozen BEM800-0.4/0.3-155-5.2/25-4I 3D & GB/T 2D suite."""
+"""End-to-end verification tests for frozen BEM800-0.4/0.3-158-5.28/25-4I 3D & GB/T 2D suite."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 
 from autocad.scripts.bem800_gbt_drawing import generate_bem800_gbt_suite
 from cadquery.scripts.drawing_geometry import verify_step_brep_integrity
-from cadquery.scripts.kerosene_cooler import (
+from cadquery.scripts.bem800 import (
     build_kerosene_cooler,
     overall_axial_length,
     parameters,
@@ -19,10 +19,10 @@ from cadquery.scripts.kerosene_cooler import (
 from validators.common.dxf_diff_lint import lint_dxf
 from validators.common.dxf_sheet_qa import audit_dxf_sheets
 from validators.common.spec_loader import load_spec
-from validators.kerosene_cooler import measure_cooler
+from validators.bem800 import measure_cooler
 
 ROOT = Path(__file__).resolve().parents[1]
-BEM_SPEC = ROOT / "specs/assemblies/kerosene_cooler.yaml"
+BEM_SPEC = ROOT / "experiments/bem800_v7/bem800.yaml"
 
 
 def test_bem800_392_tube_four_pass_symmetry():
@@ -36,7 +36,7 @@ def test_bem800_392_tube_four_pass_symmetry():
     assert r_max == pytest.approx(369.0425, abs=0.05)
     # Shell ID/2 = 400; radial clearance to outermost tube OD (r_max + 12.5) ~ 18.4575 mm
     assert 400.0 - (r_max + 12.5) == pytest.approx(18.4575, abs=0.05)
-    assert overall_axial_length(p) == pytest.approx(6410.0, abs=0.1)
+    assert overall_axial_length(p) == pytest.approx(6570.0, abs=0.1)
 
 
 def test_bem800_step_brep_zero_interference_and_mass(tmp_path: Path):
@@ -70,7 +70,7 @@ def test_bem800_step_brep_zero_interference_and_mass(tmp_path: Path):
     assert report["header_flow_regions"]["rear_head_connected"] is True
     assert len(report["nozzle_baffle_clearance_mm"]) == 4
     assert all(v > 0.0 for v in report["nozzle_baffle_clearance_mm"].values())
-    assert report["steel_mass_kg"] == pytest.approx(5627.59, abs=0.1)
+    assert report["steel_mass_kg"] == pytest.approx(5709.16, abs=0.1)
 
 
 def test_bem800_gbt_four_sheet_suite_passes_r01_and_r07(tmp_path: Path):
