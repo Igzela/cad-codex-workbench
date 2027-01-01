@@ -1,4 +1,4 @@
-"""Clean-room GB/T monochrome 2.5xA0 engineering drawing suite for BEM800-0.4/0.3-136-4.5/25-4I.
+"""Clean-room GB/T monochrome 2.5xA0 engineering drawing suite for BEM800-0.4/0.3-135-4.5/25-4I.
 
 Integrates live OCCT 3D B-Rep geometry + rear-half-space HLR sectioning with:
 - R04 ``autocad.scripts.label_placer`` (collision-free callout bubbles & leader routing)
@@ -7,7 +7,7 @@ Integrates live OCCT 3D B-Rep geometry + rear-half-space HLR sectioning with:
 
 Generates four monochrome engineering drawings (total 2.5xA0 equivalent):
 - ``KJ-01-00_A0_总装配图`` (A0: 1189 x 841 mm)
-- ``KJ-01-01_A1_固定管板零件图`` (A1: 841 x 594 mm)
+- ``KJ-01-01_A1_前管板零件图`` (A1: 841 x 594 mm)
 - ``KJ-01-02_A1_壳体与管束部装图`` (A1: 841 x 594 mm)
 - ``KJ-01-03_A1_前后管箱部装图`` (A1: 841 x 594 mm)
 
@@ -70,6 +70,7 @@ from cadquery.scripts.drawing_geometry import (
     wire_points_adaptive,
 )
 from cadquery.scripts.kerosene_cooler import (
+    tube_pass_assignments,
     baffle_z_centers,
     bolt_positions,
     build_components,
@@ -269,6 +270,82 @@ def _hatch_style(label: str) -> tuple[float, float] | None:
     return (0.0, 2.2)
 
 
+def _fit_full_circle(pts: list[tuple[float, float]]) -> tuple[float, float, float] | None:
+    if len(pts) >= 2 and math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]) <= 1e-9:
+        pts = pts[:-1]
+    n = len(pts)
+    if n < 8:
+        return None
+    mx = sum(x for x, _ in pts) / n
+    my = sum(y for _, y in pts) / n
+    sxx = syy = sxy = rhs_x = rhs_y = 0.0
+    for x, y in pts:
+        ux = x - mx
+        uy = y - my
+        r2 = ux * ux + uy * uy
+        sxx += ux * ux
+        syy += uy * uy
+        sxy += ux * uy
+        rhs_x += ux * r2
+        rhs_y += uy * r2
+    det = sxx * syy - sxy * sxy
+    if abs(det) <= 1e-12 * max(1.0, (sxx + syy) ** 2):
+        return None
+    cx = mx + 0.5 * (rhs_x * syy - rhs_y * sxy) / det
+    cy = my + 0.5 * (sxx * rhs_y - sxy * rhs_x) / det
+    rs = [math.hypot(x - cx, y - cy) for x, y in pts]
+    r = sum(rs) / n
+    if r <= 1e-6 or max(abs(rv - r) for rv in rs) > max(1e-3 * r, 1e-4):
+        return None
+    angles = sorted(math.atan2(y - cy, x - cx) for x, y in pts)
+    max_gap = max(
+        (angles[i + 1] - angles[i] for i in range(n - 1)),
+        default=2.0 * math.pi,
+    )
+    wrap_gap = (angles[0] + 2.0 * math.pi) - angles[-1]
+    if max(max_gap, wrap_gap) > math.pi / 3.0:
+        return None
+    return (cx, cy, r)
+
+
+def _add_annular_sector_hatch(
+    sheet: GbtSheet,
+    outer_pts: list[tuple[float, float]],
+    inner_pts: list[tuple[float, float]],
+    hatch_pattern: str,
+    hscale: float,
+    angle: float,
+    n_sectors: int = 96,
+) -> bool:
+    outer_fit = _fit_full_circle(outer_pts)
+    inner_fit = _fit_full_circle(inner_pts)
+    if outer_fit is None or inner_fit is None:
+        return False
+    ocx, ocy, r_out = outer_fit
+    icx, icy, r_in = inner_fit
+    if not (r_out > r_in > 0.0 and (r_out - r_in) > 1e-6):
+        return False
+    if math.hypot(ocx - icx, ocy - icy) > max(0.02 * (r_out - r_in), 1e-2):
+        return False
+    cx = 0.5 * (ocx + icx)
+    cy = 0.5 * (ocy + icy)
+    for i in range(n_sectors):
+        a0 = 2.0 * math.pi * i / n_sectors
+        a1 = 2.0 * math.pi * (i + 1) / n_sectors
+        c0, s0 = math.cos(a0), math.sin(a0)
+        c1, s1 = math.cos(a1), math.sin(a1)
+        quad = [
+            (cx + r_out * c0, cy + r_out * s0),
+            (cx + r_out * c1, cy + r_out * s1),
+            (cx + r_in * c1, cy + r_in * s1),
+            (cx + r_in * c0, cy + r_in * s0),
+        ]
+        sector_hatch = sheet.msp.add_hatch(dxfattribs={"layer": "HATCH"})
+        sector_hatch.set_pattern_fill(hatch_pattern, scale=hscale, angle=angle)
+        sector_hatch.paths.add_polyline_path(quad, is_closed=True, flags=1)
+    return True
+
+
 def _emit_section_faces(
     sheet: GbtSheet,
     faces: list[tuple[str, Any]],
@@ -291,10 +368,16 @@ def _emit_section_faces(
         angle, hscale = style
         if hatch_scale_override is not None:
             hscale = hatch_scale_override
+        inner_wires = list(face.inner_wires())
+        if name == "channel_rear" and len(inner_wires) == 1:
+            outer_pts = [(ox + scale * x, oy + scale * y) for x, y in wire_points_adaptive(face.outer_wire())]
+            inner_pts = [(ox + scale * x, oy + scale * y) for x, y in wire_points_adaptive(inner_wires[0])]
+            if _add_annular_sector_hatch(sheet, outer_pts, inner_pts, hatch_pattern, hscale, angle):
+                continue
         hatch = sheet.msp.add_hatch(dxfattribs={"layer": "HATCH"})
         hatch.set_pattern_fill(hatch_pattern, scale=hscale, angle=angle)
-        for wi, wire in enumerate([face.outer_wire(), *face.inner_wires()]):
-            exp_a = exact_surface_area(face) if (wi == 0 and not face.inner_wires()) else None
+        for wi, wire in enumerate([face.outer_wire(), *inner_wires]):
+            exp_a = exact_surface_area(face) if (wi == 0 and not inner_wires) else None
             pts = [(ox + scale * x, oy + scale * y) for x, y in wire_points_adaptive(wire, expected_area=exp_a)]
             hatch.paths.add_polyline_path(pts, is_closed=True, flags=1 if wi == 0 else 0)
     return cut_edges
@@ -378,6 +461,17 @@ def _place_stepped_section_view(
     )
     if rear_hlr_parts:
         rear_vis, _ = section_rear_hlr(rear_hlr_parts, main_plane, cut_edges=cut_edges)
+        # Keep the channel in HLR to occlude the far-side studs. Within the
+        # stepped barrel the offset section supplies the actual wall and ports.
+        barrel = next((pt for pt in offset_parts if pt.label == "channel_front"), None)
+        if barrel is not None:
+            bb = barrel.bounding_box()
+            def barrel_edge(edge):
+                b = edge.bounding_box()
+                return (b.min.X >= bb.min.Z - 1e-4 and b.max.X <= bb.max.Z + 1e-4
+                        and b.min.Y >= bb.min.Y - 1e-4 and b.max.Y <= bb.max.Y + 1e-4
+                        and b.max.X - b.min.X > 1e-4)
+            rear_vis = [e for e in rear_vis if not barrel_edge(e)]
         if rear_vis:
             _import_edges_dedup(sheet, rear_vis, "OUTLINE", scale, (ox, oy), seen_keys)
 
@@ -868,8 +962,8 @@ def _draw_tubesheet_joint_detail(sheet: GbtSheet, cx: float, cy: float) -> None:
     """Clean 2:1 engineering schematic of strength weld + light expansion tube-to-tubesheet joint."""
     msp = sheet.msp
     # Tube sheet thickness 40 mm @ 2:1 -> 80 mm width; show half-symmetric upper wall section
-    x_left = cx - 32.0   # tube-side face (front)
-    x_right = cx + 48.0  # shell-side face (back)
+    x_left = cx - 42.0   # tube-side face (front)
+    x_right = cx + 58.0  # shell-side face (back)
     y_axis = cy - 26.0
     # Upper tube wall (r_in=10, r_out=12.5 -> @2:1 = 20, 25)
     y_bore_in = y_axis + 20.0
@@ -880,17 +974,15 @@ def _draw_tubesheet_joint_detail(sheet: GbtSheet, cx: float, cy: float) -> None:
     # Centerline of tube
     msp.add_line((x_left - 18.0, y_axis), (x_right + 22.0, y_axis), dxfattribs={"layer": "CENTER"})
     # Lower tube wall mirror outline (simplified unhatched contour)
-    msp.add_line((x_left - 6.0, y_axis - 20.0), (x_right + 16.0, y_axis - 20.0), dxfattribs={"layer": "OUTLINE"})
-    msp.add_line((x_left - 6.0, y_axis - 25.0), (x_right + 16.0, y_axis - 25.0), dxfattribs={"layer": "OUTLINE"})
-    msp.add_line((x_left - 6.0, y_axis - 25.0), (x_left - 6.0, y_axis - 20.0), dxfattribs={"layer": "OUTLINE"})
+    msp.add_line((x_left, y_axis - 20.0), (x_right + 16.0, y_axis - 20.0), dxfattribs={"layer": "OUTLINE"})
+    msp.add_line((x_left, y_axis - 25.0), (x_right + 16.0, y_axis - 25.0), dxfattribs={"layer": "OUTLINE"})
+    msp.add_line((x_left, y_axis - 25.0), (x_left, y_axis - 20.0), dxfattribs={"layer": "OUTLINE"})
 
     # Tubesheet block polygon with 2 expansion grooves (3 mm wide x 0.5 mm deep @2:1 -> 6 x 1)
     g1_a, g1_b = x_left + 14.0, x_left + 20.0
     g2_a, g2_b = x_left + 36.0, x_left + 42.0
     ts_pts = [
         (x_left, y_hole),
-        (g1_a, y_hole), (g1_a, y_hole + 1.0), (g1_b, y_hole + 1.0), (g1_b, y_hole),
-        (g2_a, y_hole), (g2_a, y_hole + 1.0), (g2_b, y_hole + 1.0), (g2_b, y_hole),
         (x_right, y_hole),
         (x_right, y_top),
         (x_left, y_top),
@@ -902,10 +994,10 @@ def _draw_tubesheet_joint_detail(sheet: GbtSheet, cx: float, cy: float) -> None:
 
     # Tube upper wall protruding 3 mm (6 mm @ 2:1) past tubesheet front face
     tube_pts = [
-        (x_left - 6.0, y_bore_in),
+        (x_left, y_bore_in),
         (x_right + 16.0, y_bore_in),
         (x_right + 16.0, y_bore_out),
-        (x_left - 6.0, y_bore_out),
+        (x_left, y_bore_out),
     ]
     msp.add_lwpolyline(tube_pts, close=True, dxfattribs={"layer": "OUTLINE"})
     h_tb = msp.add_hatch(dxfattribs={"layer": "HATCH"})
@@ -917,15 +1009,15 @@ def _draw_tubesheet_joint_detail(sheet: GbtSheet, cx: float, cy: float) -> None:
     msp.add_lwpolyline(weld_pts, close=True, dxfattribs={"layer": "TITLE_BLOCK"})
 
     # Clean dimensions strictly clear of hatching & outlines
-    _draw_linear_dim_manual(sheet, (x_left - 6.0, y_bore_out), (x_left, y_bore_out), y_top + 10.0, "伸出3", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6, text_dx=-6.5)
-    _draw_linear_dim_manual(sheet, (x_left, y_top), (x_right, y_top), y_top + 22.0, "管板厚 40", horizontal=True, text_h=2.7, arrow_len=2.2, arrow_w=0.65)
-    _draw_linear_dim_manual(sheet, (x_left, y_bore_in), (x_left + 50.0, y_bore_in), y_axis + 9.0, "贴胀 30 (含2道槽)", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
-    _draw_linear_dim_manual(sheet, (x_left + 50.0, y_bore_in), (x_right, y_bore_in), y_axis - 9.0, "未胀 10", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
+    _draw_linear_dim_manual(sheet, (x_left - 6.0, y_bore_out), (x_left, y_bore_out), y_top + 10.0, "焊高3", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6, text_dx=-6.5)
+    _draw_linear_dim_manual(sheet, (x_left, y_top), (x_right, y_top), y_top + 22.0, "管板厚 50", horizontal=True, text_h=2.7, arrow_len=2.2, arrow_w=0.65)
+    _draw_linear_dim_manual(sheet, (x_left, y_bore_in), (x_left + 60.0, y_bore_in), y_axis + 9.0, "贴胀 30", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
+    _draw_linear_dim_manual(sheet, (x_left + 60.0, y_bore_in), (x_right, y_bore_in), y_axis - 9.0, "未胀 20", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
     # Weld & tube-hole notes strictly outside solids
     _add_label(sheet, "强度焊缝", x_left - 18.0, y_bore_out + 12.0, 2.5, center=True)
     _add_label(sheet, "管孔 φ25.4(+0.15/0)", cx + 10.0, y_axis - 34.0, 2.5, center=True)
     _add_label(sheet, "换热管 φ25×2.5 (20#)", cx + 10.0, y_axis - 42.0, 2.5, center=True)
-    _add_label(sheet, "详图 I: 管板胀焊连接 (示意 / 2:1)", cx + 2.0, y_axis - 52.0, 3.2, center=True)
+    _add_label(sheet, "详图 I: 齐平管端胀焊 (示意 / 2:1)", cx + 2.0, y_axis - 52.0, 3.2, center=True)
 
 
 # ---------------------------------------------------------------------------
@@ -947,11 +1039,11 @@ def _compute_part_masses_kg(all_parts: list) -> dict[str, float]:
 
 
 def _bolt_stud_nut_split_frac() -> float:
-    """Analytical volume ratio of M20x125 stud vs (stud + 2x M20 hex nuts, af=30, h=16)."""
-    stud_v = math.pi * (10.0**2) * 125.0
+    """Analytical volume ratio of M20x140 stud vs (stud + 2x M20 hex nuts, af=30, h=18)."""
+    stud_v = math.pi * (10.0**2) * 140.0
     hex_r = 30.0 / math.sqrt(3.0)
     nut_area = 1.5 * math.sqrt(3.0) * (hex_r**2) - math.pi * (10.0**2)
-    nuts_v = 2.0 * nut_area * 16.0
+    nuts_v = 2.0 * nut_area * 18.0
     return stud_v / (stud_v + nuts_v)
 
 
@@ -1001,28 +1093,34 @@ def _build_kj_01_00(
         ("1", "GB/T 713.2", "壳体圆筒 DN800×10", "1", "Q345R", part_masses["shell"]),
         ("2", "GB/T 713.2", "前/后管箱 DN800×10", "2", "Q345R", part_masses["channel_front"] + part_masses["channel_rear"]),
         ("3", "GB/T 25198", "椭圆封头 EHA800×10", "2", "Q345R", part_masses["elliptical_head_front"] + part_masses["elliptical_head_rear"]),
-        ("4", "NB/T 47008", "固定管板 φ940×40", "2", "16Mn II", part_masses["tube_sheet_front"] + part_masses["tube_sheet_rear"]),
+        ("4", "NB/T 47008", "固定管板 φ940×50", "2", "16Mn II", part_masses["tube_sheet_front"] + part_masses["tube_sheet_rear"]),
         ("5", "NB/T 47022", "管箱法兰 DN800", "2", "16Mn II", part_masses["main_flange_0"] + part_masses["main_flange_1"]),
         ("6", "GB/T 9948", "换热管 φ25×2.5×4500", "392", "20#", _sum_prefix("tube_", exclude_sheet=True)),
-        ("7", "GB/T 151", "折流板 φ794×6", "24", "Q235B", _sum_prefix("baffle_")),
-        ("8", "GB/T 151", "拉杆 φ12×4283", "6", "20#", _sum_prefix("tie_rod_")),
+        ("7", "GB/T 151", "折流板 φ795.5×6", "26", "Q235B", _sum_prefix("baffle_")),
+        ("8", "GB/T 151", "拉杆 φ16×4285", "6", "20#", _sum_prefix("tie_rod_")),
         ("9", "GB/T 151", "分程隔板 δ=10 延入封头", "1套", "Q235B", part_masses["pass_divider_front"] + part_masses["pass_divider_rear"]),
         ("10", "HG/T 20592", "壳程接管 N1/N2 DN100", "2套", "20#", part_masses["shell_nozzle_N1"] + part_masses["shell_nozzle_N2"]),
         ("11", "HG/T 20592", "管程接管 N3/N4 DN150", "2套", "20#", part_masses["water_nozzle_N3"] + part_masses["water_nozzle_N4"]),
         ("12", "HG/T 20592", "排气/排液 N5/N6 DN40", "2套", "20#", part_masses["vent_nozzle_N5"] + part_masses["drain_nozzle_N6"]),
         ("13", "NB/T 47065.1", "重型固定鞍座 B-F 120°", "1", "Q235B", part_masses["saddle_0"]),
         ("14", "NB/T 47065.1", "重型滑动鞍座 B-S 120°", "1", "Q235B", part_masses["saddle_1"]),
-        ("15", "GB/T 151", "折流板定距管 φ18×2.5", "144", "20#", _sum_prefix("spacer_")),
-        ("16", "NB/T 47025", "金属缠绕垫片 DN800", "2", "304+石墨", part_masses["gasket_front"] + part_masses["gasket_rear"]),
-        ("17", "GB/T 901", "双头螺柱 M20×125", "48", "35CrMoA", stud_kg),
-        ("18", "GB/T 6170", "六角螺母 M20", "96", "35#", nut_kg),
+        ("15", "GB/T 151", "折流板定距管 φ25×3.5", "156", "20#", _sum_prefix("spacer_")),
+        ("16", "按图", "带筋复合垫片 DN800", "2", "304+石墨", part_masses["gasket_front"] + part_masses["gasket_rear"]),
+        ("17", "GB/T 901", "双头螺柱 M20×140", "48", "35CrMoA", stud_kg),
+        ("18", "GB/T 6170", "六角螺母 M20×厚18", "96", "35#", nut_kg),
+        ("19","GB/T 6170","六角螺母 M16×厚14.8","12","35#",_sum_prefix("locknut_")),
+        ("20","按图","挡管 φ32×2×4096","3","20#",_sum_prefix("dummy_")),
+        ("21","按图","密封条 25×6×4056","4","Q235B",_sum_prefix("sealstrip_0")),
+        ("22","按图","密封条 51×6×4056","4","Q235B",_sum_prefix("sealstrip_1")),
     ]
+    print(bom_raw,flush=True)
     bom_rows = [
         (idx, std, name, qty, mat, f"{round(w, 1):.1f}")
         for idx, std, name, qty, mat, w in bom_raw
     ]
     bom_sum = round(sum(round(w, 1) for *_, w in bom_raw), 1)
 
+    print("total",bom_sum,flush=True)
     # GB/T 10609.1 title block (180x56 mm bottom-right; reviewer left blank — no fabricated sign-off!)
     tb = sheet.add_title_block(
         TitleBlockData(
@@ -1041,7 +1139,7 @@ def _build_kj_01_00(
     )
     _clean_text_insert_for_lint(sheet)
 
-    bom_row_h = 8.2
+    bom_row_h = 6.6
     bom_rect = _draw_compact_table(
         sheet,
         tb.xmin,
@@ -1064,15 +1162,15 @@ def _build_kj_01_00(
         ("水压试验 MPa (壳/管)", "0.40 / 0.50"),
         ("介质名称 (壳/管)", "煤油 / 循环冷却水"),
         ("设计换热量 Q kW (热/冷)", "1541.66 / 1510.79"),
-        ("质量流量 kg/s (壳/管)", "6.944 / 36.23"),
-        ("压降 ΔP kPa (壳/管)", "10.30 / 33.46"),
+        ("质量流量 kg/s (壳/管)", "6.9444 / 36.23"),
+        ("核心压降 kPa (壳/管)", "3.18 / 33.46"),
         ("污垢热阻 m²·K/W (壳/管)", "0.000200 / 0.000176"),
         ("腐蚀裕量 / 焊缝系数", "2.0 mm / 0.85"),
-        ("公称 / 有效面积 m²", "136 / 136.08"),
-        ("总传热系数 K / 裕量", "448.6 W/(m²·K) / +28.46%"),
+        ("公称 / 有效面积 m²", "135 / 135.47"),
+        ("总传热系数 K / 裕量", "409.3 W/(m²·K) / +16.67%"),
         ("管程数 / 换热管规格", "4程 / 392×φ25×2.5×4500"),
-        ("设备净重 CAD / 解析 kg", f"{bom_sum:.1f} / 4517.4"),
-        ("操作重 / 水压试验重 kg", f"{bom_sum + 2210.0:.1f} / {bom_sum + 2456.5:.1f}"),
+        ("净重 明细 / CAD kg", f"{bom_sum:.1f} / {sum(part_masses.values()):.2f}"),
+        ("操作重 / 水压试验重 kg", f"{bom_sum + 2256.1:.1f} / {bom_sum + 2500.0:.1f}"),
     ]
     spec_rect = _draw_compact_table(
         sheet,
@@ -1090,8 +1188,8 @@ def _build_kj_01_00(
         ("N2", "DN100", "φ108×4.5", "WN PN16 RF", "煤油出口 180° (距管板74)"),
         ("N3", "DN150", "φ159×5.0", "WN PN16 RF", "冷却水进 180° 偏置+110"),
         ("N4", "DN150", "φ159×5.0", "WN PN16 RF", "冷却水出 0° 偏置+110"),
-        ("N5", "DN40", "φ48×3.5", "PL PN16 RF", "壳程排气 0° (壳中2210)"),
-        ("N6", "DN40", "φ48×3.5", "PL PN16 RF", "壳程排液 180° (壳中2210)"),
+        ("N5", "DN40", "φ48×3.5", "PL PN16 RF", "壳程排气 0° (壳中2200)"),
+        ("N6", "DN40", "φ48×3.5", "PL PN16 RF", "壳程排液 180° (壳中2200)"),
     ]
     noz_rect = _draw_compact_table(
         sheet,
@@ -1286,19 +1384,19 @@ def _build_kj_01_00(
     _draw_linear_dim_manual(sheet, (z0_x, axis_y), (z0_x + 4500.0 * sc, axis_y), f_box[3] + 67.0, "换热管长 4500", horizontal=True, text_h=3.1)
     # Intermediate axial nozzle locator chain (extension lines start above vertical nozzle CENTER ends!)
     y_noz_dim = f_box[3] + 52.0
-    _draw_linear_dim_manual(sheet, (z0_x + n34_z * sc, axis_y + 64.0), (z0_x, axis_y + 64.0), y_noz_dim, "210", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
-    _draw_linear_dim_manual(sheet, (z0_x + 40.0 * sc, axis_y + 64.0), (z0_x + n1_z * sc, axis_y + 64.0), y_noz_dim, "74", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
-    _draw_linear_dim_manual(sheet, (z0_x + 40.0 * sc, axis_y + 64.0), (z0_x + n56_z * sc, axis_y + 64.0), y_noz_dim, "2210", horizontal=True, text_h=2.6, arrow_len=2.0, arrow_w=0.6, draw_ext1=False)
-    _draw_linear_dim_manual(sheet, (z0_x + n2_z * sc, axis_y + 42.0), (z0_x + 4460.0 * sc, axis_y + 42.0), y_noz_dim, "74", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
+    _draw_linear_dim_manual(sheet, (z0_x + n34_z * sc, f_box[3] + 27.0), (z0_x, f_box[3] + 27.0), y_noz_dim, "210", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
+    _draw_linear_dim_manual(sheet, (z0_x + 50.0 * sc, f_box[3] + 27.0), (z0_x + n1_z * sc, f_box[3] + 27.0), y_noz_dim, "74", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
+    _draw_linear_dim_manual(sheet, (z0_x + 50.0 * sc, f_box[3] + 27.0), (z0_x + n56_z * sc, f_box[3] + 27.0), y_noz_dim + 8, "2200", horizontal=True, text_h=2.6, arrow_len=2.0, arrow_w=0.6, draw_ext1=False)
+    _draw_linear_dim_manual(sheet, (z0_x + n2_z * sc, f_box[3] + 27.0), (z0_x + 4450.0 * sc, f_box[3] + 27.0), y_noz_dim, "74", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
 
-    # Main View bottom dimensions: exact baffle chain 140 + 23x180=4140 + 140 = 4420 (zero duplicate ext lines!)
+    # Main View bottom dimensions: exact baffle chain 140 + 23x180=4140 + 140 = 4400 (zero duplicate ext lines!)
     bz = baffle_z_centers(p)
     z_sad0, z_sad1 = saddle_z_centers(p)
     y_baf_dim = f_box[1] - 43.0
-    _draw_linear_dim_manual(sheet, (z0_x + 40.0 * sc, axis_y - 40.0), (z0_x + bz[0] * sc, axis_y - 40.0), y_baf_dim, "140", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
-    _draw_linear_dim_manual(sheet, (z0_x + bz[0] * sc, axis_y - 40.0), (z0_x + bz[-1] * sc, axis_y - 40.0), y_baf_dim, "23×180=4140", horizontal=True, text_h=2.8, draw_ext1=False, draw_ext2=False)
-    _draw_linear_dim_manual(sheet, (z0_x + bz[-1] * sc, axis_y - 40.0), (z0_x + 4460.0 * sc, axis_y - 40.0), y_baf_dim, "140", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
-    _draw_linear_dim_manual(sheet, (z0_x + 40.0 * sc, y_baf_dim - 3.5), (z0_x + 4460.0 * sc, y_baf_dim - 3.5), f_box[1] - 58.0, "壳体净长 4420", horizontal=True, text_h=3.1)
+    _draw_linear_dim_manual(sheet, (z0_x + 50.0 * sc, axis_y - 40.0), (z0_x + bz[0] * sc, axis_y - 40.0), y_baf_dim, "175", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
+    _draw_linear_dim_manual(sheet, (z0_x + bz[0] * sc, axis_y - 40.0), (z0_x + bz[-1] * sc, axis_y - 40.0), y_baf_dim, "25×162=4050", horizontal=True, text_h=2.8, draw_ext1=False, draw_ext2=False)
+    _draw_linear_dim_manual(sheet, (z0_x + bz[-1] * sc, axis_y - 40.0), (z0_x + 4450.0 * sc, axis_y - 40.0), y_baf_dim, "175", horizontal=True, text_h=2.5, arrow_len=1.8, arrow_w=0.55)
+    _draw_linear_dim_manual(sheet, (z0_x + 50.0 * sc, y_baf_dim - 3.5), (z0_x + 4450.0 * sc, y_baf_dim - 3.5), f_box[1] - 58.0, "壳体净长 4400", horizontal=True, text_h=3.1)
     _draw_linear_dim_manual(sheet, (z0_x + z_sad0 * sc, f_box[1]), (z0_x + z_sad1 * sc, f_box[1]), f_box[1] - 73.0, f"鞍座跨距 {z_sad1 - z_sad0:.0f}", horizontal=True, text_h=3.1)
 
     # Left View dimensions: 偏置 110 (top, ext clear of A-A/CENTER), THREE separate bottom dims (φ940, 720, 580), 1250 (right)
@@ -1329,18 +1427,18 @@ def _build_kj_01_00(
         ("9", (z0_x - 510.0 * sc, axis_y + 0.0), "top"),                # divider inside front elliptical head dome!
         ("2", (z0_x - 335.0 * sc, axis_y + 390.0 * sc), "top"),
         ("17", (z0_x - 52.0 * sc, axis_y + top_bolt_y * sc), "top"),
-        ("16", (z0_x - 2.0 * sc, axis_y + 422.0 * sc), "top"),
+        ("16", (z0_x + 3.0 * sc, axis_y + 422.0 * sc), "top"),
         ("5", (z0_x - 24.0 * sc, axis_y + 462.0 * sc), "top"),
         ("4", (z0_x + 20.0 * sc, axis_y + 462.0 * sc), "top"),
         ("1", (z0_x + 1500.0 * sc, axis_y + 408.0 * sc), "top"),
         ("6", (z0_x + 1880.0 * sc, axis_y + 120.0 * sc), "top"),
-        ("12", (z0_x + (n56_z - 55.0) * sc, axis_y + 545.0 * sc), "top"),  # N5 flange rim, clear of centerline & 2210!
+        ("12", (z0_x + (n56_z - 55.0) * sc, axis_y + 545.0 * sc), "top"),  # N5 flange rim, clear of centerline & 2200!
         ("7", (z0_x + bz[16] * sc, axis_y + 375.0 * sc), "top"),           # baffle_16 rim above tube bundle!
-        ("15", (z0_x + 3150.0 * sc, axis_y + 163.07 * sc), "top"),         # spacer tube in Bay 17!
+        ("15", (z0_x + 3150.0 * sc, axis_y + 166.58 * sc), "top"),         # spacer tube in Bay 17!
         ("18", (z0_x + 4552.0 * sc, axis_y + top_bolt_y * sc), "top"),     # hex nut on rear flange bolt!
         ("11", (z0_x + (n34_z + 60.0) * sc, axis_y - 595.0 * sc), "bottom"), # N3 flange rim, clear of centerline!
         ("13", (z0_x + (z_sad0 + 100.0) * sc, axis_y - 635.0 * sc), "bottom"),
-        ("8", (z0_x + 3330.0 * sc, axis_y - 163.07 * sc), "bottom"),       # tie rod axis!
+        ("8", (z0_x + 3330.0 * sc, axis_y - 166.58 * sc), "bottom"),       # tie rod axis!
         ("14", (z0_x + (z_sad1 - 100.0) * sc, axis_y - 635.0 * sc), "bottom"),
         ("10", (z0_x + (n2_z + 55.0) * sc, axis_y - 575.0 * sc), "bottom"),  # N2 flange rim, clear of centerline!
     ]
@@ -1367,6 +1465,9 @@ def _build_kj_01_00(
         config=PlacerConfig(default_bubble_radius_mm=3.8, default_text_height_mm=2.8, lane_base_offset_mm=16.0, lane_pitch_mm=9.5),
     )
     _emit_callouts_clean(sheet, placement, text_h=2.7)
+    _add_label(sheet,"V5  设计评审用   /   水侧热平衡出口 40.204 ℃   /   试验压力及紧固载荷待复核", 917, 442, 3.0)
+    _add_label(sheet,"19  M16 双螺母    20  中央挡管    21、22  周边密封条，见配套定位表", 917, 428, 2.8)
+    _add_label(sheet,"质量按钢当量估计，投制前须核实材料、开孔补强和管板温差应力。",917,414,2.8)
 
     # ------------------------------------------------------------------
     # Lower-Middle Detail Row: Detail I (2:1), Detail II (1:2), Baffle (1:10), Saddle Plan (1:10)
@@ -1395,25 +1496,25 @@ def _build_kj_01_00(
         0.5,
         seen,
         rear_hlr=False,
-        window=(-76.0, 66.0, 380.0, 478.0),
+        window=(-76.0, 76.0, 380.0, 478.0),
     )
-    j_ox = j_center[0] - 0.5 * 0.5 * (-76.0 + 66.0)
+    j_ox = j_center[0] - 0.5 * 0.5 * (-76.0 + 76.0)
     j_oy = j_center[1] - 0.5 * 0.5 * (380.0 + 478.0)
     # Bolt axis centerline in Detail II (r = 445)
     bolt_ry = j_oy + 0.5 * 445.0
     sheet.msp.add_line((j_box[0] - 5.0, bolt_ry), (j_box[2] + 5.0, bolt_ry), dxfattribs={"layer": "CENTER"})
     _draw_linear_dim_manual(sheet, (j_ox - 44.0 * 0.5, j_box[3]), (j_ox - 4.0 * 0.5, j_box[3]), j_box[3] + 10.0, "40", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
-    _draw_linear_dim_manual(sheet, (j_ox - 4.0 * 0.5, j_box[3]), (j_ox + 0.0 * 0.5, j_box[3]), j_box[3] + 22.0, "垫4", horizontal=True, text_h=2.5, arrow_len=1.6, arrow_w=0.5)
-    _draw_linear_dim_manual(sheet, (j_ox + 0.0 * 0.5, j_box[3]), (j_ox + 40.0 * 0.5, j_box[3]), j_box[3] + 10.0, "40", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
-    _add_label(sheet, "M20×125 双头螺柱+螺母", j_center[0], j_box[1] - 9.0, 2.5, center=True)
-    _add_label(sheet, "密封面(装配设12×5隔板槽)", j_center[0], j_box[1] - 16.5, 2.5, center=True)
+    _draw_linear_dim_manual(sheet, (j_ox - 4.0 * 0.5, j_box[3]), (j_ox + 0.0 * 0.5, j_box[3]), j_box[3] + 22.0, "隙4", horizontal=True, text_h=2.5, arrow_len=1.6, arrow_w=0.5)
+    _draw_linear_dim_manual(sheet, (j_ox + 0.0 * 0.5, j_box[3]), (j_ox + 50.0 * 0.5, j_box[3]), j_box[3] + 10.0, "50", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
+    _add_label(sheet, "M20×140 双头螺柱+螺母", j_center[0], j_box[1] - 9.0, 2.5, center=True)
+    _add_label(sheet, "凸台5 / 槽深5 / 垫厚4", j_center[0], j_box[1] - 16.5, 2.5, center=True)
     _add_label(sheet, "详图 II: 管箱法兰与垫片连接 (1:2)", j_center[0], j_box[1] - 25.5, 3.1, center=True)
 
     # Single segmental baffle overview (1:10)
     bf_center = (605.0, 238.0)
     bf_box = _place_projection_view(sheet, parts_map["baffle_00"], (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), bf_center, sc, seen)
     _draw_centerline_cross(sheet, bf_center[0], bf_center[1], 40.0, 40.0, ext=1.5)
-    _draw_linear_dim_manual(sheet, (bf_box[0], bf_center[1]), (bf_box[2], bf_center[1]), bf_box[1] - 15.0, "φ794 (25%切口)", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
+    _draw_linear_dim_manual(sheet, (bf_box[0], bf_center[1]), (bf_box[2], bf_center[1]), bf_box[1] - 15.0, "φ795.5 (25%切口)", horizontal=True, text_h=2.5, arrow_len=2.0, arrow_w=0.6)
     _add_label(sheet, "折流板单弓形简图 (1:10)", bf_center[0], bf_box[1] - 25.5, 3.0, center=True)
 
     # B-S Sliding Saddle baseplate plan view (bottom projection along -Y, scale 1:10)
@@ -1431,8 +1532,8 @@ def _build_kj_01_00(
         "1. 本设备按 GB/T 150.1~150.4-2024《压力容器》、GB/T 151-2026《热交换器》及 TSG 21-2016 制造、检验与验收。",
         "2. 焊接按 NB/T 47015-2023；A、B 类接头按 NB/T 47013.2-2015 进行 20% 局部射线检测，质量等级 III 级合格；焊缝系数 φ=0.85。",
         "3. 换热管 (GB/T 9948-2025, 20#) 与固定管板采用强度焊+贴胀连接，管孔 φ25.4(+0.15/0)，贴胀深 30 mm (详见详图 I)。",
-        "4. 折流板 24 块 (间距 140+23×180+140=4420 mm)，6 根 φ12 拉杆配 144 件 φ18×2.5 定距管固定；单边间隙 3.0 mm，上下 25% 切口交替同轴装配。",
-        "5. 前后管箱分程隔板 (δ=10 mm) 连续延伸至 EHA800×10 封头内壁焊牢，前端嵌入管板 12×5 mm 隔板槽并配垫片压紧，严防四管程串流。",
+        "4. 折流板 26 块 (间距 175+25×162+175=4400 mm)，6 根 φ16 拉杆配 156 件 φ25×3.5 定距管固定；单边间隙 2.25 mm，上下 25% 切口交替同轴装配。",
+        "5. 前后分程隔板 (δ=10 mm) 延伸至封头内壁。前T后直槽 12×5，与环槽齐底。19 双螺母锁紧，20 挡管与 21、22 密封条见部装。",
         "6. 支座按 NB/T 47065.1-2018 选用 DN800 120° 重型鞍座 (左端 B-F 固定式 4-φ26 圆孔，右端 B-S 滑动式 4-26×56 长圆孔)；管口法兰按 HG/T 20592-2009 (N1~N4 WN，N5~N6 PL)。",
         "7. 完工后进行壳程 0.40 MPa、管程 0.50 MPa 液压试验，保压不少于 30 min 无渗漏与异常变形；外表面除锈 Sa2.5 级，涂环氧富锌底漆与面漆各两道。",
     ]
@@ -1483,7 +1584,7 @@ def _build_kj_01_01(parts_map: dict, part_masses: dict[str, float], p: dict, out
     ts_mass = round(part_masses["tube_sheet_front"], 1)
     sheet.add_title_block(
         TitleBlockData(
-            drawing_title="固定管板零件图",
+            drawing_title="前管板零件图",
             drawing_number="KJ-01-01",
             scale_label="1:2.5",
             material="16Mn II锻",
@@ -1501,7 +1602,7 @@ def _build_kj_01_01(parts_map: dict, part_masses: dict[str, float], p: dict, out
     ts = parts_map["tube_sheet_front"]
     sc = 0.4  # 1:2.5 standard GB/T 14690 scale -> φ940 -> 376 mm
     c_main = (260.0, 320.0)
-    m_box = _place_projection_view(sheet, ts, (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), c_main, sc, seen)
+    m_box = _place_projection_view(sheet, ts, (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), c_main, sc, seen)
     _draw_centerline_cross(sheet, c_main[0], c_main[1], (m_box[2] - m_box[0]) * 0.5, (m_box[3] - m_box[1]) * 0.5, ext=5.0)
     sheet.msp.add_circle(c_main, p["flange_bolt_circle"] * 0.5 * sc, dxfattribs={"layer": "CENTER"})
 
@@ -1510,17 +1611,18 @@ def _build_kj_01_01(parts_map: dict, part_masses: dict[str, float], p: dict, out
     s_box = _place_section_view(sheet, [ts], sec_plane, c_sec, sc, seen, rear_hlr=False, hatch_scale=2.0)
 
     _draw_linear_dim_manual(sheet, (m_box[0], c_main[1]), (m_box[2], c_main[1]), m_box[3] + 18.0, "外径 φ940 (BCD φ890, 24-φ22)", horizontal=True, text_h=3.2)
-    _draw_linear_dim_manual(sheet, (c_main[0] - 386.0 * sc, c_main[1]), (c_main[0] + 386.0 * sc, c_main[1]), m_box[1] - 18.0, "OTL φ772 / 392×φ25.4 (t=32)", horizontal=True, text_h=3.0)
-    _draw_linear_dim_manual(sheet, (s_box[0], s_box[3]), (s_box[2], s_box[3]), s_box[3] + 16.0, "δ=40", horizontal=True, text_h=3.2)
+    otl = 2 * max(math.hypot(x, y) for x, y, _ in tube_pass_assignments(p)) + p["tube_od"]
+    _draw_linear_dim_manual(sheet, (c_main[0] - (otl / 2) * sc, c_main[1]), (c_main[0] + (otl / 2) * sc, c_main[1]), m_box[1] - 18.0, f"OTL φ{otl:.2f} / 392×φ25.4 (t=32)", horizontal=True, text_h=3.0)
+    _draw_linear_dim_manual(sheet, (s_box[0], s_box[3]), (s_box[2], s_box[3]), s_box[3] + 16.0, "δ=50", horizontal=True, text_h=3.2)
     _add_label(sheet, "主视图 (392孔 4管程对称 / 1:2.5)", c_main[0], m_box[1] - 38.0, 3.8, center=True)
     _add_label(sheet, "A-A 剖视图 (1:2.5)", c_sec[0], s_box[1] - 20.0, 3.6, center=True)
 
     notes = [
-        "1. 材料：16Mn II/III级锻件，按 NB/T 47008-2017 验收。",
+        "1. 材料：16Mn II级锻件，按 NB/T 47008-2017 验收。",
         "2. 392 个管孔按数控坐标钻削，孔径 φ25.4(+0.15/0)，Ra≤12.5 μm。",
         "3. 周边螺栓孔 24-φ22 均布于分度圆 φ890 mm，与管箱法兰配钻。",
-        "4. 分程隔板槽宽 12 mm × 深 5 mm，四管程每程严格对称 98 孔。",
-        "5. 管板两面平面度 ≤0.5 mm，强度焊加贴胀深度 30 mm。",
+        "4. 分程隔板槽宽 12 mm × 深 5 mm，四管程每程严格对称 98 孔。环槽 φ796/860 深5，前T后直。",
+        "5. 管板两面平面度 ≤0.5 mm，背面 R380 上 6-M16 深25，方位 0°、±26°、180°、±154°。",
     ]
     tx, ty = 605.0, 480.0
     _add_label(sheet, "技术要求", tx, ty, 4.2)
@@ -1532,7 +1634,7 @@ def _build_kj_01_01(parts_map: dict, part_masses: dict[str, float], p: dict, out
     _add_label(sheet, "最小孔桥 6.6 mm (≥4.5 mm)", 605.0, 212.0, 3.0)
 
     _mirror_model_to_paperspace(sheet, "KJ-01-01")
-    dxf_path = sheet.save_dxf_atomic(out_dir / "KJ-01-01_A1_固定管板零件图.dxf")
+    dxf_path = sheet.save_dxf_atomic(out_dir / "KJ-01-01_A1_前管板零件图.dxf")
     pdf_path, png_path = _export_pdf_and_png(dxf_path, 841.0, 594.0, dpi=180)
     return {"sheet": "KJ-01-01", "size": "A1", "dxf": str(dxf_path), "pdf": str(pdf_path), "png": str(png_path)}
 
@@ -1549,7 +1651,8 @@ def _build_kj_01_02(parts_map: dict, all_parts: list, part_masses: dict[str, flo
         sum(
             m for lbl, m in part_masses.items()
             if lbl in ("shell", "shell_nozzle_N1", "shell_nozzle_N2", "vent_nozzle_N5", "drain_nozzle_N6", "saddle_0", "saddle_1")
-            or lbl.startswith(("baffle_", "tie_rod_", "spacer_"))
+            or (lbl.startswith("tube_") and lbl[5:].isdigit())
+            or lbl.startswith(("baffle_", "tie_rod_", "spacer_", "sealstrip_", "locknut_", "dummy_"))
         ),
         1,
     )
@@ -1580,13 +1683,13 @@ def _build_kj_01_02(parts_map: dict, all_parts: list, part_masses: dict[str, flo
         parts_map["saddle_1"],
     ])
     sh_box = _place_projection_view(sheet, shell_grp, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (310.0, 440.0), 0.1, seen)
-    _draw_linear_dim_manual(sheet, (sh_box[0], sh_box[1]), (sh_box[2], sh_box[1]), sh_box[3] + 14.0, "壳体净长 4420 (140+23×180+140)", horizontal=True, text_h=3.1)
+    _draw_linear_dim_manual(sheet, (sh_box[0], sh_box[1]), (sh_box[2], sh_box[1]), sh_box[3] + 14.0, "壳体净长 4400 (175+25×162+175)", horizontal=True, text_h=3.1)
     _add_label(sheet, "壳体与重型鞍座部装 (1:10, N1/N2为WN法兰)", 0.5 * (sh_box[0] + sh_box[2]), sh_box[1] - 18.0, 3.4, center=True)
 
     bf = parts_map["baffle_00"]
     bf_box = _place_projection_view(sheet, bf, (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (160.0, 200.0), 0.2, seen)
     _draw_centerline_cross(sheet, 160.0, 200.0, (bf_box[2] - bf_box[0]) * 0.5, (bf_box[3] - bf_box[1]) * 0.5, ext=2.0)
-    _draw_linear_dim_manual(sheet, (bf_box[0], 200.0), (bf_box[2], 200.0), bf_box[1] - 18.0, "φ794 (25%切口)", horizontal=True, text_h=3.0)
+    _draw_linear_dim_manual(sheet, (bf_box[0], 200.0), (bf_box[2], 200.0), bf_box[1] - 18.0, "φ795.5 (25%切口)", horizontal=True, text_h=3.0)
     _add_label(sheet, "单弓形折流板 (1:5 / 24件)", 160.0, bf_box[1] - 30.0, 3.4, center=True)
 
     sad0 = parts_map["saddle_0"]
@@ -1603,9 +1706,11 @@ def _build_kj_01_02(parts_map: dict, all_parts: list, part_masses: dict[str, flo
     _add_label(sheet, "B-S 重型滑动鞍座底板 (4-26×56长圆孔 / 1:5)", 705.0, sp_box[1] - 20.0, 2.7, center=True)
 
     notes = [
-        "1. 折流板共 24 块 (δ=6 mm, 管孔 φ25.8, 拉杆孔 6-φ12.6), 间距 140+23×180+140=4420 mm。",
-        "2. 拉杆 φ12×4283 共 6 根，配 φ18×2.5 定距管 144 件；N1/N2 分别位于首末跨距，避开折流板。",
+        "1. 折流板共 26 块 (δ=6 mm, 管孔 φ25.4, 拉杆孔 6-φ16.6), 间距 175+25×162+175=4400 mm；切边距轴线200，管孔按实配直径差0.35~0.40。",
+        "2. 拉杆 φ16×4285 共 6 根，配 φ25×3.5 定距管 156 件；旋入22，末端M16双螺母锁紧。",
         "3. 120° 重型鞍座 (NB/T 47065.1-2018): 左端 B-F 固定座 4-φ26 圆孔，右端 B-S 滑动座 4-26×56 长圆孔。",
+        "4. 挡管 3-φ32×2 中距144，焊于折流板。密封条厚6，宽25及51各4件，成对焊接，定位见计算书第06节。",
+        "5. 部装质量含392根换热管、壳体接管、支承及防旁路件，不含两块管板及主法兰紧固件。",
     ]
     _add_label(sheet, "技术要求", 55.0, 74.0, 4.0)
     for i, ln in enumerate(notes):
@@ -1666,7 +1771,7 @@ def _build_kj_01_03(parts_map: dict, part_masses: dict[str, float], p: dict, out
     ]
 
     f_box = _place_projection_view(sheet, Compound(children=front_list), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (165.0, 345.0), 0.2, seen)
-    _draw_linear_dim_manual(sheet, (f_box[0], f_box[1]), (f_box[2], f_box[1]), f_box[1] - 16.0, "655 (管箱420+封头235)", horizontal=True, text_h=3.0)
+    _draw_linear_dim_manual(sheet, (f_box[0], f_box[1]), (f_box[2], f_box[1]), f_box[1] - 16.0, "656 (管箱421+封头235)", horizontal=True, text_h=3.0)
     _add_label(sheet, "前端管箱部装 (1:5 / N3,N4 WN法兰)", 165.0, f_box[1] - 34.0, 3.3, center=True)
 
     sec_front = Plane(origin=(0.0, 0.0, -p["channel_length"] * 0.5), x_dir=(1.0, 0.0, 0.0), z_dir=(0.0, 0.0, 1.0))
@@ -1682,14 +1787,14 @@ def _build_kj_01_03(parts_map: dict, part_masses: dict[str, float], p: dict, out
     _add_label(sheet, "折返腔 P2-P3", 385.0, 371.0, 2.8, center=True)
 
     r_box = _place_projection_view(sheet, Compound(children=rear_list), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (685.0, 345.0), 0.2, seen)
-    _draw_linear_dim_manual(sheet, (r_box[0], r_box[1]), (r_box[2], r_box[1]), r_box[1] - 16.0, "555 (管箱320+封头235)", horizontal=True, text_h=3.0)
+    _draw_linear_dim_manual(sheet, (r_box[0], r_box[1]), (r_box[2], r_box[1]), r_box[1] - 16.0, "556 (管箱321+封头235)", horizontal=True, text_h=3.0)
     _add_label(sheet, "后端管箱部装 (1:5)", 685.0, r_box[1] - 34.0, 3.6, center=True)
 
     notes = [
         "1. 前后封头选用标准椭圆形封头 EHA800×10 (Q345R，GB/T 25198-2023)，直边 25 mm，外高 235 mm。",
-        "2. 管箱法兰为 DN800 乙型配 24-φ22 螺栓孔 (BCD φ890 mm)，夹 4 mm 金属缠绕垫片并配 M20×125 双头螺柱连接。",
+        "2. 管箱法兰为 DN800 乙型配 24-φ22 螺栓孔 (BCD φ890 mm)，夹 4 mm 带筋复合垫片并配 M20×140 双头螺柱连接。",
         "3. 前端 T 形分程隔板 (δ=10 mm) 连续延伸至 EHA 封头内壁焊牢，N3/N4 选用带颈对焊 WN 法兰并偏置 x=+110 mm 避开竖隔板。",
-        "4. 后端一字分程隔板 (δ=10 mm) 同样延伸至后端封头内壁焊牢，形成上下 2 腔室，确保 N3→P4→P3→P2→P1→N4 真实 4 管程。",
+        "4. 后端一字分程隔板 (δ=10 mm) 同样延伸至后端封头内壁焊牢，形成上下 2 腔室，设计流向为 N3→P4→P3→P2→P1→N4。后隔板定位见总图 C-C。",
     ]
     _add_label(sheet, "技术要求", 55.0, 128.0, 4.2)
     for i, ln in enumerate(notes):
@@ -1774,6 +1879,8 @@ def render_bem800_3d_views(all_parts: list, parts_map: dict, out_dir: Path) -> d
             return (0.78, 0.52, 0.34)
         if label.startswith("baffle_"):
             return (0.86, 0.78, 0.52)
+        if label.startswith("sealstrip_"):
+            return (0.32, 0.59, 0.62)
         if label.startswith("spacer_"):
             return (0.58, 0.62, 0.66)
         if label.startswith("tie_rod_"):
@@ -1917,8 +2024,12 @@ def render_bem800_3d_views(all_parts: list, parts_map: dict, out_dir: Path) -> d
         writer.Write()
 
     iso_path = out_dir / "bem800_3d_iso.png"
-    exterior = [pt for pt in all_parts if not pt.label.startswith(("tube_", "baffle_", "tie_rod_", "spacer_", "pass_divider"))]
-    _render_group(exterior, iso_path, (1.4, 0.85, -1.5), (0.0, 1.0, 0.0), (1600, 900), tess_tol=1.5)
+    exterior = [pt for pt in all_parts if not (
+        (pt.label.startswith("tube_") and pt.label[5:].isdigit())
+        or pt.label.startswith(("baffle_", "tie_rod_", "spacer_", "pass_divider", "dummy_", "sealstrip_", "locknut_"))
+    )]
+    assert {"tube_sheet_front","tube_sheet_rear"} <= {pt.label for pt in exterior}
+    _render_group(exterior, iso_path, (1.4, 0.85, -1.5), (0.0, 1.0, 0.0), (2560, 1440), tess_tol=1.0)
 
     # Cutaway: omit shell & channels; make elliptical heads translucent (0.22) so extended pass dividers shine through!
     cut_parts = [pt for pt in all_parts if pt.label not in ("shell", "channel_front", "channel_rear")]
@@ -1926,10 +2037,10 @@ def render_bem800_3d_views(all_parts: list, parts_map: dict, out_dir: Path) -> d
     _render_group(
         cut_parts,
         cut_path,
-        (1.5, 0.65, -1.2),
+        (1.9, 0.72, -1.12),
         (0.0, 1.0, 0.0),
-        (1600, 900),
-        tess_tol=2.5,
+        (2560, 1440),
+        tess_tol=1.0,
         opacity_map={"elliptical_head_front": 0.22, "elliptical_head_rear": 0.22},
     )
 
@@ -1939,7 +2050,7 @@ def render_bem800_3d_views(all_parts: list, parts_map: dict, out_dir: Path) -> d
     sad1_near = sad1.moved(Location((920.0, 0.0, dz)))
     sad1_near.label = "saddle_1"
     saddle_path = out_dir / "bem800_saddle_detail.png"
-    _render_group([sad0, sad1_near], saddle_path, (0.45, 1.15, -1.35), (0.0, 1.0, 0.0), (1400, 900), tess_tol=0.8, scale_factor=0.38)
+    _render_group([sad0, sad1_near], saddle_path, (0.45, 1.15, -1.35), (0.0, 1.0, 0.0), (2100, 1350), tess_tol=0.8, scale_factor=0.38)
 
     return {
         "iso": str(iso_path),
@@ -1971,7 +2082,7 @@ def generate_bem800_gbt_suite(
     ]
     renders_3d = render_bem800_3d_views(all_parts, parts_map, out_dir) if render_3d else {}
     summary = {
-        "model": "BEM800-0.4/0.3-136-4.5/25-4I",
+        "model": "BEM800-0.4/0.3-135-4.5/25-4I",
         "component_count": len(all_parts),
         "steel_mass_kg": round(mass_kg, 2),
         "bom_sum_kg": sheets[0]["bom_sum_kg"],

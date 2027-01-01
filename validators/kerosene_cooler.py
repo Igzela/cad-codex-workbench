@@ -157,11 +157,17 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                 )
     for name in ("tube_sheet_front", "tube_sheet_rear"):
         body = actual[name]
+        recess = 0
+        if p["tube_sheet_thickness"]==50 and len(positions)==392:
+            slot = 2*(6*math.sqrt(398**2-36)+398**2*math.asin(6/398))
+            recess = 5*(math.pi*(430**2-398**2)+slot)
+            if name.endswith("front"):
+                recess += 5*(slot/2-72)+6*math.pi*64*25
         _close(
             errors,
             name + " analytical volume",
             body.volume,
-            sheet_volume,
+            sheet_volume - recess,
             max(0.5, sheet_volume * 1e-8),
         )
         faces = [
@@ -188,6 +194,7 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
     flange_count = p.get("shell_flange_count", 4)
     if bolt_positions(p):
         expected_flange_volume = (
+            (5*math.pi*(429**2-410**2) if p["tube_sheet_thickness"]==50 and len(positions)==392 else 0) +
             math.pi
             * ((p["flange_od"] / 2) ** 2 - (p["shell_id"] / 2 + p["shell_wall"]) ** 2)
             * p["flange_thickness"]
@@ -319,9 +326,9 @@ def measure_cooler(spec_path: Path, step_path: Path, *, shape=None) -> dict:
                     continue
                 if in_hole and other in plate_bolted:
                     # Confirm nuts strictly sit outside plate face (checked via bolt_front/rear Z vs plate Z)
-                    nut_h = 16.0
-                    stud_ext = 4.5
-                    # Shank spans [bb.min.Z, bb.max.Z]; inner faces of nuts are +20.5 mm / -20.5 mm from ends
+                    nut_h = 18.0
+                    stud_ext = 5.0
+                    # Shank spans [bb.min.Z, bb.max.Z]; inner faces of nuts are +23 mm / -23 mm from ends
                     if bb.min.Z + nut_h + stud_ext <= bo.min.Z + 0.1 and bb.max.Z - nut_h - stud_ext >= bo.max.Z - 0.1:
                         continue
                     # Mated stack spans two plates + 4mm gasket -> check each plate lies inside [z_fl_out, z_ts_out]

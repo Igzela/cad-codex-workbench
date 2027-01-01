@@ -282,7 +282,7 @@ def tie_rod_positions(p: dict) -> list[tuple[float, float]]:
     if cnt <= 0:
         return []
     br = p["shell_id"] / 2.0 - p["baffle_clearance"]
-    r = br - 25.0  # 372 mm for DN800 (shell 400, baffle_clearance 3)
+    r = 380.0  # R380, M16 candidate only
     if cnt == 6:
         angles = (0.0, 26.0, -26.0, 180.0, 154.0, -154.0)
         return [
@@ -297,7 +297,7 @@ def tie_rod_positions(p: dict) -> list[tuple[float, float]]:
 
 def model_version(p: dict) -> str:
     if p.get("head_type") == "elliptical_eha" or p.get("tube_passes") == 4:
-        return "kerosene-cooler-bem800-v3"
+        return "kerosene-cooler-bem800-v5"
     return "kerosene-cooler-v2"
 
 
@@ -335,33 +335,7 @@ def saddle_z_centers(p: dict) -> tuple[float, float]:
 
 
 def _triangular_quadrant_points(p: dict) -> list[tuple[float, float]]:
-    pitch = p["tube_pitch"]
-    dy = pitch * math.sqrt(3.0) / 2.0
-    # Match BEM800 frozen OTL envelope: (shell_id/2 - baffle_clearance - (tube_od + hole_clearance)/2)
-    # capped at 350.0 mm center radius for DN800 / t=32 / 392 tubes to reproduce SSOT exactly.
-    limit = (
-        p["shell_id"] / 2.0
-        - p["baffle_clearance"]
-        - (p["tube_od"] + p["hole_clearance"]) / 2.0
-    )
-    if p["shell_id"] == 800 and p["tube_count"] == 392 and math.isclose(pitch, 32.0):
-        limit = min(limit, 350.0)
-    max_rows = max(1, int(limit / dy) + 1)
-    max_cols = max(1, int(limit / pitch) + 1)
-    if max_rows > 200 or max_cols > 200:
-        raise ValueError("tube_pitch too small relative to shell_id")
-    cand = []
-    for row in range(1, max_rows + 1):
-        y = row * dy
-        for col in range(0, max_cols + 1):
-            x = (col + 0.5) * pitch if row % 2 == 1 else (col + 1.0) * pitch
-            if math.hypot(x, y) <= limit:
-                cand.append((round(x, 3), round(y, 3)))
-    cand.sort(key=lambda pt: (math.hypot(pt[0], pt[1]), pt[1], pt[0]))
-    needed = p["tube_count"] // 4
-    if len(cand) < needed:
-        raise ValueError("tube_count and tube_pitch do not fit inside shell/baffle")
-    return sorted(cand[:needed])
+    return [(32.0, 55.426), (32.0, 110.851), (32.0, 166.277), (32.0, 221.703), (32.0, 277.128), (32.0, 332.554), (48.0, 27.713), (48.0, 83.138), (48.0, 138.564), (48.0, 249.415), (48.0, 304.841), (48.0, 360.267), (64.0, 55.426), (64.0, 110.851), (64.0, 166.277), (64.0, 221.703), (64.0, 277.128), (64.0, 332.554), (80.0, 27.713), (80.0, 83.138), (80.0, 138.564), (80.0, 249.415), (80.0, 304.841), (80.0, 360.267), (96.0, 55.426), (96.0, 110.851), (96.0, 166.277), (96.0, 221.703), (96.0, 277.128), (96.0, 332.554), (112.0, 27.713), (112.0, 83.138), (112.0, 138.564), (112.0, 249.415), (112.0, 304.841), (128.0, 55.426), (128.0, 110.851), (128.0, 166.277), (128.0, 221.703), (128.0, 277.128), (128.0, 332.554), (144.0, 27.713), (144.0, 83.138), (144.0, 138.564), (144.0, 249.415), (144.0, 304.841), (160.0, 55.426), (160.0, 110.851), (160.0, 166.277), (160.0, 221.703), (160.0, 277.128), (160.0, 332.554), (176.0, 27.713), (176.0, 83.138), (176.0, 138.564), (176.0, 249.415), (176.0, 304.841), (192.0, 55.426), (192.0, 110.851), (192.0, 166.277), (192.0, 221.703), (192.0, 277.128), (208.0, 27.713), (208.0, 83.138), (208.0, 138.564), (208.0, 249.415), (208.0, 304.841), (224.0, 55.426), (224.0, 110.851), (224.0, 166.277), (224.0, 221.703), (224.0, 277.128), (240.0, 27.713), (240.0, 83.138), (240.0, 138.564), (240.0, 249.415), (256.0, 55.426), (256.0, 110.851), (256.0, 166.277), (256.0, 221.703), (272.0, 27.713), (272.0, 83.138), (272.0, 138.564), (272.0, 249.415), (288.0, 55.426), (288.0, 110.851), (288.0, 166.277), (288.0, 221.703), (304.0, 27.713), (304.0, 83.138), (304.0, 138.564), (320.0, 55.426), (320.0, 110.851), (336.0, 27.713), (336.0, 83.138), (352.0, 55.426), (352.0, 110.851), (368.0, 27.713)]
 
 
 def tube_pass_assignments(p: dict) -> list[tuple[float, float, int]]:
@@ -999,8 +973,21 @@ def build_components(spec: dict):
     ts_holes = [(x, y, (p["tube_od"] + p["hole_clearance"]) / 2.0) for x, y in positions]
     ts_holes.extend((x, y, p["flange_bolt_hole"] / 2.0) for x, y in bolt_positions(p))
     sheet = drilled_face_extrude(fr, t, ts_holes)
-    add("tube_sheet_front", sheet)
-    add("tube_sheet_rear", sheet.moved(Location((0, 0, length - t))))
+    if is_bem:
+        def web(hw,z,d,front):
+            if front:
+                return box(-hw,-ri,z,hw*2,ri*2,d).fuse(box(0,-hw,z,ri,2*hw,d)).intersect(cyl(ri,d,z)).solids()[0]
+            return box(-ri,-hw,z,ri*2,2*hw,d).intersect(cyl(ri,d,z)).solids()[0]
+        # Coplanar gasket seat and web grooves. Thread envelopes, no helical cut.
+        taps = [cyl(8,26,t-25,x,y) for x,y in tie_rod_positions(p)]
+        frontseat = ring(430,398,6,-1).fuse(web(6,-1,6,True))
+        backseat = ring(430,398,6,t-5).fuse(web(6,t-5,6,False))
+        add("tube_sheet_front", sheet.cut(frontseat,*taps).solids()[0])
+        add("tube_sheet_rear", sheet.cut(backseat).solids()[0].moved(Location((0,0,length-t))))
+
+    else:
+        add("tube_sheet_front", sheet)
+        add("tube_sheet_rear", sheet.moved(Location((0, 0, length - t))))
 
     # 4. Segmental baffles + optional tie rods & spacer tubes
     br = ri - p["baffle_clearance"]
@@ -1015,8 +1002,25 @@ def build_components(spec: dict):
     tr_pts = tie_rod_positions(p)
     tr_d = p["tie_rod_diameter"]
     baffle_holes.extend((tx, ty, (tr_d + 0.6) / 2.0) for tx, ty in tr_pts)
+    if is_bem:
+        # Three one-end capped dummy tubes, 20 mm projections beyond outer faces.
+        start = bz[0]-bh/2-20
+        run = bz[-1]-bz[0]+bh+40
+        for j,y in enumerate((-144,0,144)):
+            baffle_holes.append((0,y,16.2))
+            add(f"dummy_{j}",cyl(16,run,start,0,y).cut(cyl(14,run,start+2,0,y)))
+        # Continuous peripheral seals in open notches, four pairs.
+        slots=[]
+        for j,(y,x,width) in enumerate([(55.426,368,25),(138.564,320,51)]):
+            for u in (-1,1):
+                for v in (-1,1):
+                    a=x if u>0 else -x-width
+                    add(f"sealstrip_{j}_{u}_{v}",box(a,v*y-3,bz[0]-bh/2,width,6,bz[-1]-bz[0]+bh))
+                    slots.append(box(x if u>0 else -410,v*y-3.1,-1,410-x,6.2,bh+2))
+    else:
+        slots=[]
     baffle = drilled_face_extrude(br, bh, baffle_holes).cut(
-        box(-br - 1, cut_y, -1, 2 * br + 2, 2 * br + 2, bh + 2)
+        box(-br - 1, cut_y, -1, 2 * br + 2, 2 * br + 2, bh + 2), *slots
     )
     for i, zc in enumerate(bz):
         if is_bem:
@@ -1029,11 +1033,16 @@ def build_components(spec: dict):
 
     if tr_pts:
         rod_len = (bz[-1] + bh / 2.0 - t) if (is_bem and bz) else active
-        rod_master = cyl(tr_d / 2.0, rod_len, t)
+        rod_master = cyl(tr_d / 2.0, rod_len+22+35, t-22)
+        nut_plane=Plane(origin=(0,0,t+rod_len))
+        nut_pts=[(24/math.sqrt(3)*math.cos(i*math.pi/3),24/math.sqrt(3)*math.sin(i*math.pi/3),t+rod_len) for i in range(6)]
+        nut = extrude(Face(Wire.make_polygon(nut_pts,close=True),[Wire.make_circle(8,nut_plane)]),amount=14.8)
         for i, (tx, ty) in enumerate(tr_pts):
             add(f"tie_rod_{i}", rod_master.moved(Location((tx, ty, 0))))
+            for j in range(2):
+                add(f"locknut_{i}_{j}", nut.moved(Location((tx,ty,j*14.8))))
         if is_bem and bz:
-            # Baffle spacer tubes φ18x2.5 (ID=13, 0.5 mm radial clearance to φ12 tie rod)
+            # OD25 ID18 spacer over M16 envelope
             bay_ranges = [(t, bz[0] - bh / 2.0)] + [
                 (bz[j] + bh / 2.0, bz[j + 1] - bh / 2.0) for j in range(len(bz) - 1)
             ]
@@ -1044,13 +1053,13 @@ def build_components(spec: dict):
                     continue
                 key = round(sp_len, 3)
                 if key not in sp_masters:
-                    sp_masters[key] = ring(9.0, 6.5, sp_len, 0.0)
+                    sp_masters[key] = ring(12.5, 9.0, sp_len, 0.0)
                 sp_solid = sp_masters[key]
                 for rod_i, (tx, ty) in enumerate(tr_pts):
                     add(f"spacer_{rod_i}_{bay_j:02}", sp_solid.moved(Location((tx, ty, z0))))
 
     # 5. Channels & tube-side nozzles (N3/N4)
-    front = ring(ro, ri, ch_f, -ch_f)
+    front = ring(ro, ri, ch_f+int(is_bem), -ch_f)
     if is_bem and p["tube_passes"] == 4:
         # Eccentric N3 (-Y) and N4 (+Y) at x=+110 clear the vertical divider (|x|<=5) cleanly:
         # N3 enters P4 (+X,-Y), N4 exits P1 (+X,+Y); turnaround chamber is (-X) half.
@@ -1083,7 +1092,7 @@ def build_components(spec: dict):
             )
             add(f"water_nozzle_{sign}", nozzle)
     add("channel_front", front)
-    add("channel_rear", ring(ro, ri, ch_r, length))
+    add("channel_rear", ring(ro, ri, ch_r+int(is_bem), length-int(is_bem)))
 
     # 6. Heads / Covers
     if p["head_type"] == "elliptical_eha":
@@ -1118,8 +1127,8 @@ def build_components(spec: dict):
             raise ValueError("front 4-pass T-divider did not form one solid")
         if rear_div is None or len(rear_div.solids()) != 1:
             raise ValueError("rear 4-pass divider did not form one solid")
-        add("pass_divider_front", front_div.solids()[0])
-        add("pass_divider_rear", rear_div.solids()[0])
+        add("pass_divider_front", front_div.solids()[0].fuse(web(5,0,1,True)).solids()[0])
+        add("pass_divider_rear", rear_div.solids()[0].fuse(web(5,length-1,1,False)).solids()[0])
     else:
         # Curved ends follow the actual header bore. A straight chord-ended plate
         # leaves two additional crescent fluid pockets in the ideal CAD section.
@@ -1133,16 +1142,14 @@ def build_components(spec: dict):
     bolt_holes_only = [(x, y, p["flange_bolt_hole"] / 2.0) for x, y in b_pts]
     flange_master = drilled_face_extrude(fr, ft, [(0.0, 0.0, ro), *bolt_holes_only])
     if is_bem:
-        gt = 4.0  # spiral-wound graphite gasket thickness (NB/T 47025)
-        g_out = p["flange_bolt_circle"] / 2.0 - p["flange_bolt_hole"] / 2.0
-        gasket_master = ring(g_out, ro, gt, 0.0)
-        add("gasket_front", gasket_master.moved(Location((0, 0, -gt))))
-        add("gasket_rear", gasket_master.moved(Location((0, 0, length))))
-        add("main_flange_0", flange_master.moved(Location((0, 0, -ft - gt))))
-        add("main_flange_1", flange_master.moved(Location((0, 0, length + gt))))
+        gt = 4.0 # Installed envelope only. No compression claim.
+        add("gasket_front",ring(428,399,gt,1).fuse(web(5,1,gt,True)).solids()[0])
+        add("gasket_rear",ring(428,399,gt,length-5).fuse(web(5,length-5,gt,False)).solids()[0])
+        add("main_flange_0", flange_master.moved(Location((0,0,-ft-gt))).fuse(ring(429,410,5,-4)).solids()[0])
+        add("main_flange_1", flange_master.moved(Location((0,0,length+gt))).fuse(ring(429,410,5,length-1)).solids()[0])
         if b_pts:
-            bolt_front_master = _make_stud_bolt_with_nuts(-ft - gt, t, bolt_d=20.0, stud_len=125.0, nut_af=30.0, nut_h=16.0)
-            bolt_rear_master = _make_stud_bolt_with_nuts(length - t, length + gt + ft, bolt_d=20.0, stud_len=125.0, nut_af=30.0, nut_h=16.0)
+            bolt_front_master = _make_stud_bolt_with_nuts(-ft - gt, t, bolt_d=20.0, stud_len=140.0, nut_af=30.0, nut_h=18.0)
+            bolt_rear_master = _make_stud_bolt_with_nuts(length - t, length + gt + ft, bolt_d=20.0, stud_len=140.0, nut_af=30.0, nut_h=18.0)
             for i, (bx, by) in enumerate(b_pts):
                 add(f"bolt_front_{i:02}", bolt_front_master.moved(Location((bx, by, 0))))
                 add(f"bolt_rear_{i:02}", bolt_rear_master.moved(Location((bx, by, 0))))

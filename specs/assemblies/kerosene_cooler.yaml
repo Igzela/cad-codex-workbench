@@ -1,6 +1,6 @@
 part:
   name: kerosene_cooler
-  description: Four-pass fixed-tubesheet kerosene cooler BEM800-0.4/0.3-136-4.5/25-4I (GB/T 150-2024 & GB/T 151-2026); academic design pending mentor/SW6 sign-off
+  description: Four-pass fixed-tubesheet kerosene cooler BEM800-0.4/0.3-135-4.5/25-4I (GB/T 150-2024 & GB/T 151-2026); academic design pending mentor/SW6 sign-off
   unit: mm
   family: kerosene_cooler
 kerosene_cooler:
@@ -13,11 +13,11 @@ kerosene_cooler:
     tube_count: 392
     tube_pitch: 32
     tube_passes: 4
-    tube_sheet_thickness: 40
+    tube_sheet_thickness: 50
     hole_clearance: 0.4
-    baffle_count: 24
+    baffle_count: 26
     baffle_thickness: 6
-    baffle_clearance: 3
+    baffle_clearance: 2.25
     channel_length: 420
     rear_channel_length: 320
     cover_thickness: 10
@@ -37,8 +37,8 @@ kerosene_cooler:
     head_straight_flange: 25
     head_crown_height: 200
     baffle_cut_pct: 25
-    baffle_spacing: 180
-    baffle_hole_clearance: 0.8
+    baffle_spacing: 162
+    baffle_hole_clearance: 0.4
     saddle_type: heavy_120_5rib
     saddle_offset: 650
     saddle_base_width: 720
@@ -53,7 +53,7 @@ kerosene_cooler:
     vent_nozzle_length: 140
     nozzle_flanges: true
     tie_rod_count: 6
-    tie_rod_diameter: 12
+    tie_rod_diameter: 16
     shell_flange_count: 2
   process:
     kerosene_kg_s: 6.9444
@@ -65,7 +65,7 @@ kerosene_cooler:
     water_cp_kj_kg_k: 4.17
     kerosene_cp_kj_kg_k: 2.22
     kerosene_cp_source: Frozen graduation design basis v1.0.0 (mean 90 C kerosene liquid cp, pending independent verification)
-    nominal_area_m2: 136.08
+    nominal_area_m2: 135
     shell_pressure_mpa: 0.3
     tube_pressure_mpa: 0.4
     annual_tonnes: 198000

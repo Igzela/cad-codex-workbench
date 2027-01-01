@@ -45,7 +45,7 @@ def test_thermal_inputs_are_not_a_compliance_verdict():
     assert result["relative_heat_imbalance"] == pytest.approx(0.02043, abs=0.001)
     assert result["counterflow_lmtd_k"] == pytest.approx(90 / math.log(10))
     assert result["one_shell_two_pass_F"] == pytest.approx(0.8299357226)
-    assert result["exposed_tube_area_m2"] == pytest.approx(math.pi * 0.025 * 4.42 * 392)
+    assert result["exposed_tube_area_m2"] == pytest.approx(math.pi * 0.025 * 4.40 * 392)
     assert "待工程复核" in result["engineering_status"]
     assert "calculated from supplied cp" in result["hot_side_balance_status"]
     assert result["annual_operating_hours_implied"] == pytest.approx(7920.05, abs=0.01)
