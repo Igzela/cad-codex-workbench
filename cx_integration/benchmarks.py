@@ -856,12 +856,22 @@ def verify_bem800_step_assembly(
             )
             continue
 
-        out_cx, out_cy, _ = outer_faces[0]["center"]
-        in_cx, in_cy, _ = inner_faces[0]["center"]
-        out_r = float(outer_faces[0]["radius"])
-        in_r = float(inner_faces[0]["radius"])
-        coax_err = math.hypot(float(out_cx) - float(in_cx), float(out_cy) - float(in_cy))
-        min_wall = (out_r - in_r) - coax_err
+        # Cylinder origins are arbitrary points along their axes. Compare at
+        # common end planes. The norm of the affine offset is convex in z.
+        def axis_xy(face, z):
+            x, y, z0 = face["center"]
+            dx, dy, dz = face["axis"]
+            return (x + (z - z0) * dx / dz, y + (z - z0) * dy / dz)
+
+        outer, inner = outer_faces[0], inner_faces[0]
+        coax_err = max(math.dist(axis_xy(outer, z), axis_xy(inner, z)) for z in (zmin, zmax))
+        if math.dist(axis_xy(outer, zmin), axis_xy(outer, zmax)) > pos_tol_mm:
+            errors.append(f"tube[{i}] outer axis drift exceeds {pos_tol_mm:.4f} mm")
+        # The inner cylinder cuts an ellipse in a horizontal plane. Bound
+        # its reach by the major radius even when the tool was tilted.
+        dx, dy, dz = inner["axis"]
+        inner_reach = float(inner["radius"]) * math.hypot(dx, dy, dz) / abs(dz)
+        min_wall = float(outer["radius"]) - inner_reach - coax_err
 
         if coax_err > max_coax_err:
             max_coax_err = coax_err

@@ -257,12 +257,12 @@ def _triangle_slab_swept_polygons(
     p2: tuple[float, float, float],
     u: tuple[float, float, float],
     delta_eps: float = _CURVED_SWEEP_EPS_MM,
-    normal_tol: float = 1e-3,
+    normal_tol: float = 1e-9,
 ) -> list[list[tuple[float, float, float]]] | None:
     """Return conservative thickness-2*delta_eps slab faces non-parallel to sweep dir `u`.
 
     Returns `None` for degenerate triangles (area ~ 0). For non-degenerate triangles:
-    - Expands vertices outward from centroid in-plane by `delta_eps` (edge sagitta overlap).
+    - Offsets edges outward in-plane by `delta_eps` with bounded corner joins.
     - Offsets along -tn*delta_eps (inner cap) and +tn*delta_eps (outer cap).
     - Emits both caps when |tn·u| > normal_tol, and any side quad (I_a,I_b,O_b,O_a)
       when |qn·u| > normal_tol (ensuring grazing silhouette coverage).
@@ -277,28 +277,30 @@ def _triangle_slab_swept_polygons(
         return None
     tnx, tny, tnz = nx / n_len, ny / n_len, nz / n_len
 
-    cenx = (p0[0] + p1[0] + p2[0]) / 3.0
-    ceny = (p0[1] + p1[1] + p2[1]) / 3.0
-    cenz = (p0[2] + p1[2] + p2[2]) / 3.0
-
-    inner: list[tuple[float, float, float]] = []
-    outer: list[tuple[float, float, float]] = []
-    for vx, vy, vz in (p0, p1, p2):
-        rx, ry, rz = vx - cenx, vy - ceny, vz - cenz
-        r_len = math.sqrt(rx * rx + ry * ry + rz * rz)
-        if r_len <= 1e-12:
-            return None
-        s = delta_eps / r_len
-        ex, ey, ez = vx + rx * s, vy + ry * s, vz + rz * s
-        inner.append((ex - tnx * delta_eps, ey - tny * delta_eps, ez - tnz * delta_eps))
-        outer.append((ex + tnx * delta_eps, ey + tny * delta_eps, ez + tnz * delta_eps))
+    # Offset each edge by epsilon. At every corner insert a tangent
+    # perpendicular to the exterior bisector to avoid long miter spikes.
+    points = (p0, p1, p2)
+    normals = []
+    for a, b in zip(points, (p1, p2, p0)):
+        x, y, z = (b[j] - a[j] for j in range(3))
+        normals.append(_unit_vec3((y*tnz - z*tny, z*tnx - x*tnz, x*tny - y*tnx)))
+    inner, outer = [], []
+    normal = (tnx, tny, tnz)
+    for i, vertex in enumerate(points):
+        left, right = normals[i-1], normals[i]
+        bisector = _unit_vec3(tuple(l + r for l, r in zip(left, right)))
+        for edge in (left, right):
+            scale = delta_eps / (1.0 + sum(a*b for a, b in zip(edge, bisector)))
+            pt = tuple(vertex[j] + scale * (edge[j] + bisector[j]) for j in range(3))
+            inner.append(tuple(x - delta_eps*n for x, n in zip(pt, normal)))
+            outer.append(tuple(x + delta_eps*n for x, n in zip(pt, normal)))
 
     polys: list[list[tuple[float, float, float]]] = []
     if abs(tnx * u[0] + tny * u[1] + tnz * u[2]) > normal_tol:
-        polys.append([inner[0], inner[1], inner[2]])
-        polys.append([outer[0], outer[1], outer[2]])
+        polys.extend((inner, outer))
 
-    for a, b in ((0, 1), (1, 2), (2, 0)):
+    for a in range(len(inner)):
+        b = (a + 1) % len(inner)
         ex = outer[b][0] - outer[a][0]
         ey = outer[b][1] - outer[a][1]
         ez = outer[b][2] - outer[a][2]
@@ -586,8 +588,8 @@ class FreeCADOCCTBackend:
                 for t in tris:
                     i0, i1, i2 = int(t[0]), int(t[1]), int(t[2])
                     polys = _triangle_slab_swept_polygons(v_xyz[i0], v_xyz[i1], v_xyz[i2], u, delta_eps=delta_eps)
-                    if polys is None:
-                        continue
+                    if not polys:
+                        raise RuntimeError("Cannot certify degenerate sweep triangle")
                     for poly in polys:
                         try:
                             pts = [self.FreeCAD.Vector(px, py, pz) for px, py, pz in poly]
@@ -1154,8 +1156,8 @@ class Build123dOCPBackend:
                 for t in tris:
                     i0, i1, i2 = int(t[0]), int(t[1]), int(t[2])
                     polys = _triangle_slab_swept_polygons(v_xyz[i0], v_xyz[i1], v_xyz[i2], u, delta_eps=delta_eps)
-                    if polys is None:
-                        continue
+                    if not polys:
+                        raise RuntimeError("Cannot certify degenerate sweep triangle")
                     for poly_pts in polys:
                         try:
                             poly = BRepBuilderAPI_MakePolygon()

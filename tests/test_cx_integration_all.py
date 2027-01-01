@@ -857,6 +857,14 @@ def test_r6_eccentric_tube_flipped_baffle_and_oversized_bore_rejected():
     # 3) Oversized +0.5 mm bore fails nominal bore diameter/count check
     assert any("tubesheet[0]" in e.lower() and ("bore" in e.lower() or "diameter" in e.lower()) for e in audit["errors"])
 
+    # Axes intersect at midspan, but diverge by 0.5 mm at each end.
+    slope = 1.0 / length
+    tilted = be.make_cylinder(inner_r, length + 4, (-0.5 - 2*slope, 0, -2), (slope, 0, 1))
+    audit = verify_bem800_step_assembly(be, cand_data, ts_2x, baf_24_flipped, be.cut(outer_cyl, [tilted]))
+    assert 0.499 <= audit["tube_max_coaxiality_err_mm"] <= 0.501
+    assert 1.999 <= audit["tube_min_wall_thickness_mm"] <= 2.001
+    assert any("coaxiality" in e for e in audit["errors"])
+
 
 def test_r6_conservative_curved_ccd_and_partial_prism_fail_closed():
     """P0-07: Conservative curved-surface slab sweep catches grazing cylinder overlap and fails closed on partial drops."""
@@ -936,3 +944,13 @@ def test_r6_conservative_curved_ccd_and_partial_prism_fail_closed():
         sweep_dist_mm=50.0,
     )
     assert "pin_b" in blockers
+
+
+def test_sweep_slab_expands_long_edge_of_skinny_triangle():
+    from cx_integration.core import _triangle_slab_swept_polygons
+
+    caps = _triangle_slab_swept_polygons((0, 0, 0), (100, 0, 0), (50, 1, 0), (0, 0, 1))
+    assert caps and len(caps) == 2
+    for cap in caps:
+        edge = [x for x, y, z in cap if abs(y + 0.15) < 1e-8]
+        assert min(edge) <= 0 and max(edge) >= 100
