@@ -129,7 +129,7 @@ def recognize_step_part(
     backend: FreeCADOCCTBackend,
     step_path: str | Path,
 ) -> ReverseEngineeringResult:
-    """Path A: Analytic B-Rep recognizer on STEP (CX11 spacer, counterbore plate, stepped shaft)."""
+    """Path A: analytic STEP B-Rep recognizer (vertical CX11 spacer, counterbore plate)."""
     shape = backend.import_step(step_path)
     metrics = backend.compute_metrics(shape)
     if metrics.solid_count != 1:
@@ -141,7 +141,9 @@ def recognize_step_part(
             "REJECTED", "STEP", None, None, None, "REJECTED_INVALID_BREP: open or invalid solid"
         )
 
-    snap = extract_brep_snapshot(shape)
+    # Keep extraction on the same kernel as the imported shape. A process can
+    # have both FreeCAD and build123d installed, so auto-selection is unsafe.
+    snap = extract_brep_snapshot(shape, backend=backend)
     unsupported = [f.face_id for f in snap.faces if f.surface_type in ("BSPLINE", "OTHER")]
     if unsupported:
         return ReverseEngineeringResult(
@@ -163,7 +165,8 @@ def recognize_step_part(
 
     # Case 1: CX11 Coaxial Spacer / Sleeve (1 outer cyl + 1 coaxial inner cyl)
     if len(outer_cyls) == 1 and len(inner_cyls) == 1:
-        parallel, abs_dot, coax_offset = _check_cylinder_coaxiality(outer_cyls[0], inner_cyls[0])
+        outer, inner = outer_cyls[0], inner_cyls[0]
+        parallel, abs_dot, coax_offset = _check_cylinder_coaxiality(outer, inner)
         if not parallel or coax_offset > 0.15:
             return ReverseEngineeringResult(
                 "REJECTED",
@@ -174,20 +177,68 @@ def recognize_step_part(
                 f"REJECTED_NON_COAXIAL: axis_dot={abs_dot:.6f},offset_mm={coax_offset:.5f}",
                 {"axis_dot": abs_dot, "coaxial_offset_mm": coax_offset},
             )
-        ro = float(outer_cyls[0].radius)  # type: ignore[arg-type]
-        ri = float(inner_cyls[0].radius)  # type: ignore[arg-type]
+        # This candidate schema describes an annulus parallel to world Z, not
+        # a rotated placement. Do not flatten a tilted sleeve into that schema.
+        def vertical(face: Any) -> bool:
+            a = face.axis
+            return (
+                a is not None
+                and all(math.isfinite(v) for v in a)
+                and math.hypot(a[0], a[1]) <= 1e-8
+                and abs(abs(a[2]) - 1.0) <= 1e-8
+            )
+
+        if not vertical(outer) or not vertical(inner):
+            return ReverseEngineeringResult(
+                "PARTIAL_UNSUPPORTED", "STEP", None, None, None,
+                "UNSUPPORTED_SPACER_AXIS: expected world Z",
+            )
+
+        # A blind pocket, stepped end, or split/ambiguous surface inventory is
+        # not sufficient evidence of an annulus with two complete end caps.
+        planes = [f for f in snap.faces if f.surface_type == "PLANE"]
+        end_tol = 1e-4  # mm, endpoint matching only; not a residual relaxation
+        cap_levels = sorted(f.centroid[2] for f in planes)
+        if (
+            len(snap.faces) != 4
+            or len(planes) != 2
+            or not all(vertical(f) for f in planes)
+            or not all(math.isfinite(v) for v in (z_min, z_max, *outer.origin, *inner.origin))
+            or height <= 0.0
+            or any(
+                f.axial_span is None
+                or not all(math.isfinite(v) for v in f.axial_span)
+                or not math.isclose(f.axial_span[0], z_min, rel_tol=0.0, abs_tol=end_tol)
+                or not math.isclose(f.axial_span[1], z_max, rel_tol=0.0, abs_tol=end_tol)
+                for f in (outer, inner)
+            )
+            or not all(
+                math.isclose(measured, expected, rel_tol=0.0, abs_tol=end_tol)
+                for measured, expected in zip(cap_levels, (z_min, z_max))
+            )
+        ):
+            return ReverseEngineeringResult(
+                "PARTIAL_UNSUPPORTED", "STEP", None, None, None,
+                "UNSUPPORTED_SPACER_TOPOLOGY: expected two full-length cylindrical walls and planar end caps",
+            )
+        ro = float(outer.radius)  # type: ignore[arg-type]
+        ri = float(inner.radius)  # type: ignore[arg-type]
+        # For a vertical cylinder, every point on its analytic axis has the
+        # same XY. Retain the outer axis as datum and the measured bottom Z;
+        # the coaxial-offset and residual gates remain unchanged.
+        cx, cy = outer.origin[:2]
         spec = {
             "family": "coaxial_spacer",
             "outer_radius_mm": round(ro, 4),
             "inner_radius_mm": round(ri, 4),
             "wall_thickness_mm": round(ro - ri, 4),
             "length_mm": round(height, 4),
+            "center_xy_mm": [round(cx, 4), round(cy, 4)],
             "z_min_mm": round(z_min, 4),
             "coaxial_offset_mm": round(coax_offset, 5),
         }
         recon, _ = build_cylindrical_tube(backend, CylindricalTubeSpec(ro, ro - ri, height))
-        if abs(z_min) > 1e-5:
-            recon = backend.translate(recon, (0.0, 0.0, z_min))
+        recon = backend.translate(recon, (cx, cy, z_min))
         res = compute_bidirectional_residuals(backend, shape, recon)
         if (
             res.vol_symdiff_ratio <= 0.02
