@@ -1,0 +1,18 @@
+{
+  "key": "cad_R11",
+  "track": "R",
+  "round": 11,
+  "source": "Drive R11 ZIP + sibling plain text patch (normalized trailing LF)",
+  "file_id": "1RH3XfXgoKAnfH99gNan66zrGDGMJ2GHY",
+  "name": "cad-codex-workbench_R11_gdt_rules_PR.zip",
+  "modified_time": "2027-01-01T06:51:05.315Z",
+  "source_folder_id": "1E5KTYhVIHv_G2y9avheitr01FP_TvtkZ",
+  "companion_files": [
+    {
+      "file_id": "1zR8vDZXSqH4N00vkLa2lwYgNpIeMjF1tpqKqCVveyYM",
+      "name": "cad-codex-workbench_R11_gdt_rules.patch",
+      "modified_time": "2027-01-01T06:51:08.731Z"
+    }
+  ],
+  "sha256": "e9cc466423171a1b844e84b0930e1de940718855d27c1f23274f70b5a680f456"
+}
