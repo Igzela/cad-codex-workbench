@@ -161,3 +161,69 @@ def polygon_area(points):
         )
         / 2
     )
+
+
+def rear_section(parts, plane):
+    """Return planar sections, visible edges and hidden edges in the same local XY.
+
+    The viewer is on the positive normal. Cut boundaries remain in the HLR
+    output so drawing clients can explicitly choose their line precedence.
+    """
+    from build123d import Compound, Keep, Plane
+
+    solids = []
+    for part in parts:
+        if not part.is_valid or not part.solids():
+            raise ValueError("valid solid geometry required")
+        for solid in part.solids():
+            local = solid.moved(plane.location.inverse())
+            local.label = part.label
+            solids.append(local)
+    sections = section_faces(solids, Plane.XY)
+    if not sections:
+        raise ValueError("cut misses all material")
+    rear = []
+    for solid in solids:
+        bounds = solid.bounding_box()
+        if bounds.min.Z >= 0:
+            continue
+        if bounds.max.Z <= 0:
+            rear.append(solid)
+            continue
+        clipped = solid.split(Plane.XY, keep=Keep.BOTTOM)
+        if clipped is None:
+            raise ValueError("rear split failed")
+        pieces = clipped if isinstance(clipped, list) else [clipped]
+        for piece in pieces:
+            if not piece.is_valid or not piece.solids() or piece.bounding_box().max.Z > 1e-5:
+                raise ValueError("invalid rear solid")
+            rear.extend(piece.solids())
+    if not rear:
+        raise ValueError("empty rear half")
+    assembly = Compound(children=rear)
+    distance = max(1.0, assembly.bounding_box().diagonal)
+    visible, hidden = assembly.project_to_viewport(
+        (0, 0, distance), viewport_up=(0, 1, 0), look_at=(0, 0, 0)
+    )
+    if not visible:
+        raise ValueError("projection has no visible edges")
+    return sections, visible, hidden
+
+
+def section_loops(face, *, relative_error=0.001, iterations=8):
+    """Sample a planar XY section with inner loops and a bounded area error."""
+    from shapely.geometry import Polygon
+
+    if (type(relative_error) not in (float, int) or not 0 < relative_error < 1
+            or type(iterations) is not int or not 1 <= iterations <= 16):
+        raise ValueError("invalid sampling budget")
+    if not face.is_valid or face.area <= 0:
+        raise ValueError("invalid face")
+    wires = [face.outer_wire(), *face.inner_wires()]
+    for step in range(iterations):
+        loops = [wire_points(w, chord=0.04 / 4**step) for w in wires]
+        polygon = Polygon(loops[0], loops[1:])
+        if (polygon.is_valid and len(polygon.interiors) == len(wires)-1
+                and abs(polygon.area - face.area) <= relative_error * face.area):
+            return loops
+    raise ValueError("section sampling outside area tolerance")
