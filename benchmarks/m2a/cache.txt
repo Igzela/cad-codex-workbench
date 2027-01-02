@@ -1,0 +1,4 @@
+seat 5.1 [] ['profile', 'solid', 'pocket']
+seat 5 ['profile', 'solid'] ['pocket']
+jig 4.1 [] ['profile', 'solid', 'pocket']
+jig 4 ['profile', 'solid'] ['pocket']

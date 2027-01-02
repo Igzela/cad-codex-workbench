@@ -1,0 +1,90 @@
+{
+  "jig.step": {
+    "contract_sha256": "2ebc69585800291230fc16a22aab612d9790050169568991d3e3e293789b4482",
+    "artifact_sha256": "ca83f52aa3b87a756225ed7f4957d595e073042b71a5533a9b2b8cdff0a36a06",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "volume_mm3": 750436.1071817175,
+    "expected_volume_mm3": 750436.1071817179,
+    "depth_mm": 4.0,
+    "remaining_mm": 16.0,
+    "thickness_mm": 20.0,
+    "floor_area_mm2": 1484.9999999999998,
+    "holes_measured": 6,
+    "max_position_error_mm": 2.1316282072803006e-14,
+    "max_diameter_error_mm": 0.0,
+    "status": "PASS"
+  },
+  "jig_incremental.step": {
+    "contract_sha256": "2ebc69585800291230fc16a22aab612d9790050169568991d3e3e293789b4482",
+    "artifact_sha256": "a0b63e1e089fc5183e4f0abe186263b78f329270bb15939cb326e3d5fa9693bf",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "volume_mm3": 750436.1071817175,
+    "expected_volume_mm3": 750436.1071817179,
+    "depth_mm": 4.0,
+    "remaining_mm": 16.0,
+    "thickness_mm": 20.0,
+    "floor_area_mm2": 1484.9999999999998,
+    "holes_measured": 6,
+    "max_position_error_mm": 2.1316282072803006e-14,
+    "max_diameter_error_mm": 0.0,
+    "status": "PASS"
+  },
+  "seat.step": {
+    "contract_sha256": "8ce4744a4f8e2fe529d7ca0d9c56f8ee8fa745962f74ac9ecff787b93fb9cd6c",
+    "artifact_sha256": "b744e94da6d2ce912b200c76da07d41e67b4da8d072968c5d2b595f65995ffa8",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "volume_mm3": 35979422.041845426,
+    "expected_volume_mm3": 35979422.04184339,
+    "depth_mm": 5.0,
+    "remaining_mm": 70.0,
+    "thickness_mm": 75.0,
+    "floor_area_mm2": 97495.09621745581,
+    "holes_measured": 416,
+    "max_position_error_mm": 8.083262078674325e-11,
+    "max_diameter_error_mm": 0.0,
+    "status": "PASS"
+  },
+  "seat_incremental.step": {
+    "contract_sha256": "8ce4744a4f8e2fe529d7ca0d9c56f8ee8fa745962f74ac9ecff787b93fb9cd6c",
+    "artifact_sha256": "8b87f9b017a579d38746de047791715c92cb39d13a8fa81654b58b378e0e059e",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "volume_mm3": 35979422.041845426,
+    "expected_volume_mm3": 35979422.04184339,
+    "depth_mm": 5.0,
+    "remaining_mm": 70.0,
+    "thickness_mm": 75.0,
+    "floor_area_mm2": 97495.09621745581,
+    "holes_measured": 416,
+    "max_position_error_mm": 8.083262078674325e-11,
+    "max_diameter_error_mm": 0.0,
+    "status": "PASS"
+  }
+}
