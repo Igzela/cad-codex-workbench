@@ -1,0 +1,23 @@
+{
+  "key": "cad_R13_pdf_fix",
+  "track": "R",
+  "round": 13,
+  "source": "Drive R13 ZIP + sibling patch, partial surgical export change only; bundled GB14665 audit NOT merged, held independently",
+  "status": "partial_scope_pdf_export_only",
+  "file_id": "1wV4JwCt6USVHyH-SjXMhfir2Nf2lM25t",
+  "name": "cad-codex-workbench_R13_gb14665_audit_and_pdf_fix_PR.zip",
+  "modified_time": "2027-01-01T15:52:30.614Z",
+  "source_folder_id": "1E5KTYhVIHv_G2y9avheitr01FP_TvtkZ",
+  "companion_files": [
+    {
+      "file_id": "1bhYLas_rUN-7yNfJgpHnc2N7pOd6UVdfmJwobryIC4k",
+      "name": "cad-codex-workbench_R13_gb14665_audit_and_pdf_fix.patch",
+      "modified_time": "2027-01-01T15:52:33.861Z"
+    }
+  ],
+  "sha256": "449d15bda883cbd485b6030899667c75ad896a32075034d186a3c07a90e910cb",
+  "excluded": [
+    "validators/common/gb14665_audit.py",
+    "tests/test_gb14665_audit.py"
+  ]
+}

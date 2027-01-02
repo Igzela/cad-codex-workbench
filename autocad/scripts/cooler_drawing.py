@@ -1008,7 +1008,10 @@ def write_pdf(doc, path):
             fig = plt.figure(figsize=(1189 / 25.4, 841 / 25.4))
             ax = fig.add_axes((0, 0, 1, 1))
             config = Configuration(
-                color_policy=ColorPolicy.BLACK, background_policy=BackgroundPolicy.WHITE
+                color_policy=ColorPolicy.BLACK,
+                background_policy=BackgroundPolicy.WHITE,
+                lineweight_scaling=72.0 / 25.4,
+                min_lineweight=0.13,
             )
             Frontend(
                 RenderContext(doc),
