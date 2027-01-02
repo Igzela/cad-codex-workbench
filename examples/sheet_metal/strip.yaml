@@ -1,0 +1,7 @@
+unit: mm
+thickness: 1.0
+inside_radius: 1.0
+k_factor: 0.4
+width: 20
+outside_legs: [12, 40, 12]
+flat_holes: [[5, 10, 2]]  # flat x, y, diameter
