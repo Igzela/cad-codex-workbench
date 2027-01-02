@@ -5,7 +5,48 @@
     "sha": "b5ab0c8161d77b1bd86296213baa63f02e25edde",
     "origin": "regenerated academic assembly, not the historical binary",
     "sha256": "d32052d1a16673c104aeb6a9545547baff9c63df5b647d01b4a527af78af1395",
-    "solid_count": 700
+    "solid_count": 700,
+    "legacy_report_sha256": "b422b6f43841e0a44b9ff1859dd114a97d84974b6519a0e0889b8939223f43d0",
+    "legacy_integrity": {
+      "step_path": "BEM800_V7.step",
+      "all_valid": true,
+      "solids_count": 700,
+      "shells_count": 700,
+      "open_shells_count": 0,
+      "closed_shells": true,
+      "stray_faces": 0,
+      "stray_edges": 0,
+      "stray_vertices": 0,
+      "volume_mm3": 727281700.49,
+      "volume_m3": 0.727282,
+      "steel_mass_kg": 5709.16,
+      "volume_finite_positive": true,
+      "passed": true
+    },
+    "legacy_measurement": {
+      "tube_count": 392,
+      "errors": [],
+      "clashes": [],
+      "steel_mass_kg": 5709.16,
+      "interference_volume_mm3": 0,
+      "header_flow_regions": {
+        "front_count": 3,
+        "rear_count": 2,
+        "front_ports_separated": true,
+        "rear_ports_connected": true,
+        "scope": "ideal 4-pass geometric midplane & head-dome topology; no weld/seal or hydraulic certification",
+        "front_head_count": 3,
+        "rear_head_count": 2,
+        "front_head_separated": true,
+        "rear_head_connected": true
+      },
+      "nozzle_baffle_clearance_mm": {
+        "shell_nozzle_N1": 38.0,
+        "shell_nozzle_N2": 38.0,
+        "vent_nozzle_N5": 53.0,
+        "drain_nozzle_N6": 53.0
+      }
+    }
   },
   "scope": "M1 through holes only, no grooves or blind features",
   "environment": {
