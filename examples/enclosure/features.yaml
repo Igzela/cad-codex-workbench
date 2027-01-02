@@ -1,0 +1,8 @@
+# Synthetic feature parameters for the existing housing_v1 demonstration.
+unit: mm
+ip_rating: unverified
+gasket_groove: {width: 1, depth: 1}
+heatsink_fins: {count: 5, pitch: 8, thickness: 2, projection: 6, height: 16}
+panel_cutout: {center_x: 60, center_z: 16, width: 24, height: 10}
+terminal_cover: {overhang: 4, projection: 8, thickness: 2}
+wall_mount_brackets: {width: 14, span: 12, thickness: 2, bore: 5}
