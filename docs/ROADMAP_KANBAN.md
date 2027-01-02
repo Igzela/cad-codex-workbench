@@ -1,4 +1,32 @@
-# CAD Codex Workbench roadmap • 2027-01-01
+# CAD Codex Workbench roadmap • 2027-01-02
+
+## R16 intake checkpoint (verified against main 2d04f50d)
+
+Source roadmap R16, modified 2027-01-02 11:32:48 UTC. Source delivery status and repository integration status are separate. The independent [generic CAD roadmap](generic-cad-roadmap.md) governs M0–M7 and is not replaced here.
+
+| Increment | Integration state and evidence |
+|---|---|
+| M0–M1 mixed diameter plate | Merged [#48](https://github.com/Igzela/cad-codex-workbench/pull/48); independent reference and STEP acceptance in benchmarks/m1. |
+| M2a compound seat grooves | Merged [#49](https://github.com/Igzela/cad-codex-workbench/pull/49); subsequently extended by M2b. |
+| M2b complete front tubesheet envelope | Merged [#55](https://github.com/Igzela/cad-codex-workbench/pull/55). Exact head and PR merge CI each 752 passed, 1 skipped. Independent STEP readback preserves 416 through holes, six Ø16 ×25 mm blind envelopes and seat grooves, symmetric difference 0.0000071451 mm³. Academic model only; real threads and manufacturing acceptance not established. |
+| Parametric sheet metal / clearance | Merged [#50](https://github.com/Igzela/cad-codex-workbench/pull/50). |
+| R11 symbolic GD&T | [#51](https://github.com/Igzela/cad-codex-workbench/pull/51) draft, **HOLD**: malformed feature-control frames and missing/incorrect datums accepted. |
+| R12 sheet clearance | **HOLD**: transformed PDF stroke and leader/obstacle cases misclassified; isolated vs combined test results differ. |
+| R13 PDF export only | Merged [#52](https://github.com/Igzela/cad-codex-workbench/pull/52). Standalone stroke-width regression; exact head, PR merge and post-merge CI each 714 passed, 1 skipped. Separate R13 audit module **HOLD**, not merged. |
+| R14 topology/face accounting | **HOLD**: malformed STEP and duplicate faces accepted; part-relative displacement may leave fingerprint unchanged. |
+| R15 part IR compiler | Delivered, **HOLD**: 46 source tests passed, but independent literal unit test compiled 2×3×4 cm as 24 instead of 24,000 mm³; cached global metrics and disjoint-cycle omissions, incompatible operation contracts. Do not equate analytic dry-run with real STEP acceptance. |
+| R16 assembly IR | Delivered, **HOLD**: 83 source tests passed, but existing DN50 pose adapter ignores a 90° flange rotation; original/mutated IR both valid with identical digest. Independent same-environment STEP mutation adds 90° coaxial / parallelism errors, 9.5 mm gap, and 30,548.86 mm³ interference. Baseline also had shared readback pose warnings/failures in that local off-pin environment; this is differential evidence, not a claim that the baseline fully passed. Fixed joint phase, oriented mobility, fit clearance also have false passes. |
+| CX02–12 legacy drafts | Existing R6 / later M routes cover most source rounds; not reapply wholesale. CX10 strict DXF→editable profile is a separate partial gap (visibility and precision contracts need work), CX11 shifted-part reconstruction candidate [#54](https://github.com/Igzela/cad-codex-workbench/pull/54) is paused and not merged. |
+
+### Research queue
+
+1. R17 candidate: independent IR ↔ STEP reconciliation across the existing OperationGraph / plate_ir / pocket_ir actual execution path. Keep the immutable acceptance fixture separate; analytic checks must not masquerade as measured B-Rep. Correct shared operator, unit, frame, and cache semantics before broad compiler integration.
+2. M0–M2b are complete for the stated geometry contracts. M3 onward is paused, not an active work assignment. Continue independently reviewing Gemini R-series delivery; the separate generic roadmap retains later M stages for a future restart.
+3. Later, integrate general V4 part drawing and assembly BOM routing through the verified STEP stage. Establish geometry-aware assembly paths and full oriented constraint rank before claiming M4 equivalence; planar sketch DoF lint is exploratory.
+4. External-source radar additions are leads, not imported dependencies: `muni-works/vcad`, `andymai/brepkit`. Confirm source/licence before incorporating any code.
+
+The table above is the gate; prior proposal numbers below are historical, not independent current assignments.
+
 
 ## Integrated capabilities
 
