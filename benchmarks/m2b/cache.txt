@@ -1,0 +1,6 @@
+seat full True [] ['profile', 'solid', 'pocket', 'blind'] None
+seat edited True [] ['profile', 'solid', 'pocket', 'blind'] None
+seat incremental True ['profile', 'solid', 'pocket'] ['blind'] None
+jig full True [] ['profile', 'solid', 'pocket', 'blind'] None
+jig edited True [] ['profile', 'solid', 'pocket', 'blind'] None
+jig incremental True ['profile', 'solid', 'pocket'] ['blind'] None
