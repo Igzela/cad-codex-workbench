@@ -1,11 +1,11 @@
 {
   "key": "cad_roadmap",
-  "file_id": "1zWf7C3dTiLZ7kX2FT-7B4MsIuYUboNh_iUhrG9rK0Sk",
-  "name": "ROADMAP_KANBAN_R16.md",
-  "modified_time": "2027-01-02T11:32:48.364Z",
+  "file_id": "16S_qMgxzZSvOeruj5SSgtmF5TAK2E3-wMkfFUTk_LCw",
+  "name": "ROADMAP_KANBAN_R17.md",
+  "modified_time": "2027-01-02T15:21:29.976Z",
   "target": "docs/ROADMAP_KANBAN.md",
   "source_folder_id": "1E5KTYhVIHv_G2y9avheitr01FP_TvtkZ",
-  "sha256": "3db6cb4c5ac83bc175200a45a6d590e3ef5564a63debc03fa97813500c0a2b59",
+  "sha256": "defb49d52bb89e96d0adbb0b02600aa978c658699f0cc5a3c2c9622fe7bf1506",
   "status": "reconciled_source_roadmap_not_raw_do_not_mark_held_as_merged",
-  "verified_base": "2d04f50df446fc87b757f87799bd4e6fc07356e1"
+  "verified_base": "d13dca18e18fc5a27da26f7b4421cf3a9d789655"
 }

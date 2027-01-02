@@ -1,4 +1,12 @@
-# CAD Codex Workbench roadmap • 2027-01-02
+# CAD Codex Workbench roadmap • 2027-01-03
+
+## R17 intake checkpoint (verified against main d13dca18)
+
+Source R17 roadmap dated 2027-01-02 15:21:29 UTC. R16 reconciliation was merged in [#53](https://github.com/Igzela/cad-codex-workbench/pull/53), with both exact-head/merge CI runs reporting 752 passed, 1 skipped.
+
+- **R17 read-only MCP bridge — HOLD, source delivered, not merged.** The ZIP and companion patch match after removing the native export's BOM/CRLF and restoring one final newline. All three patch files match the source ZIP and apply to 2d04f50d. In a clean Python 3.12 virtual environment without the external MCP SDK, all 73 source tests passed. The actual stdio process successfully invoked the existing plate preflight, but accepted duplicate JSON-RPC request IDs and an object-valued request ID (reply ID became null); a nested contributor with an undeclared field also passed despite the advertised closed schema. Duplicate part IDs were silently collapsed, not rejected. With the separate installed MCP SDK present, the source tests failed to import `mcp.workbench_server` because the SDK shadows the repository's namespace. These are integration/contract failures, not a finding that all existing validators fail. Require strict transport/member validation, portable import/launch behavior, explicit backend dependencies and a clear distinction between IR schema preflight, static STEP lint and measured solid acceptance before promotion.
+- Source R17 lists R11–R16 as delivered; their HOLD decisions below still apply. The M-series is paused after M2b; no M3–M7 work is assigned. R18 (previously proposed as R17) is the source roadmap's IR-to-real-STEP reconciliation candidate, subject to independent evidence and compatible shared contracts. Do not add another parallel IR compiler.
+- Source radar leads: `daobataotie/CAD-MCP`, `sandraschi/qcad-mcp`, and `pzfreo/specify-core-python` (concept only). No code imported or license verification claimed from this checkpoint.
 
 ## R16 intake checkpoint (verified against main 2d04f50d)
 
@@ -20,7 +28,7 @@ Source roadmap R16, modified 2027-01-02 11:32:48 UTC. Source delivery status and
 
 ### Research queue
 
-1. R17 candidate: independent IR ↔ STEP reconciliation across the existing OperationGraph / plate_ir / pocket_ir actual execution path. Keep the immutable acceptance fixture separate; analytic checks must not masquerade as measured B-Rep. Correct shared operator, unit, frame, and cache semantics before broad compiler integration.
+1. R18 candidate (renumbered in source R17): independent IR ↔ STEP reconciliation across the existing OperationGraph / plate_ir / pocket_ir actual execution path. Keep the immutable acceptance fixture separate; analytic checks must not masquerade as measured B-Rep. Correct shared operator, unit, frame, and cache semantics before broad compiler integration.
 2. M0–M2b are complete for the stated geometry contracts. M3 onward is paused, not an active work assignment. Continue independently reviewing Gemini R-series delivery; the separate generic roadmap retains later M stages for a future restart.
 3. Later, integrate general V4 part drawing and assembly BOM routing through the verified STEP stage. Establish geometry-aware assembly paths and full oriented constraint rank before claiming M4 equivalence; planar sketch DoF lint is exploratory.
 4. External-source radar additions are leads, not imported dependencies: `muni-works/vcad`, `andymai/brepkit`. Confirm source/licence before incorporating any code.
