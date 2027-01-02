@@ -1,0 +1,488 @@
+{
+  "jig_full.step": {
+    "contract_sha256": "43eb72f3088da2c1a717b7765b8da3698e86ac6c05cfc854343598f9ef93ef86",
+    "artifact_sha256": "12411c67cac274c2b11f517a9b16a3e7b143ffa0849ddc23b3504252a4c45177",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "blind_count": 3,
+    "blind_holes": [
+      {
+        "index": 0,
+        "side": "bottom",
+        "opening_mm": [
+          55.0,
+          34.99999999999999,
+          3.552713678800501e-15
+        ],
+        "bottom_mm": [
+          55.0,
+          34.99999999999999,
+          7.0
+        ],
+        "diameter_mm": 10.0,
+        "bottom_diameter_mm": 10.0,
+        "depth_mm": 7.0,
+        "position_error_mm": 7.105427357601002e-15,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 13.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 1,
+        "side": "bottom",
+        "opening_mm": [
+          30.0,
+          -3.552713678800501e-15,
+          0.0
+        ],
+        "bottom_mm": [
+          30.0,
+          -2.220446049250313e-15,
+          7.0
+        ],
+        "diameter_mm": 6.0,
+        "bottom_diameter_mm": 6.0,
+        "depth_mm": 7.0,
+        "position_error_mm": 3.552713678800501e-15,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 9.0,
+        "overlaps_pocket": true
+      },
+      {
+        "index": 2,
+        "side": "bottom",
+        "opening_mm": [
+          -10.0,
+          8.881784197001252e-16,
+          0.0
+        ],
+        "bottom_mm": [
+          -10.0,
+          1.3322676295501878e-15,
+          7.000000000000001
+        ],
+        "diameter_mm": 8.0,
+        "bottom_diameter_mm": 8.0,
+        "depth_mm": 7.000000000000001,
+        "position_error_mm": 1.3322676295501878e-15,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 9.0,
+        "overlaps_pocket": true
+      }
+    ],
+    "volume_mm3": 749336.5497529613,
+    "expected_volume_mm3": 749336.5497529615,
+    "depth_mm": 4.0,
+    "remaining_mm": 16.0,
+    "thickness_mm": 20.0,
+    "floor_area_mm2": 1484.9999999999998,
+    "holes_measured": 6,
+    "max_position_error_mm": 2.1316282072803006e-14,
+    "max_diameter_error_mm": 0.0,
+    "max_blind_spacing_error_mm": 0.0,
+    "min_blind_remaining_mm": 9.0,
+    "status": "PASS"
+  },
+  "jig_incremental.step": {
+    "contract_sha256": "43eb72f3088da2c1a717b7765b8da3698e86ac6c05cfc854343598f9ef93ef86",
+    "artifact_sha256": "12411c67cac274c2b11f517a9b16a3e7b143ffa0849ddc23b3504252a4c45177",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "blind_count": 3,
+    "blind_holes": [
+      {
+        "index": 0,
+        "side": "bottom",
+        "opening_mm": [
+          55.0,
+          34.99999999999999,
+          3.552713678800501e-15
+        ],
+        "bottom_mm": [
+          55.0,
+          34.99999999999999,
+          7.0
+        ],
+        "diameter_mm": 10.0,
+        "bottom_diameter_mm": 10.0,
+        "depth_mm": 7.0,
+        "position_error_mm": 7.105427357601002e-15,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 13.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 1,
+        "side": "bottom",
+        "opening_mm": [
+          30.0,
+          -3.552713678800501e-15,
+          0.0
+        ],
+        "bottom_mm": [
+          30.0,
+          -2.220446049250313e-15,
+          7.0
+        ],
+        "diameter_mm": 6.0,
+        "bottom_diameter_mm": 6.0,
+        "depth_mm": 7.0,
+        "position_error_mm": 3.552713678800501e-15,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 9.0,
+        "overlaps_pocket": true
+      },
+      {
+        "index": 2,
+        "side": "bottom",
+        "opening_mm": [
+          -10.0,
+          8.881784197001252e-16,
+          0.0
+        ],
+        "bottom_mm": [
+          -10.0,
+          1.3322676295501878e-15,
+          7.000000000000001
+        ],
+        "diameter_mm": 8.0,
+        "bottom_diameter_mm": 8.0,
+        "depth_mm": 7.000000000000001,
+        "position_error_mm": 1.3322676295501878e-15,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 9.0,
+        "overlaps_pocket": true
+      }
+    ],
+    "volume_mm3": 749336.5497529613,
+    "expected_volume_mm3": 749336.5497529615,
+    "depth_mm": 4.0,
+    "remaining_mm": 16.0,
+    "thickness_mm": 20.0,
+    "floor_area_mm2": 1484.9999999999998,
+    "holes_measured": 6,
+    "max_position_error_mm": 2.1316282072803006e-14,
+    "max_diameter_error_mm": 0.0,
+    "max_blind_spacing_error_mm": 0.0,
+    "min_blind_remaining_mm": 9.0,
+    "status": "PASS"
+  },
+  "seat_full.step": {
+    "contract_sha256": "19622cbf3b8d3acc8226eb8526b4c06d10f28d8e89984a25fc009eab65539ad2",
+    "artifact_sha256": "eeea0e0488159a0b5d9fc54e541884aadb960d45f1eb09c1251944c6485a8c34",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "blind_count": 6,
+    "blind_holes": [
+      {
+        "index": 0,
+        "side": "top",
+        "opening_mm": [
+          -380.0,
+          4.65365783676e-14,
+          75.0
+        ],
+        "bottom_mm": [
+          -380.0,
+          4.65365783676e-14,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 4.65365783676e-14,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 1,
+        "side": "top",
+        "opening_mm": [
+          -341.5417375936,
+          166.58103577984,
+          75.0
+        ],
+        "bottom_mm": [
+          -341.5417375936,
+          166.58103577984,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 4.308250953483374e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 2,
+        "side": "top",
+        "opening_mm": [
+          -341.5417375936,
+          -166.5810357798,
+          75.0
+        ],
+        "bottom_mm": [
+          -341.5417375936,
+          -166.5810357798,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 4.472215766118671e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 3,
+        "side": "top",
+        "opening_mm": [
+          380.0,
+          0.0,
+          75.0
+        ],
+        "bottom_mm": [
+          380.0,
+          0.0,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 0.0,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 45.0,
+        "overlaps_pocket": true
+      },
+      {
+        "index": 4,
+        "side": "top",
+        "opening_mm": [
+          341.54173759368,
+          -166.5810357798,
+          75.0
+        ],
+        "bottom_mm": [
+          341.54173759368,
+          -166.5810357798,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 3.7733705831116374e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 5,
+        "side": "top",
+        "opening_mm": [
+          341.54173759368,
+          166.58103577984,
+          75.0
+        ],
+        "bottom_mm": [
+          341.54173759368,
+          166.58103577984,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 3.5775184104295316e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      }
+    ],
+    "volume_mm3": 35949262.75237086,
+    "expected_volume_mm3": 35949262.75236893,
+    "depth_mm": 5.0,
+    "remaining_mm": 70.0,
+    "thickness_mm": 75.0,
+    "floor_area_mm2": 97495.09621745581,
+    "holes_measured": 416,
+    "max_position_error_mm": 8.083262078674325e-11,
+    "max_diameter_error_mm": 0.0,
+    "max_blind_spacing_error_mm": 8.049028110690415e-10,
+    "min_blind_remaining_mm": 45.0,
+    "status": "PASS"
+  },
+  "seat_incremental.step": {
+    "contract_sha256": "19622cbf3b8d3acc8226eb8526b4c06d10f28d8e89984a25fc009eab65539ad2",
+    "artifact_sha256": "14f30f273bdbbd64aa8a800d462e6361e98e6b11b529e12279ba25a70fb3dc39",
+    "integrity": {
+      "status": "PASS",
+      "actual": {
+        "solid_count": 1,
+        "invalid_solid_count": 0,
+        "non_solid_leaf_count": 0
+      }
+    },
+    "blind_count": 6,
+    "blind_holes": [
+      {
+        "index": 0,
+        "side": "top",
+        "opening_mm": [
+          -380.0,
+          4.65365783676e-14,
+          75.0
+        ],
+        "bottom_mm": [
+          -380.0,
+          4.65365783676e-14,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 4.65365783676e-14,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 1,
+        "side": "top",
+        "opening_mm": [
+          -341.5417375936,
+          166.58103577984,
+          75.0
+        ],
+        "bottom_mm": [
+          -341.5417375936,
+          166.58103577984,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 4.308250953483374e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 2,
+        "side": "top",
+        "opening_mm": [
+          -341.5417375936,
+          -166.5810357798,
+          75.0
+        ],
+        "bottom_mm": [
+          -341.5417375936,
+          -166.5810357798,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 4.472215766118671e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 3,
+        "side": "top",
+        "opening_mm": [
+          380.0,
+          0.0,
+          75.0
+        ],
+        "bottom_mm": [
+          380.0,
+          0.0,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 0.0,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 45.0,
+        "overlaps_pocket": true
+      },
+      {
+        "index": 4,
+        "side": "top",
+        "opening_mm": [
+          341.54173759368,
+          -166.5810357798,
+          75.0
+        ],
+        "bottom_mm": [
+          341.54173759368,
+          -166.5810357798,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 3.7733705831116374e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      },
+      {
+        "index": 5,
+        "side": "top",
+        "opening_mm": [
+          341.54173759368,
+          166.58103577984,
+          75.0
+        ],
+        "bottom_mm": [
+          341.54173759368,
+          166.58103577984,
+          50.0
+        ],
+        "diameter_mm": 16.0,
+        "bottom_diameter_mm": 16.0,
+        "depth_mm": 25.0,
+        "position_error_mm": 3.5775184104295316e-10,
+        "diameter_error_mm": 0.0,
+        "remaining_mm": 50.0,
+        "overlaps_pocket": false
+      }
+    ],
+    "volume_mm3": 35949262.75237086,
+    "expected_volume_mm3": 35949262.75236893,
+    "depth_mm": 5.0,
+    "remaining_mm": 70.0,
+    "thickness_mm": 75.0,
+    "floor_area_mm2": 97495.09621745581,
+    "holes_measured": 416,
+    "max_position_error_mm": 8.083262078674325e-11,
+    "max_diameter_error_mm": 0.0,
+    "max_blind_spacing_error_mm": 8.049028110690415e-10,
+    "min_blind_remaining_mm": 45.0,
+    "status": "PASS"
+  }
+}
