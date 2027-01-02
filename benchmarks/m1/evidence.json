@@ -1,0 +1,108 @@
+{
+  "base": "3bc9de4439d2762e19b23342fe74335024b8493b",
+  "code": "1d536d1704d2bac4af1a32affa359d27b88bacae",
+  "reference": {
+    "sha": "b5ab0c8161d77b1bd86296213baa63f02e25edde",
+    "origin": "regenerated academic assembly, not the historical binary",
+    "sha256": "d32052d1a16673c104aeb6a9545547baff9c63df5b647d01b4a527af78af1395",
+    "solid_count": 700
+  },
+  "scope": "M1 through holes only, no grooves or blind features",
+  "environment": {
+    "python": "3.12.14",
+    "build123d": "0.13.0",
+    "cadquery-ocp-novtk": "8.0.1.1.0"
+  },
+  "tests": {
+    "command": "python -m pytest -q tests/test_plate_*.py",
+    "passed": 37,
+    "exit_code": 0
+  },
+  "cache_hits": {
+    "incremental": [
+      "profile"
+    ],
+    "reordered": [
+      "profile",
+      "solid"
+    ]
+  },
+  "reports": {
+    "blank": {
+      "contract_sha256": "fd9a6d8d89d83398aa60f02fc2520f65fed3d419592d1de88d4b8902fb2b53b5",
+      "artifact_sha256": "6e42a8475a2c2fa39d2362e88412732a6093a28357a7aac2c06e78a436913a4b",
+      "integrity": {
+        "status": "PASS",
+        "actual": {
+          "solid_count": 1,
+          "invalid_solid_count": 0,
+          "non_solid_leaf_count": 0
+        }
+      },
+      "volume_mm3": 36466897.522933066,
+      "expected_volume_mm3": 36466897.522930615,
+      "thickness_mm": 75.0,
+      "holes_measured": 416,
+      "max_position_error_mm": 8.083262078674325e-11,
+      "max_diameter_error_mm": 0.0,
+      "status": "PASS"
+    },
+    "fixture": {
+      "contract_sha256": "2ae721ee6db15e7bf42a17a5bc69b660ea1a61daa46bd8f7934081f6a5eca84a",
+      "artifact_sha256": "3d486fd87ca6e00b47ea3b6a4780ab18fe3b3e555c13f5e842f83ee24d4553e0",
+      "integrity": {
+        "status": "PASS",
+        "actual": {
+          "solid_count": 1,
+          "invalid_solid_count": 0,
+          "non_solid_leaf_count": 0
+        }
+      },
+      "volume_mm3": 756376.1071817175,
+      "expected_volume_mm3": 756376.1071817179,
+      "thickness_mm": 20.0,
+      "holes_measured": 6,
+      "max_position_error_mm": 0.0,
+      "max_diameter_error_mm": 0.0,
+      "status": "PASS"
+    },
+    "incremental": {
+      "contract_sha256": "fd9a6d8d89d83398aa60f02fc2520f65fed3d419592d1de88d4b8902fb2b53b5",
+      "artifact_sha256": "e06e24f720e092023e67cd838f271f5263961e6e9afa938b452608eda9f20948",
+      "integrity": {
+        "status": "PASS",
+        "actual": {
+          "solid_count": 1,
+          "invalid_solid_count": 0,
+          "non_solid_leaf_count": 0
+        }
+      },
+      "volume_mm3": 36466897.522933066,
+      "expected_volume_mm3": 36466897.522930615,
+      "thickness_mm": 75.0,
+      "holes_measured": 416,
+      "max_position_error_mm": 8.083262078674325e-11,
+      "max_diameter_error_mm": 0.0,
+      "status": "PASS"
+    },
+    "reordered": {
+      "contract_sha256": "fd9a6d8d89d83398aa60f02fc2520f65fed3d419592d1de88d4b8902fb2b53b5",
+      "artifact_sha256": "345679b0525bc6984baa2873775dc8438d0b590315c1b5599c73a81885a74f8d",
+      "integrity": {
+        "status": "PASS",
+        "actual": {
+          "solid_count": 1,
+          "invalid_solid_count": 0,
+          "non_solid_leaf_count": 0
+        }
+      },
+      "volume_mm3": 36466897.522933066,
+      "expected_volume_mm3": 36466897.522930615,
+      "thickness_mm": 75.0,
+      "holes_measured": 416,
+      "max_position_error_mm": 8.083262078674325e-11,
+      "max_diameter_error_mm": 0.0,
+      "status": "PASS"
+    }
+  }
+}
